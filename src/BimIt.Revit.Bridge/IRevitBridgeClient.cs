@@ -107,6 +107,16 @@ public interface IRevitBridgeClient : IAsyncDisposable
         TimeSpan timeout,
         CancellationToken cancellationToken);
 
+    Task<PreviewGeneratedCSharpWriteResult> PreviewGeneratedCSharpWriteAsync(
+        PreviewGeneratedCSharpWriteRequest request,
+        TimeSpan timeout,
+        CancellationToken cancellationToken);
+
+    Task<ApplyGeneratedCSharpWriteResult> ApplyGeneratedCSharpWriteAsync(
+        ApplyGeneratedCSharpWriteRequest request,
+        TimeSpan timeout,
+        CancellationToken cancellationToken);
+
     Task<ReadSpatialRoomsResult> ReadSpatialRoomsAsync(
         ReadSpatialRoomsRequest request,
         TimeSpan timeout,

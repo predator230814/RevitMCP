@@ -331,9 +331,9 @@ public sealed class RequestParameterUpdateReviewServiceTests
 
         public Task<ApprovalUiDispatchResult> DispatchAsync(
             CancellationToken cancellationToken,
-            Func<string?, ApprovalUiDispatchResult> dispatch)
+            Func<object?, string?, ApprovalUiDispatchResult> dispatch)
         {
-            return Task.FromResult(dispatch(DocumentId));
+            return Task.FromResult(dispatch(null, DocumentId));
         }
     }
 

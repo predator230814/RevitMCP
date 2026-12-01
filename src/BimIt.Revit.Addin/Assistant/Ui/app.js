@@ -116,7 +116,20 @@ let approvalSession = "";
 
 function renderApproval(approval) {
   const node = document.getElementById("approval");
-  if (!approval || approval.type !== "renderReview" || typeof approval.sessionRef !== "string" || !approval.sessionRef) {
+  if (!approval || typeof approval !== "object") {
+    node.hidden = true;
+    node.innerHTML = "";
+    approvalExpanded = false;
+    approvalSession = "";
+    return;
+  }
+
+  if (approval.type === "generatedCSharpWritePhase") {
+    renderSpikePhase(node, approval);
+    return;
+  }
+
+  if (approval.type !== "renderReview" || typeof approval.sessionRef !== "string" || !approval.sessionRef) {
     node.hidden = true;
     node.innerHTML = "";
     approvalExpanded = false;
@@ -130,8 +143,16 @@ function renderApproval(approval) {
   const summary = approvalSummary(approval);
   const context = approvalContext(approval);
   node.hidden = false;
-  node.innerHTML = `<p class="approval-kicker">Trusted Revit preview</p><h2>Approval required</h2><p class="approval-summary">${escapeHtml(summary)}</p>${context ? `<p class="sub">${escapeHtml(context)}</p>` : ""}<p class="sub">Approve this exact preview. Changes are applied only through the existing controlled apply path.</p><button id="approval-details-toggle" type="button">View details</button><div id="approval-details" class="approval-details"${approvalExpanded ? "" : " hidden"}></div><div class="approval-actions"><button id="approval-cancel" type="button">Cancel</button><button id="approval-reject" type="button">Reject</button><button id="approval-approve" type="button">Approve</button></div>`;
+  const previewSlot = approval.reviewKind === "csharp_write" ? `<div id="approval-preview" class="approval-preview"></div>` : "";
+  const guidance = approval.reviewKind === "csharp_write"
+    ? "Approve this exact preview. BIM-IT will apply it immediately."
+    : "Approve this exact preview. Changes are applied only through the existing controlled apply path.";
+  node.innerHTML = `<p class="approval-kicker">Trusted Revit preview</p><h2>Approval required</h2><p class="approval-summary">${escapeHtml(summary)}</p>${context ? `<p class="sub">${escapeHtml(context)}</p>` : ""}${previewSlot}<p class="sub">${guidance}</p><button id="approval-details-toggle" type="button">View details</button><div id="approval-details" class="approval-details"${approvalExpanded ? "" : " hidden"}></div><div class="approval-actions"><button id="approval-cancel" type="button">Cancel</button><button id="approval-reject" type="button">Reject</button><button id="approval-approve" type="button">Approve</button></div>`;
   const details = document.getElementById("approval-details");
+  const preview = document.getElementById("approval-preview");
+  if (preview) {
+    fillCSharpPreview(preview, approval);
+  }
   fillApprovalDetails(details, approval);
   document.getElementById("approval-details-toggle").addEventListener("click", () => {
     approvalExpanded = !approvalExpanded;
@@ -140,10 +161,59 @@ function renderApproval(approval) {
   const sessionRef = approval.sessionRef;
   document.getElementById("approval-cancel").addEventListener("click", () => post({ type: "dismissCurrent", sessionRef }));
   document.getElementById("approval-reject").addEventListener("click", () => post({ type: "rejectCurrent", sessionRef }));
-  document.getElementById("approval-approve").addEventListener("click", () => post({ type: "approveCurrent", sessionRef }));
+  document.getElementById("approval-approve").addEventListener("click", () => {
+    setApprovalActionsEnabled(false);
+    post({ type: "approveCurrent", sessionRef });
+  });
+}
+
+function renderSpikePhase(node, approval) {
+  approvalExpanded = false;
+  approvalSession = "";
+  node.hidden = false;
+  const phase = typeof approval.phase === "string" ? approval.phase : "";
+  const title = typeof approval.title === "string" && approval.title
+    ? approval.title
+    : (typeof approval.message === "string" ? approval.message : "BIM-IT");
+  const lines = Array.isArray(approval.lines) ? approval.lines.filter((line) => typeof line === "string" && line) : [];
+  const message = typeof approval.message === "string" && approval.message && approval.message !== title
+    ? approval.message
+    : "";
+
+  if (phase === "applying") {
+    const steps = lines.length
+      ? lines
+      : ["Validation de l'approbation", "Application au modèle Revit"];
+    const list = steps
+      .map((line, index) => `<li class="${index === steps.length - 1 ? "current" : "done"}">${escapeHtml(line)}</li>`)
+      .join("");
+    node.innerHTML = `<p class="approval-kicker">Application Revit</p><h2 class="approval-phase-title"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span> Application en cours</h2>${message ? `<p class="sub">${escapeHtml(message)}</p>` : ""}<ul class="activity-list">${list}</ul><div class="approval-progress" aria-hidden="true"><span></span></div>`;
+    return;
+  }
+
+  if (phase === "applied") {
+    const body = lines.map((line) => `<li>${escapeHtml(line)}</li>`).join("");
+    node.innerHTML = `<p class="approval-kicker">Résultat Revit</p><h2>Modification appliquée</h2>${body ? `<ul class="approval-bullets">${body}</ul>` : ""}`;
+    return;
+  }
+
+  const body = lines.map((line) => `<p class="sub">${escapeHtml(line)}</p>`).join("");
+  node.innerHTML = `<p class="approval-kicker">Échec Revit</p><h2>La modification n'a pas été appliquée</h2>${message ? `<p class="sub">${escapeHtml(message)}</p>` : ""}${body}`;
+}
+
+function setApprovalActionsEnabled(enabled) {
+  ["approval-cancel", "approval-reject", "approval-approve"].forEach((id) => {
+    const button = document.getElementById(id);
+    if (button) {
+      button.disabled = !enabled;
+    }
+  });
 }
 
 function approvalSummary(approval) {
+  if (approval.reviewKind === "csharp_write") {
+    return approval.title || "Modification proposée";
+  }
   if (approval.reviewKind === "mep_device_placements") {
     const count = Array.isArray(approval.placementLines) ? approval.placementLines.length : 0;
     return (approval.title || "Create MEP devices") + " · " + count + (count === 1 ? " device" : " devices");
@@ -165,8 +235,39 @@ function approvalContext(approval) {
   return "";
 }
 
+function fillCSharpPreview(parent, approval) {
+  parent.textContent = "";
+  if (Array.isArray(approval.primaryLines) && approval.primaryLines.length > 0) {
+    addPreviewBullets(parent, approval.primaryLines);
+    return;
+  }
+
+  addPreviewBullets(parent, approval.verifiedLines);
+}
+
 function fillApprovalDetails(details, approval) {
   details.textContent = "";
+  if (approval.reviewKind === "csharp_write") {
+    addPreviewRows(details, approval.proposedRows);
+    addPreviewRows(details, approval.verifiedRows);
+    if (Array.isArray(approval.intentionalImpact) && approval.intentionalImpact.length) {
+      addPreviewHeading(details, "Impact ciblé observé");
+      addPreviewLines(details, approval.intentionalImpact);
+    }
+    addTargetList(details, approval);
+    addPreviewLines(details, approval.warnings);
+    addPreviewBlock(details, approval.linkedLine);
+    addPreviewBlock(details, approval.rollbackLine);
+    if (Array.isArray(approval.indirectImpact) && approval.indirectImpact.length) {
+      const indirect = document.createElement("details");
+      const summary = document.createElement("summary");
+      summary.textContent = "Impact Revit indirect observé";
+      indirect.appendChild(summary);
+      addPreviewLines(indirect, approval.indirectImpact);
+      details.appendChild(indirect);
+    }
+    return;
+  }
   if (approval.reviewKind === "mep_device_placements") {
     addLine(details, "Placement", approval.placementLabel);
     addLine(details, "Category", approval.categoryName);
@@ -194,6 +295,87 @@ function fillApprovalDetails(details, approval) {
     addLine(article, "Proposed", formatApprovalValue(item.proposed));
     details.appendChild(article);
   }
+}
+
+function addPreviewHeading(parent, text) {
+  const heading = document.createElement("h3");
+  heading.textContent = text;
+  parent.appendChild(heading);
+}
+
+function addPreviewRows(parent, rows) {
+  if (!Array.isArray(rows)) {
+    return;
+  }
+  for (const row of rows) {
+    if (!row || typeof row.label !== "string" || typeof row.value !== "string") {
+      continue;
+    }
+    addLine(parent, row.label, row.value);
+  }
+}
+
+function addPreviewLines(parent, lines) {
+  if (!Array.isArray(lines)) {
+    return;
+  }
+  for (const line of lines) {
+    if (typeof line === "string" && line) {
+      const paragraph = document.createElement("p");
+      paragraph.textContent = line;
+      parent.appendChild(paragraph);
+    }
+  }
+}
+
+function addPreviewBullets(parent, lines) {
+  if (!Array.isArray(lines)) {
+    return;
+  }
+  const list = document.createElement("ul");
+  list.className = "approval-bullets";
+  for (const line of lines) {
+    if (typeof line !== "string" || !line) {
+      continue;
+    }
+    const item = document.createElement("li");
+    item.textContent = line;
+    list.appendChild(item);
+  }
+  if (list.childElementCount > 0) {
+    parent.appendChild(list);
+  }
+}
+
+function addPreviewBlock(parent, value) {
+  if (typeof value !== "string" || !value) {
+    return;
+  }
+  const paragraph = document.createElement("p");
+  paragraph.style.whiteSpace = "pre-line";
+  paragraph.textContent = value;
+  parent.appendChild(paragraph);
+}
+
+function addTargetList(parent, approval) {
+  const targets = Array.isArray(approval.targets) ? approval.targets : [];
+  if (!targets.length) {
+    return;
+  }
+  const block = document.createElement("details");
+  const summary = document.createElement("summary");
+  summary.textContent = typeof approval.targetsLabel === "string" && approval.targetsLabel
+    ? approval.targetsLabel
+    : "Afficher la liste";
+  block.appendChild(summary);
+  const list = document.createElement("ul");
+  for (const target of targets) {
+    const item = document.createElement("li");
+    item.textContent = String(target);
+    list.appendChild(item);
+  }
+  block.appendChild(list);
+  parent.appendChild(block);
 }
 
 function addLine(parent, label, value) {

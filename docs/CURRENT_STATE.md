@@ -1,19 +1,25 @@
 # BIM-IT Revit MCP Current State
 
-_Last updated: 2026-11-27_
+_Last updated: 2026-12-01_
 
-## Read this first (2026-11-25)
+## Read this first (2026-12-01)
 
-This handoff note was prepared from main at `e2db7e6ffe28dc776edf9f1d2d4e8b28b86d34a7` (merge of PR #138).
+Production `tools/list` is **25**. Current binaries advertise Bridge protocol **28** when the generated-C# write service is composed with the full prefix ([BRIDGE-0024](bridge/BRIDGE-0024-generated-csharp-write-protocol.md)): `[28, 27, 25, …, 1]`. Protocol 26 remains historical and is not advertised.
 
-Production `tools/list` is 23. Bridge protocol 26 is the historical policy version 1 CAP-0020 transport. Current policy version 2 binaries advertise protocol 27 and do not advertise 26 ([BRIDGE-0023](bridge/BRIDGE-0023-csharp-query-policy-v2-protocol.md)). [CAP-0020](capabilities/CAP-0020-bounded-generated-csharp-read.md) `revit_run_csharp_query` is live-complete under policy version 1 and default-off. The 2026-11-25 Bridge and MCP gates passed on that policy and on protocol 26. Policy version 2 is the current deny list for loaded `RevitAPI` 26.5.0.0. It is implemented, covered by automated tests, and live-validated by the 2026-11-26 Snowdon dogfood in [CAP_0020_POLICY_V2_UC2_VALIDATION.md](CAP_0020_POLICY_V2_UC2_VALIDATION.md) and by the 2026-11-27 electrical-local dogfood in [CAP_0020_POLICY_V2_UC2_ELECTRICAL_VALIDATION.md](CAP_0020_POLICY_V2_UC2_ELECTRICAL_VALIDATION.md). Those two runs negotiated protocol 26, before protocol 27 separated the transports. That electrical record includes the focused panel comparison. Sharing one circuit number across several systems there is a model observation, not a product rule. Those gates do not replace the 2026-11-25 policy version 1 records. The Assistant does not expose that tool.
+[CAP-0020](capabilities/CAP-0020-bounded-generated-csharp-read.md) remains the **read** long tail (`revit_run_csharp_query`, policy v2, loop budget 10_000). It is available on negotiated 27 and 28. The Assistant does not expose that tool to the model as a first-class write path.
 
-Admit a new Revit fact in this order:
+[CAP-0021](capabilities/CAP-0021-controlled-generated-csharp-write.md) is the **write** long tail ([ADR-0029](adr/ADR-0029-controlled-generated-csharp-write-executor.md)): `revit_preview_csharp_write` / `revit_apply_csharp_write`, `GeneratedCSharpWritePolicyVersion = 1`, loop budget 1_000_000, protocol 28 only. Source cannot own transactions. Preview commits inside a TransactionGroup then rolls back. Revit-local Approve may apply the exact approved artefact for this capability only. BIM-IT Assistant exposes preview only. Local opt-in `csharp_write_enabled` defaults off. Unrestricted generated write is **not** accepted. No business-specific wall/filter/template tools were added. Representative validation: [CAP_0021_GENERATED_CSHARP_WRITE_VALIDATION.md](CAP_0021_GENERATED_CSHARP_WRITE_VALIDATION.md).
 
-1. Use an existing primitive when it answers the question. `project.user_worksets` v1 remains the user-workset read. It is not the pattern for the next inventory.
-2. Use a Skill or composition when the existing facts are enough.
-3. Evaluate `revit_run_csharp_query` when a required read-only long-tail fact is not expressible by those primitives or by composing them, and a focused query is compatible with [ADR-0028](adr/ADR-0028-bounded-generated-csharp-read-executor.md). Skip that evaluation when the fact is unnecessary or outside the policy.
+Admit Revit behavior in this order:
+
+1. Use an existing controlled primitive when it matches exactly.
+2. Use a Skill or composition when the existing facts/tools are enough.
+3. Evaluate CAP-0020 for read-only long-tail facts, or CAP-0021 for host-mutating long-tail writes, when compatible with ADR-0028 / ADR-0029.
 4. Add a compiled specialized capability only for an explicit [ADR-0027](adr/ADR-0027-layered-revit-capability-admission.md) item 4 reason.
+
+### Earlier handoff (2026-11-25) — historical
+
+Prepared from main at `e2db7e6ffe28dc776edf9f1d2d4e8b28b86d34a7` (merge of PR #138). At that date production `tools/list` was 23 and current policy-v2 binaries advertised protocol 27. CAP-0020 policy v1 Bridge/MCP gates are **PASS**. Policy version 2 dogfoods: [CAP_0020_POLICY_V2_UC2_VALIDATION.md](CAP_0020_POLICY_V2_UC2_VALIDATION.md), [CAP_0020_POLICY_V2_UC2_ELECTRICAL_VALIDATION.md](CAP_0020_POLICY_V2_UC2_ELECTRICAL_VALIDATION.md).
 
 The 2026-11-07 snapshot below is historical. Its statement that flexible C# is research-only describes that date. The later notes remain a chronological record.
 

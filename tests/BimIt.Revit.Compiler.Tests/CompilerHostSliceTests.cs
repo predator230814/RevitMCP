@@ -89,6 +89,57 @@ public sealed class CompilerHostSliceTests
     }
 
     [Fact]
+    public void Write_spike_policy_allows_a_host_assignment_and_still_rejects_a_transaction()
+    {
+        var assignment = CompileWrite("doc.ActiveView.Scale = doc.ActiveView.Scale;\nreturn 0;");
+        Assert.Equal(CompilerOutcomes.Success, assignment.Outcome);
+        Assert.Equal(CompilerProtocol.GeneratedCSharpWritePolicyVersion, assignment.PolicyVersion);
+        Assert.NotNull(assignment.Pe);
+
+        var transaction = CompileWrite("return new Transaction(doc, \"x\");");
+        Assert.Equal(CompilerOutcomes.PolicyRejected, transaction.Outcome);
+        Assert.Equal(CompilerProtocol.GeneratedCSharpWritePolicyVersion, transaction.PolicyVersion);
+        Assert.Null(transaction.Pe);
+
+        var file = CompileWrite("return System.IO.File.Exists(\"a\");");
+        Assert.Equal(CompilerOutcomes.PolicyRejected, file.Outcome);
+
+        var network = CompileWrite("return System.Net.Dns.GetHostName();");
+        Assert.Equal(CompilerOutcomes.PolicyRejected, network.Outcome);
+
+        Assert.DoesNotContain("RevitAPIUI", System.Text.Encoding.UTF8.GetString(assignment.Pe));
+
+        var missing = CompileWrite("doc.NotAMember();\nreturn 0;");
+        Assert.Equal(CompilerOutcomes.CompileFailed, missing.Outcome);
+        var diagnostic = Assert.Single(missing.Diagnostics, item => item.Code == "CS1061");
+        Assert.True(diagnostic.Line >= 1);
+        Assert.True(diagnostic.Column >= 1);
+        Assert.Contains("NotAMember", diagnostic.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("\\", diagnostic.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(" at ", diagnostic.Message, StringComparison.Ordinal);
+
+        var hostDelete = CompileWrite("doc.Delete(new List<ElementId>());\nreturn 0;");
+        Assert.Equal(CompilerOutcomes.Success, hostDelete.Outcome);
+
+        var foreignDelete = CompileWrite("Document other = null;\nother.Delete(new List<ElementId>());\nreturn 0;");
+        Assert.Equal(CompilerOutcomes.PolicyRejected, foreignDelete.Outcome);
+
+        var elementSet = CompileWrite("ElementSet set = null;\nset.Insert(null);\nreturn 0;");
+        Assert.Equal(CompilerOutcomes.Success, elementSet.Outcome);
+
+        var reflection = CompileWrite("var count = typeof(string).GetProperties().Length;\nreturn count;");
+        Assert.Equal(CompilerOutcomes.PolicyRejected, reflection.Outcome);
+        Assert.Contains(reflection.Diagnostics, item => item.Message.Contains("typed API member", StringComparison.Ordinal));
+
+        var reload = CompileWrite("RevitLinkType link = null;\nlink.Reload();\nreturn 0;");
+        Assert.Equal(CompilerOutcomes.PolicyRejected, reload.Outcome);
+
+        var ui = CompileWrite("Autodesk.Revit.UI.UIDocument unused = null;\nreturn 0;");
+        Assert.Equal(CompilerOutcomes.PolicyRejected, ui.Outcome);
+        Assert.Equal(CompilerProtocol.GeneratedCSharpWritePolicyVersion, ui.PolicyVersion);
+    }
+
+    [Fact]
     public void Policy_v2_compiles_the_uc2_comparison_query()
     {
         const string source =
@@ -491,14 +542,26 @@ public sealed class CompilerHostSliceTests
         Assert.DoesNotContain("AssemblyLoadContext", service, StringComparison.Ordinal);
         Assert.DoesNotContain("EnqueueAsync", service, StringComparison.Ordinal);
         Assert.DoesNotContain("Assembly.Load", service, StringComparison.Ordinal);
-        Assert.Equal(27, BridgeProtocol.CurrentVersion);
+        Assert.Equal(28, BridgeProtocol.CurrentVersion);
         var server = File.ReadAllText(Path.Combine(root, "src", "BimIt.Revit.Server", "ServerHost.cs"));
-        Assert.Equal(23, Regex.Matches(server, @"\.With\w+Tool\(\)").Count);
+        Assert.Equal(25, Regex.Matches(server, @"\.With\w+Tool\(\)").Count);
     }
 
     private static CompilerResponse CompileTest(string source)
     {
         return CSharpCompilationPipeline.CompileForTestManifest(Request(ReferenceIdentity(), source));
+    }
+
+    private static CompilerResponse CompileWrite(string source)
+    {
+        return CSharpCompilationPipeline.CompileGeneratedCSharpWriteForTestManifest(new CompilerRequest
+        {
+            ContractVersion = CompilerProtocol.ContractVersion,
+            PolicyVersion = CompilerProtocol.GeneratedCSharpWritePolicyVersion,
+            Source = source,
+            RevitApiPath = ReferenceApi,
+            RevitApi = ReferenceIdentity()
+        });
     }
 
     private static CompilerRequest Request(RevitApiIdentity identity, string source)

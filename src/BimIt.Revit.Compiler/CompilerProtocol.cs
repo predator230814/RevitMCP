@@ -6,6 +6,11 @@ public static class CompilerProtocol
 
     public const int PolicyVersion = 2;
 
+    /// <summary>
+    /// Production generated C# write policy. Must not be accepted by the read-only CAP-0020 compiler path.
+    /// </summary>
+    public const int GeneratedCSharpWritePolicyVersion = 1;
+
     public const string ContractName = "revit.run_csharp_query";
 
     public const string SupportedApiName = "RevitAPI";

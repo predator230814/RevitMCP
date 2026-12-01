@@ -85,8 +85,8 @@ public sealed class QueryParameterBindingsServiceStructureTests
 
         var coordinator = Source("Lifecycle", "AddinLifecycleCoordinator.cs");
         Assert.Contains("dispatcher.CreateQueryParameterBindings(metadata)", coordinator, StringComparison.Ordinal);
-        Assert.Contains("queryFamilyTypes, queryParameterBindings, readOperations, runCSharpQuery, startup.Token)", coordinator, StringComparison.Ordinal);
-        Assert.Contains("queryFamilyTypes, queryParameterBindings, readOperations, runCSharpQuery, cancellationToken)", adapters, StringComparison.Ordinal);
+        Assert.Contains("queryFamilyTypes, queryParameterBindings, readOperations, runCSharpQuery, generatedCSharpWrite, startup.Token)", coordinator, StringComparison.Ordinal);
+        Assert.Contains("queryFamilyTypes, queryParameterBindings, readOperations, runCSharpQuery, generatedCSharpWrite, cancellationToken)", adapters, StringComparison.Ordinal);
     }
 
     [Fact]

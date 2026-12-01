@@ -27,7 +27,7 @@ public sealed class AssistantMcpReadFacadeTests
     public void Every_current_server_read_is_discovered_from_metadata_and_no_write_is()
     {
         var descriptors = ServerToolMetadata.Descriptors;
-        Assert.Equal(23, descriptors.Count);
+        Assert.Equal(25, descriptors.Count);
         var facade = Facade(new ScriptedSession(), descriptors);
 
         Assert.Equal(AssistantAgentTests.ExpectedGenericReads, facade.Tools.Select(tool => tool.Name).ToArray());
@@ -46,11 +46,14 @@ public sealed class AssistantMcpReadFacadeTests
             .Select(tool => tool.Name)
             .Order(StringComparer.Ordinal)
             .ToArray();
-        Assert.DoesNotContain("revit_run_csharp_query", facade.Tools.Select(tool => tool.Name));
+        Assert.Contains("revit_run_csharp_query", facade.Tools.Select(tool => tool.Name));
+        Assert.DoesNotContain(facade.Tools, tool => AssistantAgentTests.ExpectedGeneratedCSharpWrites.Contains(tool.Name));
         Assert.Equal(
-            serverReads.Where(name => !BimItAgentReadTools.DeniedTools.Contains(name, StringComparer.Ordinal)).ToArray(),
+            serverReads.Where(name => !BimItAgentReadTools.DeniedTools.Contains(name, StringComparer.Ordinal) && !AssistantAgentTests.ExpectedGeneratedCSharpWrites.Contains(name)).ToArray(),
             facade.Tools.Select(tool => tool.Name).ToArray());
-        Assert.Equal(8, facade.Rejected.Count);
+        Assert.Equal(9, facade.Rejected.Count);
+        Assert.Contains(facade.Rejected, item => item.StartsWith("revit_preview_csharp_write:", StringComparison.Ordinal));
+        Assert.Contains(facade.Rejected, item => item.StartsWith("revit_apply_csharp_write:", StringComparison.Ordinal));
         Assert.Equal(ReadResultBudget.MaxCharacters, AssistantMcpReadFacade.MaxResultCharacters);
         Assert.Contains("revit_query_family_types", facade.Tools.Select(tool => tool.Name));
         Assert.Contains("revit_query_parameter_bindings", facade.Tools.Select(tool => tool.Name));
@@ -294,6 +297,7 @@ public sealed class AssistantMcpReadFacadeTests
         var facade = Facade(session, ServerToolMetadata.Descriptors);
         var tools = GitHubCopilotSessionBlueprint.CreateTools(
             facade,
+            new AssistantGeneratedCSharpWriteFacade(session, InstanceId, ServerToolMetadata.Descriptors),
             new MepDevicePlacementProposalTool(session, InstanceId, new MepDevicePlacementProposalStore(), static () => null),
             new RoomPatternProposalTool(session, InstanceId, new RoomPatternStore(), static () => null),
             new BimItSkillTool(() => null));
@@ -318,6 +322,7 @@ public sealed class AssistantMcpReadFacadeTests
             var session = new ScriptedSession();
             var tools = GitHubCopilotSessionBlueprint.CreateTools(
                 Facade(session, ServerToolMetadata.Descriptors),
+                new AssistantGeneratedCSharpWriteFacade(session, InstanceId, ServerToolMetadata.Descriptors),
                 new MepDevicePlacementProposalTool(session, InstanceId, new MepDevicePlacementProposalStore(), static () => null),
                 new RoomPatternProposalTool(session, InstanceId, new RoomPatternStore(), static () => null),
                 new BimItSkillTool(() => null)).ToList();

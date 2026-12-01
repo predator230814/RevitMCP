@@ -60,6 +60,17 @@ internal sealed class CSharpQueryEnablementStore
                     continue;
                 }
 
+                // CAP-0021 may share this file. Ignore its key for CAP-0020 enablement.
+                if (property.NameEquals("csharp_write_enabled"))
+                {
+                    if (property.Value.ValueKind is not JsonValueKind.True and not JsonValueKind.False)
+                    {
+                        return false;
+                    }
+
+                    continue;
+                }
+
                 return false;
             }
 

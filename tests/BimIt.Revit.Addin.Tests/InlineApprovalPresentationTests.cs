@@ -157,6 +157,13 @@ public sealed class InlineApprovalPresentationTests
         Assert.Contains("type: \"approveCurrent\"", page, StringComparison.Ordinal);
         Assert.Contains("type: \"rejectCurrent\"", page, StringComparison.Ordinal);
         Assert.Contains("type: \"dismissCurrent\"", page, StringComparison.Ordinal);
+        Assert.Contains("generatedCSharpWritePhase", page, StringComparison.Ordinal);
+        Assert.Contains("Modification appliquée", page, StringComparison.Ordinal);
+        Assert.Contains("Résultat Revit", page, StringComparison.Ordinal);
+        Assert.Contains("Application Revit", page, StringComparison.Ordinal);
+        Assert.Contains("approval-progress", page, StringComparison.Ordinal);
+        Assert.Contains("primaryLines", page, StringComparison.Ordinal);
+        Assert.Contains("Impact Revit indirect observé", page, StringComparison.Ordinal);
         Assert.Contains("default-src 'none'", html, StringComparison.Ordinal);
         Assert.Contains("id=\"approval\"", html, StringComparison.Ordinal);
     }
@@ -306,9 +313,9 @@ public sealed class InlineApprovalPresentationTests
 
         public Task<ApprovalUiDispatchResult> DispatchAsync(
             CancellationToken cancellationToken,
-            Func<string?, ApprovalUiDispatchResult> dispatch)
+            Func<object?, string?, ApprovalUiDispatchResult> dispatch)
         {
-            return Task.FromResult(dispatch("doc-a"));
+            return Task.FromResult(dispatch(null, "doc-a"));
         }
     }
 }

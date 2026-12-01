@@ -58,6 +58,8 @@ internal interface ILifecycleDispatcher : IDisposable
     IRevitReadOperationsService? CreateReadOperations(BridgeInstanceMetadata metadata);
 
     IRevitRunCSharpQueryService? CreateRunCSharpQuery(BridgeInstanceMetadata metadata);
+
+    IRevitGeneratedCSharpWriteService? CreateGeneratedCSharpWrite(BridgeInstanceMetadata metadata);
 }
 
 internal interface ILifecycleBridge : IAsyncDisposable
@@ -96,6 +98,7 @@ internal interface ILifecycleBridgeFactory
         IRevitQueryParameterBindingsService? queryParameterBindings,
         IRevitReadOperationsService? readOperations,
         IRevitRunCSharpQueryService? runCSharpQuery,
+        IRevitGeneratedCSharpWriteService? generatedCSharpWrite,
         CancellationToken cancellationToken);
 }
 

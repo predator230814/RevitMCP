@@ -18,20 +18,49 @@ public static class CSharpCompilationPipeline
         return CompileCore(request, testManifest: true);
     }
 
+    public static CompilerResponse CompileGeneratedCSharpWrite(CompilerRequest request)
+    {
+        return CompileCore(request, testManifest: false, writeSpike: true);
+    }
+
+    internal static CompilerResponse CompileGeneratedCSharpWriteForTestManifest(CompilerRequest request)
+    {
+        return CompileCore(request, testManifest: true, writeSpike: true);
+    }
+
     internal static string InstrumentForTests(string source)
     {
         var tree = LoopChargeRewriter.Rewrite(Parse(Wrap(source)));
         return tree.ToString();
     }
 
-    private static CompilerResponse CompileCore(CompilerRequest request, bool testManifest)
+    [ThreadStatic]
+    private static int _responsePolicyVersion;
+
+    private static CompilerResponse CompileCore(CompilerRequest request, bool testManifest, bool writeSpike = false)
     {
         ArgumentNullException.ThrowIfNull(request);
         var identity = request.RevitApi;
+        var policyVersion = writeSpike ? CompilerProtocol.GeneratedCSharpWritePolicyVersion : CompilerProtocol.PolicyVersion;
+        var previousPolicy = _responsePolicyVersion;
+        _responsePolicyVersion = policyVersion;
+        try
+        {
+            return CompileCore(request, testManifest, writeSpike, policyVersion);
+        }
+        finally
+        {
+            _responsePolicyVersion = previousPolicy;
+        }
+    }
+
+    private static CompilerResponse CompileCore(CompilerRequest request, bool testManifest, bool writeSpike, int policyVersion)
+    {
+        var identity = request.RevitApi;
         var hash = CompilerHashes.SourceSha256(request.Source ?? "");
-        var cacheKey = CompilerHashes.CacheKey(request.Source ?? "", identity, CompilerProtocol.PolicyVersion);
+        var cacheKey = CompilerHashes.CacheKey(request.Source ?? "", identity, policyVersion);
         if (request.ContractVersion != CompilerProtocol.ContractVersion
-            || request.PolicyVersion != CompilerProtocol.PolicyVersion)
+            || request.PolicyVersion != policyVersion)
         {
             return Reject(CompilerOutcomes.InvalidRequest, CompilerResultCodes.InvalidSource, hash, cacheKey, identity, "compiler contract is not supported");
         }
@@ -81,10 +110,11 @@ public static class CSharpCompilationPipeline
                 return Reject(CompilerOutcomes.InvalidRequest, CompilerResultCodes.InvalidSource, hash, cacheKey, identity, "source is not a method body");
             }
 
+            var references = CompilationReferences.Create(request.RevitApiPath);
             compilation = CSharpCompilation.Create(
                 "BimIt.Revit.GeneratedQuery",
                 [tree],
-                CompilationReferences.Create(request.RevitApiPath),
+                references,
                 new CSharpCompilationOptions(
                     OutputKind.DynamicallyLinkedLibrary,
                     optimizationLevel: OptimizationLevel.Release,
@@ -101,7 +131,9 @@ public static class CSharpCompilationPipeline
             return Reject(CompilerOutcomes.CompileFailed, CompilerResultCodes.CompileFailed, hash, cacheKey, identity, "compilation failed");
         }
 
-        var policy = QueryPolicyAnalyzer.Analyze(compilation, tree);
+        var policy = writeSpike
+            ? QueryPolicyAnalyzer.AnalyzeGeneratedCSharpWrite(compilation, tree)
+            : QueryPolicyAnalyzer.Analyze(compilation, tree);
         var errors = CompilerDiagnosticList.FromCompiler(compilation.GetDiagnostics());
         if (policy.Count > 0 || errors.Count > 0)
         {
@@ -129,7 +161,7 @@ public static class CSharpCompilationPipeline
         {
             ContractVersion = CompilerProtocol.ContractVersion,
             Outcome = CompilerOutcomes.Success,
-            PolicyVersion = CompilerProtocol.PolicyVersion,
+            PolicyVersion = policyVersion,
             SourceSha256 = hash,
             CacheKey = cacheKey,
             RevitApi = identity,
@@ -236,7 +268,7 @@ public static class CSharpCompilationPipeline
         {
             ContractVersion = CompilerProtocol.ContractVersion,
             Outcome = outcome,
-            PolicyVersion = CompilerProtocol.PolicyVersion,
+            PolicyVersion = _responsePolicyVersion == 0 ? CompilerProtocol.PolicyVersion : _responsePolicyVersion,
             SourceSha256 = hash,
             CacheKey = cacheKey,
             RevitApi = identity,

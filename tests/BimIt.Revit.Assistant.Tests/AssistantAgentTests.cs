@@ -54,7 +54,7 @@ public sealed class AssistantAgentTests
             Assert.Null(client.Connection);
 
             var tools = CreateSessionTools();
-            Assert.Equal(ExpectedGenericReads.Concat(AssistantModelTools.LocalNames).ToArray(), tools.Select(tool => tool.Name).ToArray());
+            Assert.Equal(ExpectedGenericReads.Concat(ExpectedGeneratedCSharpWrites).Concat(AssistantModelTools.LocalNames).ToArray(), tools.Select(tool => tool.Name).ToArray());
             foreach (var tool in tools)
             {
                 var schema = tool.JsonSchema.GetRawText();
@@ -84,7 +84,7 @@ public sealed class AssistantAgentTests
 
             var allowed = Assert.IsAssignableFrom<IList<string>>(session.AvailableTools);
             Assert.Equal(
-                ExpectedGenericReads.Concat(AssistantModelTools.LocalNames).Select(name => "custom:" + name).ToArray(),
+                ExpectedGenericReads.Concat(ExpectedGeneratedCSharpWrites).Concat(AssistantModelTools.LocalNames).Select(name => "custom:" + name).ToArray(),
                 allowed.ToArray());
             foreach (var name in BimItAgentReadTools.Names)
             {
@@ -108,7 +108,7 @@ public sealed class AssistantAgentTests
     [Fact]
     public void Unexpected_permissions_fail_closed_and_the_model_tools_are_allowed()
     {
-        var exposed = ExpectedGenericReads.Concat(AssistantModelTools.LocalNames).ToHashSet(StringComparer.Ordinal);
+        var exposed = ExpectedGenericReads.Concat(ExpectedGeneratedCSharpWrites).Concat(AssistantModelTools.LocalNames).ToHashSet(StringComparer.Ordinal);
         foreach (var name in exposed)
         {
             Assert.True(GitHubCopilotPermissions.IsAllowed(new PermissionRequestCustomTool
@@ -866,10 +866,10 @@ public sealed class AssistantAgentTests
 
         Assert.Equal(TimeSpan.FromSeconds(30), AssistantProviderTimeouts.Default.Initialization);
         Assert.Equal(TimeSpan.FromSeconds(15), AssistantProviderTimeouts.Default.Reset);
-        Assert.Equal(TimeSpan.FromSeconds(90), AssistantProviderTimeouts.Default.Turn);
+        Assert.Equal(TimeSpan.FromSeconds(360), AssistantProviderTimeouts.Default.Turn);
         var addinTimeouts = File.ReadAllText(Path.Combine(RepoRoot(), "src", "BimIt.Revit.Addin", "Assistant", "AssistantIpcTimeouts.cs"));
-        Assert.Contains("TimeSpan.FromSeconds(120)", addinTimeouts, StringComparison.Ordinal);
-        Assert.True(AssistantProviderTimeouts.Default.Turn < TimeSpan.FromSeconds(120));
+        Assert.Contains("TimeSpan.FromMinutes(7)", addinTimeouts, StringComparison.Ordinal);
+        Assert.True(AssistantProviderTimeouts.Default.Turn < TimeSpan.FromMinutes(7));
         Assert.True(AssistantProviderTimeouts.Default.Reset < TimeSpan.FromSeconds(30));
     }
 
@@ -1031,12 +1031,20 @@ public sealed class AssistantAgentTests
         "revit_query_parameter_bindings",
         "revit_read",
         "revit_read_spatial_rooms",
+        "revit_run_csharp_query",
+    ];
+
+    internal static readonly string[] ExpectedGeneratedCSharpWrites =
+    [
+        "revit_apply_csharp_write",
+        "revit_preview_csharp_write",
     ];
 
     private static IReadOnlyList<AIFunction> CreateSessionTools()
     {
         return GitHubCopilotSessionBlueprint.CreateTools(
             new AssistantMcpReadFacade(new RecordingSession(_ => Error("unused", "unused")), InstanceId, ServerToolMetadata.Descriptors),
+            new AssistantGeneratedCSharpWriteFacade(new RecordingSession(_ => Error("unused", "unused")), InstanceId, ServerToolMetadata.Descriptors),
             new MepDevicePlacementProposalTool(
                 new RecordingSession(_ => Error("unused", "unused")),
                 InstanceId,

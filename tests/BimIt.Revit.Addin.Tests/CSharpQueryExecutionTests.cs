@@ -152,6 +152,107 @@ public sealed class CSharpQueryExecutionTests
     }
 
     [Fact]
+    public void Kernel_observer_receives_the_original_exception_and_the_query_result_stays_bounded()
+    {
+        var thrown = new CSharpQueryExecutionObserver();
+        var failed = CSharpQueryExecutionKernel.Execute(Fixture("throw.dll"), null, static _ => CSharpQueryElementRef.NullElement, CSharpQueryLimits.LoopCharges, thrown);
+        Assert.Equal(CSharpQueryCodes.ExecutionFailed, failed.Result.Code);
+        Assert.Null(failed.Result.Reason);
+        Assert.True(thrown.Loaded);
+        Assert.True(thrown.EntryInvoked);
+        Assert.False(thrown.EntryReturned);
+        Assert.Equal(CSharpQueryExecutionObserver.ExecutePhase, thrown.FailedPhase);
+        Assert.NotNull(thrown.Exception);
+        Assert.IsNotType<TargetInvocationException>(thrown.Exception);
+
+        var invalid = new CSharpQueryExecutionObserver();
+        var load = CSharpQueryExecutionKernel.Execute([1, 2, 3, 4], null, static _ => CSharpQueryElementRef.NullElement, CSharpQueryLimits.LoopCharges, invalid);
+        Assert.Equal(CSharpQueryCodes.ExecutionFailed, load.Result.Code);
+        Assert.False(invalid.Loaded);
+        Assert.False(invalid.EntryInvoked);
+        Assert.Equal(CSharpQueryExecutionObserver.LoadPhase, invalid.FailedPhase);
+        Assert.IsType<BadImageFormatException>(invalid.Exception);
+
+        var budget = new CSharpQueryExecutionObserver();
+        CSharpQueryExecutionKernel.Execute(Fixture("budget.dll"), null, static _ => CSharpQueryElementRef.NullElement, CSharpQueryLimits.LoopCharges, budget);
+        Assert.Equal(CSharpQueryExecutionObserver.ExecutePhase, budget.FailedPhase);
+        Assert.True(budget.LoopBudgetExceeded);
+        Assert.Equal("The generated code exceeded the loop budget of 10000 iterations.", budget.Exception!.Message);
+
+        var succeeded = new CSharpQueryExecutionObserver();
+        Assert.True(CSharpQueryExecutionKernel.Execute(Fixture("return-one.dll"), null, static _ => CSharpQueryElementRef.NullElement, CSharpQueryLimits.LoopCharges, succeeded).Result.Success);
+        Assert.True(succeeded.EntryReturned);
+        Assert.Null(succeeded.FailedPhase);
+    }
+
+    [Fact]
+    public void Cap0020_keeps_its_10000_loop_budget_and_the_generated_csharp_write_has_its_own_1000000_budget()
+    {
+        Assert.Equal(10_000, CSharpQueryLimits.LoopCharges);
+        Assert.Equal(1_000_000, BimIt.Revit.Addin.GeneratedCSharpWrite.GeneratedCSharpWriteLimits.LoopCharges);
+
+        var root = RepoRoot();
+        var kernel = File.ReadAllText(Path.Combine(root, "src", "BimIt.Revit.Addin", "CSharpQuery", "CSharpQueryExecutionKernel.cs"));
+        Assert.DoesNotContain("CSharpQueryLimits.LoopCharges", kernel, StringComparison.Ordinal);
+        Assert.Contains("new CSharpQueryBudget(loopCharges)", kernel, StringComparison.Ordinal);
+
+        var query = File.ReadAllText(Path.Combine(root, "src", "BimIt.Revit.Addin", "CSharpQuery", "CSharpQueryExecutionService.cs"));
+        Assert.Contains("CSharpQueryLimits.LoopCharges", query, StringComparison.Ordinal);
+        Assert.DoesNotContain("GeneratedCSharpWriteLimits", query, StringComparison.Ordinal);
+
+        var spike = File.ReadAllText(Path.Combine(root, "src", "BimIt.Revit.Addin", "GeneratedCSharpWrite", "GeneratedCSharpWriteService.cs"));
+        var preview = Slice(spike, "private PreviewWork PreviewNow", "private bool IsFresh");
+        var apply = Slice(spike, "private ApplyWork ApplyNow", "private CSharpQueryGateDecision Observe");
+        Assert.Contains("GeneratedCSharpWriteLimits.LoopCharges", preview, StringComparison.Ordinal);
+        Assert.Contains("GeneratedCSharpWriteLimits.LoopCharges", apply, StringComparison.Ordinal);
+        Assert.DoesNotContain("CSharpQueryLimits", spike, StringComparison.Ordinal);
+        Assert.Equal(2, spike.Split("CSharpQueryExecutionKernel.Execute(").Length - 1);
+    }
+
+    [Fact]
+    public void A_loop_between_10000_and_1000000_runs_only_under_the_generated_csharp_write_budget()
+    {
+        var cap0020 = new CSharpQueryExecutionObserver();
+        var rejected = CSharpQueryExecutionKernel.Execute(Fixture("loop-50000.dll"), null, static _ => CSharpQueryElementRef.NullElement, CSharpQueryLimits.LoopCharges, cap0020);
+        Assert.Equal(CSharpQueryCodes.BudgetExceeded, rejected.Result.Code);
+        Assert.Equal(10_001, cap0020.LoopCharges);
+
+        var write = new CSharpQueryExecutionObserver();
+        var admitted = CSharpQueryExecutionKernel.Execute(
+            Fixture("loop-50000.dll"),
+            null,
+            static _ => CSharpQueryElementRef.NullElement,
+            BimIt.Revit.Addin.GeneratedCSharpWrite.GeneratedCSharpWriteLimits.LoopCharges,
+            write);
+        Assert.True(admitted.Result.Success);
+        Assert.Equal("50000", admitted.Result.ResultJson);
+        Assert.Equal(50_000, write.LoopCharges);
+        Assert.Equal(1_000_000, write.LoopBudget);
+        Assert.False(write.LoopBudgetExceeded);
+        Assert.True(write.EntryReturned);
+    }
+
+    [Fact]
+    public void A_loop_above_1000000_stops_cleanly_with_the_generated_csharp_write_limit()
+    {
+        var observer = new CSharpQueryExecutionObserver();
+        var evidence = CSharpQueryExecutionKernel.Execute(
+            Fixture("loop-2000000.dll"),
+            null,
+            static _ => CSharpQueryElementRef.NullElement,
+            BimIt.Revit.Addin.GeneratedCSharpWrite.GeneratedCSharpWriteLimits.LoopCharges,
+            observer);
+        Assert.False(evidence.Result.Success);
+        Assert.Equal(CSharpQueryCodes.BudgetExceeded, evidence.Result.Code);
+        Assert.Null(evidence.Result.ResultJson);
+        Assert.True(observer.LoopBudgetExceeded);
+        Assert.Equal(1_000_000, observer.LoopBudget);
+        Assert.Equal(1_000_001, observer.LoopCharges);
+        Assert.False(observer.EntryReturned);
+        Assert.Equal("The generated code exceeded the loop budget of 1000000 iterations.", observer.Exception!.Message);
+    }
+
+    [Fact]
     public async Task Queue_stays_usable_after_a_budget_failure()
     {
         var signal = new RecordingEventSignal();
@@ -215,14 +316,27 @@ public sealed class CSharpQueryExecutionTests
             Assert.DoesNotContain("PackageReference Include=\"Microsoft.CodeAnalysis", text, StringComparison.Ordinal);
         }
 
-        Assert.Equal(27, BridgeProtocol.CurrentVersion);
+        Assert.Equal(28, BridgeProtocol.CurrentVersion);
         var server = File.ReadAllText(Path.Combine(root, "src", "BimIt.Revit.Server", "ServerHost.cs"));
-        Assert.Equal(23, Regex.Matches(server, @"\.With\w+Tool\(\)").Count);
+        Assert.Equal(25, Regex.Matches(server, @"\.With\w+Tool\(\)").Count);
         Assert.Contains(".WithRunCSharpQueryTool()", server, StringComparison.Ordinal);
+        Assert.Contains(".WithPreviewGeneratedCSharpWriteTool()", server, StringComparison.Ordinal);
+        Assert.Contains(".WithApplyGeneratedCSharpWriteTool()", server, StringComparison.Ordinal);
         var assistant = string.Join('\n', Directory.GetFiles(Path.Combine(root, "src", "BimIt.Revit.Assistant"), "*.cs", SearchOption.AllDirectories).Select(File.ReadAllText));
-        Assert.True(Regex.Matches(assistant, "revit_run_csharp_query").Count == 1);
+        Assert.True(Regex.Matches(assistant, "revit_run_csharp_query").Count >= 1);
+        Assert.Contains("revit_preview_csharp_write", assistant, StringComparison.Ordinal);
+        var blueprint = File.ReadAllText(Path.Combine(root, "src", "BimIt.Revit.Assistant", "Providers", "GitHubCopilot", "GitHubCopilotSessionBlueprint.cs"));
+        Assert.DoesNotContain("revit_apply_csharp_write", blueprint, StringComparison.Ordinal);
         var bridge = string.Join('\n', Directory.GetFiles(Path.Combine(root, "src", "BimIt.Revit.Bridge"), "*.cs", SearchOption.AllDirectories).Select(File.ReadAllText));
         Assert.Contains("revit.run_csharp_query", bridge, StringComparison.Ordinal);
+    }
+
+    private static string Slice(string source, string start, string end)
+    {
+        var startIndex = source.IndexOf(start, StringComparison.Ordinal);
+        var endIndex = source.IndexOf(end, startIndex + start.Length, StringComparison.Ordinal);
+        Assert.True(startIndex >= 0 && endIndex > startIndex);
+        return source[startIndex..endIndex];
     }
 
     private static void AssertJson(object? value, string json)
@@ -333,7 +447,7 @@ public sealed class CSharpQueryExecutionTests
 
     private static CSharpQueryExecutionEvidence Execute(byte[] assembly)
     {
-        return CSharpQueryExecutionKernel.Execute(assembly, null, static _ => CSharpQueryElementRef.NullElement);
+        return CSharpQueryExecutionKernel.Execute(assembly, null, static _ => CSharpQueryElementRef.NullElement, CSharpQueryLimits.LoopCharges);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

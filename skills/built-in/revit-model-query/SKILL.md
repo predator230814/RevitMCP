@@ -67,6 +67,46 @@ Say there are N only when a tool returns an exact complete count, or when every 
 
 A name, number, or display value is not automatically a unique Revit identity. When several elements carry the same value, keep the elements distinct. Do not conclude uniqueness from that value alone. Use `element_ref` and structured relations when the exact identity is required.
 
+## Parameter provenance
+
+When reasoning about whether a parameter from a linked model can participate in a host Revit operation, do not use absence from host parameter bindings as proof that the parameter is unusable.
+
+Inspect the parameter identity:
+
+- Built-in parameter. It has a stable Revit BuiltInParameter identity. Absence from host project parameter bindings is irrelevant. It may be usable by host API operations such as parameter filters.
+- Shared parameter. Its identity is its shared GUID. Verify whether the host operation has a compatible host-side definition before concluding that it is usable.
+- Project, family, or document-local parameter. Its positive identifier may be document-local. Do not assume a linked-document identifier is valid in the host.
+
+If provenance is not known for a read-only question, inspect it with one `revit_run_csharp_query` rather than inferring it from parameter bindings. For a requested write, let the generated preview program inspect provenance.
+
+`revit_query_parameter_bindings` reports host project and shared parameter bindings. A missing binding is evidence only about bindings. It does not prove that the parameter is absent from linked elements, that the parameter is not built-in, or that a host view filter cannot evaluate it. Call it only when provenance requires host binding information. Do not call it for a built-in parameter.
+
+## Linked view filters
+
+A host view filter can affect linked elements when the linked model's view-filter graphics are controlled by the host view. Do not assume either direction. Inspect the current link display and filter configuration. By Host View is a positive case. A compatible Custom configuration may also use host view filters. By Linked View is not the same case.
+
+A view or template is a graphics-filter candidate only when it is a template and `AreGraphicsOverridesAllowed` returns true. Apply that gate before link-display inspection, `AddFilter`, `SetFilterOverrides`, or `SetFilterVisibility`. Do not hardcode a `ViewType` deny list when `AreGraphicsOverridesAllowed` already answers the capacity question. Report graphics-admissible templates separately from templates excluded because graphics overrides are not allowed.
+
+Resolve the effective link display only for graphics-admissible templates. `View.GetLinkOverrides` with the link instance id returns null when that instance has no override in the view. A null is not a mode. Then read `View.GetLinkOverrides` with the link type id, which always returns settings. With no explicit override, the effective mode is By Host View. `LinkVisibilityType` `ByHostView` means host view filters apply. `ByLinkView` means they do not. `Custom` means read `ViewFilterType`: `ByHostView` means host view filters apply, `ByLinkView` means they do not, and `Custom` is the None option, so no view filters apply.
+
+When the user asks to show or highlight filtered elements with a color (for example "en rouge"), default to solid fill in plan and cut. Resolve a drafting `FillPatternElement` whose `GetFillPattern().IsSolidFill` is true (do not hardcode a localized pattern name). On `OverrideGraphicSettings`, set `SurfaceForegroundPatternId` and `SurfaceForegroundPatternColor`, and `CutForegroundPatternId` and `CutForegroundPatternColor`, to that solid pattern and color. Also set projection and cut line colors to the same color. Do not stop at line-color overrides alone unless the user asks for lines only.
+
 ## When the tools are not enough
 
-If answering needs data no tool returns, say exactly which fact is missing and which generic read would provide it, for example "door-to-room adjacency for linked rooms". Do not invent the fact, and do not ask for a one-off specialized tool. Ask the user only for facts that are not in the model.
+If answering a read-only question needs a fact that the primitives and compositions do not return, and `revit_run_csharp_query` is available, use that generic C# read. Its argument is one method body. The body already receives `Document doc` and `Func<Element, string> elementRef` and must return an object. It cannot change the model.
+For a requested generated write, prefer one self-contained generated C# program that reads the required Revit state and performs the requested host-document mutation inside the BIM-IT preview transaction.
+Do not decompose the request into many `revit_run_csharp_query` discovery calls when the same generated write program can safely inspect those facts itself.
+`revit_run_csharp_query` remains the long-tail mechanism for read-only user questions and for targeted verification after apply.
+For generated writes, compile and preview early. Let the preview program discover model-specific details such as linked elements, parameter provenance, candidate views, and existing target objects.
+At most one `revit_run_csharp_query` may run before the first preview. It is optional and only a narrow orientation, not a plan of the write.
+Do not look up `revit_api.symbols` before the first generated-write preview. After a compile failure, look up only the exact type or member named by the diagnostic.
+Inside the generated source, inspect both the element instance and the element type. Do not depend only on LookupParameter of the instance. Do not depend on host parameter bindings.
+The authoritative generated-write preview measures the actual Revit impact. Do not duplicate that verification with extra reads before preview.
+Do not refuse a requested generated write merely because a host binding lookup did not contain a linked parameter. Let the authoritative rollback preview validate it.
+A compile failure during generated-write preview is a safe discovery outcome because no Revit transaction is entered when compilation fails.
+Prefer one early preview attempt over many speculative symbol lookups.
+When the preview returns compile_failed, read the diagnostics and repair the source directly when the diagnostic is sufficient. If a type, member, or overload is uncertain, use `revit_api.symbols` for that exact type or member only. Do not enumerate unrelated members. Then retry the preview. Up to eight exact symbol reads are allowed after the first preview. Do not send another `revit_run_csharp_query` to repair a signature. Do not repeat model-fact discovery between compile attempts. The same requested operation remains valid.
+When the preview returns policy_rejected, read the violation and change the implementation to an allowed equivalent. A policy rejection means change the implementation, not abandon the user's requested operation, unless the requested effect itself is forbidden. Do not use System.Reflection, dynamic invocation, assembly loading, Activator, MethodInfo, or PropertyInfo. Use `revit_api.symbols` on the named type and call the typed member directly.
+One initial preview and at most five repair previews are allowed. Stop after the first successful preview. After six failed previews, stop and report the last diagnostic to the person.
+After a preview succeeds, describe that result and stop. Do not send another source unless the user changes the requested modification.
+If that read is not available, say exactly which fact is missing and which generic read would provide it, for example "door-to-room adjacency for linked rooms". Do not invent the fact, and do not ask for a one-off specialized tool. Ask the user only for facts that are not in the model.

@@ -47,7 +47,8 @@ internal static class TestSupport
             AddinVersion = registration.AddinVersion,
             SupportedProtocolVersions = selectedProtocolVersion switch
             {
-                BridgeProtocol.RunCSharpQueryPolicyV2Version => BridgeProtocol.SupportedVersions,
+                BridgeProtocol.GeneratedCSharpWriteVersion => BridgeProtocol.SupportedVersions,
+                BridgeProtocol.RunCSharpQueryPolicyV2Version => BridgeProtocol.RunCSharpQueryPolicyV2Versions,
                 BridgeProtocol.RunCSharpQueryVersion => BridgeProtocol.RunCSharpQueryVersions,
                 BridgeProtocol.QueryElementPredicatesVersion => BridgeProtocol.QueryElementPredicatesVersions,
                 BridgeProtocol.GetSelectionVersion => BridgeProtocol.GetSelectionVersions,
@@ -932,6 +933,28 @@ internal sealed class RecordingBridgeClient : IRevitBridgeClient
         return RunCSharpQuery is null
             ? throw new NotSupportedException("This recording client does not implement revit.run_csharp_query.")
             : RunCSharpQuery(request, timeout, cancellationToken);
+    }
+
+    public Task<PreviewGeneratedCSharpWriteResult> PreviewGeneratedCSharpWriteAsync(
+        PreviewGeneratedCSharpWriteRequest request,
+        TimeSpan timeout,
+        CancellationToken cancellationToken)
+    {
+        _ = request;
+        _ = timeout;
+        _ = cancellationToken;
+        throw new NotSupportedException("This recording client does not implement revit.preview_csharp_write.");
+    }
+
+    public Task<ApplyGeneratedCSharpWriteResult> ApplyGeneratedCSharpWriteAsync(
+        ApplyGeneratedCSharpWriteRequest request,
+        TimeSpan timeout,
+        CancellationToken cancellationToken)
+    {
+        _ = request;
+        _ = timeout;
+        _ = cancellationToken;
+        throw new NotSupportedException("This recording client does not implement revit.apply_csharp_write.");
     }
 
     public int GetMepDeviceTypesCalls { get; private set; }

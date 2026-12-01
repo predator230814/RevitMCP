@@ -58,8 +58,9 @@ public sealed class AssistantProposalTests
         try
         {
             var reads = ReadTools();
-            var tools = GitHubCopilotSessionBlueprint.CreateTools(reads, ProposalTool(new MepDevicePlacementProposalStore()), PatternTool(), new BimItSkillTool(() => null));
-            var expected = reads.Tools.Select(tool => tool.Name).Concat(AssistantModelTools.LocalNames).ToArray();
+            var writes = new AssistantGeneratedCSharpWriteFacade(new RecordingSession(_ => Error("unused", "unused")), InstanceId, ServerToolMetadata.Descriptors);
+            var tools = GitHubCopilotSessionBlueprint.CreateTools(reads, writes, ProposalTool(new MepDevicePlacementProposalStore()), PatternTool(), new BimItSkillTool(() => null));
+            var expected = reads.Tools.Select(tool => tool.Name).Concat(writes.Tools.Select(tool => tool.Name)).Concat(AssistantModelTools.LocalNames).ToArray();
             Assert.Equal(expected, tools.Select(tool => tool.Name).ToArray());
             var session = GitHubCopilotSessionBlueprint.CreateSessionConfig(directory, tools);
             var allowed = Assert.IsAssignableFrom<IList<string>>(session.AvailableTools);

@@ -7,6 +7,7 @@ namespace BimIt.Revit.Assistant.Providers.GitHubCopilot;
 internal sealed class GitHubCopilotAgentRuntime : IAssistantAgentRuntime
 {
     private readonly AssistantMcpReadFacade _tools;
+    private readonly AssistantGeneratedCSharpWriteFacade _writes;
     private readonly MepDevicePlacementProposalTool _proposals;
     private readonly RoomPatternProposalTool _roomPatterns;
     private readonly MepDevicePlacementProposalStore _proposalStore;
@@ -18,6 +19,8 @@ internal sealed class GitHubCopilotAgentRuntime : IAssistantAgentRuntime
     private readonly BimItSkillTool _skills;
     private readonly AssistantActivityBus _activity = new();
     private readonly AssistantSkillDelivery _skillDelivery = new();
+    private readonly AssistantTurnCallLog _calls = new();
+    private readonly AssistantDiscoveryBudget _budget = new();
     private CopilotClient? _client;
     private CopilotSession? _session;
     private IDisposable? _modelEvents;
@@ -37,10 +40,11 @@ internal sealed class GitHubCopilotAgentRuntime : IAssistantAgentRuntime
         _patternStore = patternStore ?? throw new ArgumentNullException(nameof(patternStore));
         ArgumentNullException.ThrowIfNull(currentAttachmentId);
         ArgumentNullException.ThrowIfNull(currentAttachment);
-        _tools = new AssistantMcpReadFacade(session, instanceId, mcpTools, _activity);
+        _tools = new AssistantMcpReadFacade(session, instanceId, mcpTools, _activity, _calls, _budget);
+        _writes = new AssistantGeneratedCSharpWriteFacade(session, instanceId, mcpTools, _activity, _calls, _budget);
         _proposals = new MepDevicePlacementProposalTool(session, instanceId, proposalStore, currentAttachmentId);
         _roomPatterns = new RoomPatternProposalTool(session, instanceId, patternStore, currentAttachment);
-        _skills = new BimItSkillTool(() => skills, _activity);
+        _skills = new BimItSkillTool(() => skills, _activity, _calls, _budget);
         _directory = string.IsNullOrWhiteSpace(runtimeDirectory) ? CopilotRuntimeDirectory.Create() : runtimeDirectory;
         Directory.CreateDirectory(_directory);
         Status = AssistantProviderStatus.NotConfigured;
@@ -115,11 +119,13 @@ internal sealed class GitHubCopilotAgentRuntime : IAssistantAgentRuntime
 
         using var budget = Budget(AssistantProviderTimeouts.Default.Turn, cancellationToken);
         var acquired = false;
+        var traceTurn = false;
         try
         {
             await _gate.WaitAsync(budget.Token).ConfigureAwait(false);
             acquired = true;
             _tools.ConsumeUsedTools();
+            _writes.ConsumeUsedTools();
             _proposals.ConsumeUsedTools();
             _roomPatterns.ConsumeUsedTools();
             _skills.ConsumeUsedTools();
@@ -133,6 +139,9 @@ internal sealed class GitHubCopilotAgentRuntime : IAssistantAgentRuntime
             try
             {
                 _activity.Report(AssistantActivityLabels.Preparing());
+                _calls.BeginTurn();
+                _budget.BeginTurn();
+                traceTurn = true;
                 var attachment = _delivery.ShouldDeliver(request.Attachment) ? request.Attachment : null;
                 var skillSummaries = _skillDelivery.Take(request.Skills);
                 var message = await _session.SendAndWaitAsync(
@@ -189,6 +198,23 @@ internal sealed class GitHubCopilotAgentRuntime : IAssistantAgentRuntime
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !_stop.IsCancellationRequested)
         {
+            if (IsTurnTimeout(exception) && _session is not null)
+            {
+                var recovery = await AssistantTurnTimeoutRecovery.ApplyAsync(
+                    () => _session.AbortAsync(CancellationToken.None),
+                    RecreateSessionAfterTimeoutAsync).ConfigureAwait(false);
+                if (recovery == AssistantTurnTimeoutRecoveryKind.ProviderUnavailable)
+                {
+                    Status = Unavailable(AssistantProviderTimeouts.TurnTimedOut);
+                }
+                else if (recovery == AssistantTurnTimeoutRecoveryKind.SessionRecreated)
+                {
+                    Status = ReadyStatus();
+                }
+
+                return Observed("BIM-IT Assistant", AssistantProviderTimeouts.TurnTimedOut, true, ConsumeTurnTools());
+            }
+
             if (_session is not null)
             {
                 try
@@ -200,17 +226,19 @@ internal sealed class GitHubCopilotAgentRuntime : IAssistantAgentRuntime
                 }
             }
 
-            var timedOut = exception is OperationCanceledException;
-            var safe = timedOut
-                ? AssistantProviderTimeouts.TurnTimedOut
-                : request.Attachment?.VisualPages.Count > 0 && IsVisionRejection(exception.Message)
-                    ? "The AI provider could not read the attached pages."
-                    : AssistantSafeText.Clean(exception.Message, 400);
-            Status = Unavailable(string.IsNullOrWhiteSpace(safe) ? AssistantProviderTimeouts.TurnTimedOut : safe);
+            var safe = request.Attachment?.VisualPages.Count > 0 && IsVisionRejection(exception.Message)
+                ? "The AI provider could not read the attached pages."
+                : AssistantSafeText.Clean(exception.Message, 400);
+            Status = Unavailable(string.IsNullOrWhiteSpace(safe) ? "The AI provider is unavailable." : safe);
             return Observed("BIM-IT Assistant", Status.SafeError!, true, ConsumeTurnTools());
         }
         finally
         {
+            if (traceTurn)
+            {
+                WriteTurnTrace();
+            }
+
             if (acquired)
             {
                 _gate.Release();
@@ -230,6 +258,11 @@ internal sealed class GitHubCopilotAgentRuntime : IAssistantAgentRuntime
         {
             var names = new List<string>();
             foreach (var name in _tools.ConsumeUsedTools())
+            {
+                AddUsed(names, name);
+            }
+
+            foreach (var name in _writes.ConsumeUsedTools())
             {
                 AddUsed(names, name);
             }
@@ -345,11 +378,49 @@ internal sealed class GitHubCopilotAgentRuntime : IAssistantAgentRuntime
     private async Task<CopilotSession> CreateSessionAsync(CancellationToken cancellationToken)
     {
         var session = await _client!.CreateSessionAsync(
-            GitHubCopilotSessionBlueprint.CreateSessionConfig(_directory, GitHubCopilotSessionBlueprint.CreateTools(_tools, _proposals, _roomPatterns, _skills)),
+            GitHubCopilotSessionBlueprint.CreateSessionConfig(_directory, GitHubCopilotSessionBlueprint.CreateTools(_tools, _writes, _proposals, _roomPatterns, _skills)),
             cancellationToken).ConfigureAwait(false);
         _modelEvents?.Dispose();
         _modelEvents = session.On<SessionModelChangeEvent>(change => RememberModel(change.Data.NewModel));
         return session;
+    }
+
+    private bool IsTurnTimeout(Exception exception)
+    {
+        return exception is TimeoutException || (exception is OperationCanceledException && !_stop.IsCancellationRequested);
+    }
+
+    private async Task RecreateSessionAfterTimeoutAsync()
+    {
+        await DisposeSessionAsync().ConfigureAwait(false);
+        if (_client is null)
+        {
+            throw new InvalidOperationException("The AI provider client is gone.");
+        }
+
+        _session = await CreateSessionAsync(CancellationToken.None).ConfigureAwait(false);
+    }
+
+    private void WriteTurnTrace()
+    {
+        try
+        {
+            var report = _calls.Finish();
+            var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RevitMCP");
+            Directory.CreateDirectory(directory);
+            File.AppendAllText(
+                Path.Combine(directory, "generated-csharp-write-turn.log"),
+                DateTimeOffset.Now.ToString("o", System.Globalization.CultureInfo.InvariantCulture)
+                + Environment.NewLine
+                + AssistantTurnCallLog.Format(report)
+                + Environment.NewLine
+                + _budget.Format()
+                + Environment.NewLine
+                + Environment.NewLine);
+        }
+        catch (Exception)
+        {
+        }
     }
 
     private static bool IsVisionRejection(string? message)

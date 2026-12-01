@@ -58,7 +58,8 @@ internal sealed class CSharpQueryExecutionService : ICSharpQueryExecutor
         var evidence = CSharpQueryExecutionKernel.Execute(
             compilation.Pe,
             application.ActiveUIDocument!.Document,
-            CSharpQueryElementRef.Reference);
+            CSharpQueryElementRef.Reference,
+            CSharpQueryLimits.LoopCharges);
         return evidence with { Result = evidence.Result.WithCompilation(compilation) };
     }
 

@@ -17,12 +17,14 @@ internal sealed class ControlledWriteIntent
         ControlledWriteIntentBinding binding,
         IntentEntry? parameterUpdates,
         MepDevicePlacementIntent? mepDevicePlacements,
-        PatternMepPlacementIntent? patternMepPlacements = null)
+        PatternMepPlacementIntent? patternMepPlacements = null,
+        GeneratedCSharpWriteIntent? generatedCSharpWrite = null)
     {
         Binding = binding;
         ParameterUpdates = parameterUpdates;
         MepDevicePlacements = mepDevicePlacements;
         PatternMepPlacements = patternMepPlacements;
+        GeneratedCSharpWrite = generatedCSharpWrite;
     }
 
     public ControlledWriteIntentBinding Binding { get; }
@@ -32,4 +34,6 @@ internal sealed class ControlledWriteIntent
     public MepDevicePlacementIntent? MepDevicePlacements { get; }
 
     public PatternMepPlacementIntent? PatternMepPlacements { get; }
+
+    public GeneratedCSharpWriteIntent? GeneratedCSharpWrite { get; }
 }

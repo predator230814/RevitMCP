@@ -657,10 +657,10 @@ public sealed class ApprovalPresentationTests
 
         public Task<ApprovalUiDispatchResult> DispatchAsync(
             CancellationToken cancellationToken,
-            Func<string?, ApprovalUiDispatchResult> dispatch)
+            Func<object?, string?, ApprovalUiDispatchResult> dispatch)
         {
             DispatchEntries++;
-            return Task.FromResult(dispatch(DocumentId));
+            return Task.FromResult(dispatch(null, DocumentId));
         }
     }
 

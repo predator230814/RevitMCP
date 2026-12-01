@@ -11,7 +11,7 @@ internal sealed class AssistantProviderTimeouts
     public static AssistantProviderTimeouts Default { get; } = new(
         TimeSpan.FromSeconds(30),
         TimeSpan.FromSeconds(15),
-        TimeSpan.FromSeconds(90));
+        TimeSpan.FromSeconds(360));
 
     public AssistantProviderTimeouts(TimeSpan initialization, TimeSpan reset, TimeSpan turn)
     {

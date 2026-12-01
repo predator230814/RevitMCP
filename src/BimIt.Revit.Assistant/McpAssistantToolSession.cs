@@ -16,6 +16,7 @@ internal sealed class McpAssistantToolSession :
     private readonly string _serverExecutable;
     private McpClient? _client;
     private IReadOnlySet<string> _trustedReads = new HashSet<string>(StringComparer.Ordinal);
+    private IReadOnlySet<string> _generatedWriteTools = new HashSet<string>(StringComparer.Ordinal);
 
     public McpAssistantToolSession(string serverExecutable)
     {
@@ -54,6 +55,10 @@ internal sealed class McpAssistantToolSession :
                 .OrderBy(tool => tool.Name, StringComparer.Ordinal)
                 .ToArray();
             _trustedReads = AssistantReadToolPolicy.TrustedReadNames(descriptors);
+            _generatedWriteTools = descriptors
+                .Where(tool => AssistantGeneratedCSharpWritePolicy.TryCreate(tool, out _, out _))
+                .Select(tool => tool.Name)
+                .ToHashSet(StringComparer.Ordinal);
             return new AssistantMcpReadiness(true, names.Length, names, null, descriptors);
         }
         catch (Exception exception)
@@ -73,7 +78,9 @@ internal sealed class McpAssistantToolSession :
         }
 
         if (AssistantTools.IsTrustedWriteTool(toolName)
-            || (!AssistantTools.AllowedReadTools.Contains(toolName, StringComparer.Ordinal) && !_trustedReads.Contains(toolName)))
+            || (!AssistantTools.AllowedReadTools.Contains(toolName, StringComparer.Ordinal)
+                && !_trustedReads.Contains(toolName)
+                && !_generatedWriteTools.Contains(toolName)))
         {
             return new AssistantToolCall(true, "tool_not_allowed", "This Assistant workflow cannot call that tool.", null);
         }

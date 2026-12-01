@@ -141,7 +141,22 @@ internal sealed class AssistantShell : IApprovalPresentationTarget
         try
         {
             using var document = JsonDocument.Parse(json);
-            _approvalReview = document.RootElement.Clone();
+            var type = document.RootElement.TryGetProperty("type", out var typeNode)
+                ? typeNode.GetString()
+                : null;
+            if (type is "clearReview" or "unavailable")
+            {
+                _approvalReview = null;
+            }
+            else if (type is "renderReview" or "generatedCSharpWritePhase")
+            {
+                // Keep preview and generated-write terminal phases only. actionResult must not revive Approve.
+                _approvalReview = document.RootElement.Clone();
+            }
+            else
+            {
+                return;
+            }
         }
         catch (JsonException)
         {

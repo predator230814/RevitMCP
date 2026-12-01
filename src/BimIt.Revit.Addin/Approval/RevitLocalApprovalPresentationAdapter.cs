@@ -13,7 +13,7 @@ internal interface IApprovalRevitGate
 
     Task<ApprovalUiDispatchResult> DispatchAsync(
         CancellationToken cancellationToken,
-        Func<string?, ApprovalUiDispatchResult> dispatch);
+        Func<object?, string?, ApprovalUiDispatchResult> dispatch);
 }
 
 /// <summary>
@@ -56,7 +56,9 @@ internal sealed class RevitLocalApprovalPresentationAdapter
 
     public Task<ApprovalUiDispatchResult> DispatchCurrentAsync(string? json, CancellationToken cancellationToken)
     {
-        return _gate.DispatchAsync(cancellationToken, documentId => _ui.Dispatch(json, documentId));
+        return _gate.DispatchAsync(
+            cancellationToken,
+            (application, documentId) => _ui.Dispatch(application, json, documentId));
     }
 
     private ApprovalPresentationResult PresentResolved(
@@ -124,13 +126,13 @@ internal sealed class RevitLocalApprovalPresentationGate : IApprovalRevitGate
 
     public Task<ApprovalUiDispatchResult> DispatchAsync(
         CancellationToken cancellationToken,
-        Func<string?, ApprovalUiDispatchResult> dispatch)
+        Func<object?, string?, ApprovalUiDispatchResult> dispatch)
     {
         ArgumentNullException.ThrowIfNull(dispatch);
         return _dispatcher.EnqueueAsync(application =>
         {
             var documentId = ResolveActiveDocumentId(application);
-            return dispatch(documentId);
+            return dispatch(application, documentId);
         }, cancellationToken);
     }
 

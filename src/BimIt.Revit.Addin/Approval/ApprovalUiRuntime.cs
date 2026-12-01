@@ -1,3 +1,4 @@
+using BimIt.Revit.Addin.GeneratedCSharpWrite;
 using BimIt.Revit.Addin.Intents;
 
 namespace BimIt.Revit.Addin.Approval;
@@ -27,6 +28,7 @@ internal sealed class ApprovalUiRuntime
 {
     private RevitLocalApprovalPresentationAdapter? _adapter;
     private RevitLocalApprovalInteractionController? _controller;
+    private IGeneratedCSharpWriteApproveApply? _generatedWriteApproveApply;
     private IApprovalPaneSurface? _surface;
     private IApprovalPresentationTarget? _primary;
     private IApprovalPresentationTarget? _fallback;
@@ -36,6 +38,7 @@ internal sealed class ApprovalUiRuntime
     private bool _stopped;
     private bool _showRequested;
     private int _actionInFlight;
+    private int _generatedWriteApplyStarted;
 
     public bool IsUnavailable => _unavailable;
 
@@ -70,6 +73,15 @@ internal sealed class ApprovalUiRuntime
         _controller = controller;
     }
 
+    /// <summary>
+    /// Spike-only hook: Approve on a C# write preview applies the same intent locally.
+    /// </summary>
+    public void BindSpikeApproveApply(IGeneratedCSharpWriteApproveApply apply)
+    {
+        ArgumentNullException.ThrowIfNull(apply);
+        _generatedWriteApproveApply = apply;
+    }
+
     public void Detach()
     {
         _stopped = true;
@@ -77,6 +89,8 @@ internal sealed class ApprovalUiRuntime
         _showRequested = false;
         _adapter = null;
         _controller = null;
+        _generatedWriteApproveApply = null;
+        Interlocked.Exchange(ref _generatedWriteApplyStarted, 0);
     }
 
     public void Shutdown()
@@ -143,6 +157,7 @@ internal sealed class ApprovalUiRuntime
 
         _current = model;
         _showRequested = true;
+        Interlocked.Exchange(ref _generatedWriteApplyStarted, 0);
         var json = ApprovalReviewJson.SerializeRender(model);
         if (TryOne(_primary, showPrimary, model, json, ApprovalPresentationRole.Primary))
         {
@@ -195,6 +210,11 @@ internal sealed class ApprovalUiRuntime
 
     public ApprovalUiDispatchResult Dispatch(string? json, string? activeDocumentId)
     {
+        return Dispatch(revitApplication: null, json, activeDocumentId);
+    }
+
+    public ApprovalUiDispatchResult Dispatch(object? revitApplication, string? json, string? activeDocumentId)
+    {
         if (_stopped || _controller is null)
         {
             return ApprovalUiDispatchResult.Unavailable(reviewRemains: false);
@@ -225,23 +245,94 @@ internal sealed class ApprovalUiRuntime
         {
             var result = parsed.Kind switch
             {
-                ApprovalInboundKind.ApproveCurrent => Map(_controller.ApproveCurrent(parsed.SessionRef, activeDocumentId)),
+                ApprovalInboundKind.ApproveCurrent => Approve(revitApplication, parsed.SessionRef, activeDocumentId),
                 ApprovalInboundKind.RejectCurrent => Map(_controller.RejectCurrent(parsed.SessionRef, activeDocumentId)),
                 ApprovalInboundKind.DismissCurrent => MapDismiss(_controller.DismissCurrent(parsed.SessionRef)),
                 _ => ApprovalUiDispatchResult.Rejected(),
             };
 
-            if (!result.ReviewRemains)
+            var presentedOn = _presentedOn;
+            if (!result.ReviewRemains && result.Kind is not (ApprovalUiDispatchKind.Applied or ApprovalUiDispatchKind.ApplyFailed))
             {
                 ClearReview();
+                // Clear already wiped the Assistant card. Keep actionResult on the fallback pane only.
+                if (presentedOn == ApprovalPresentationRole.Fallback)
+                {
+                    _fallback?.Publish(ApprovalReviewJson.SerializeDispatch(result));
+                }
+
+                return result;
             }
 
-            return Post(result);
+            if (result.Kind is ApprovalUiDispatchKind.Applied or ApprovalUiDispatchKind.ApplyFailed)
+            {
+                // Drop review authority, but keep the terminal phase visible on the presented surface.
+                _current = null;
+                _showRequested = false;
+                PublishDispatch(presentedOn, result);
+                _presentedOn = ApprovalPresentationRole.None;
+                return result;
+            }
+
+            return PublishDispatch(presentedOn, result);
         }
         finally
         {
             Interlocked.Exchange(ref _actionInFlight, 0);
         }
+    }
+
+    private ApprovalUiDispatchResult Approve(object? revitApplication, string sessionRef, string? activeDocumentId)
+    {
+        var controller = _controller;
+        var writeApply = _generatedWriteApproveApply;
+        if (controller is null)
+        {
+            return ApprovalUiDispatchResult.Unavailable(reviewRemains: false);
+        }
+
+        var writePreview = _current?.GeneratedCSharpWrite?.Preview;
+        var decided = controller.ApproveCurrent(sessionRef, activeDocumentId);
+        if (decided.Status != ApprovalCommandStatus.Recorded
+            || decided.Kind != ControlledWriteIntentKind.GeneratedCSharpWrite
+            || decided.IntentRef is null
+            || writePreview is null
+            || writeApply is null)
+        {
+            return Map(decided);
+        }
+
+        if (Interlocked.Exchange(ref _generatedWriteApplyStarted, 1) != 0)
+        {
+            return ApprovalUiDispatchResult.ApplyFailed(
+                "La modification n'a pas été appliquée",
+                "Une application est déjà en cours ou a déjà été tentée pour ce preview.",
+                ["Une application est déjà en cours ou a déjà été tentée pour ce preview."]);
+        }
+
+        Post(ApprovalUiDispatchResult.Applying());
+        GeneratedCSharpWriteApproveApplyResult outcome;
+        try
+        {
+            outcome = writeApply.ApplyApprovedLocally(
+                activeDocumentId ?? "",
+                decided.IntentRef,
+                revitApplication ?? new object());
+        }
+        catch (Exception)
+        {
+            return ApprovalUiDispatchResult.ApplyFailed(
+                "La modification n'a pas été appliquée",
+                "BIM-IT n'a pas pu appliquer la modification approuvée.",
+                ["BIM-IT n'a pas pu appliquer la modification approuvée."]);
+        }
+
+        if (outcome.Applied)
+        {
+            return ApprovalUiDispatchResult.Applied(outcome.Title, outcome.SummaryLines);
+        }
+
+        return ApprovalUiDispatchResult.ApplyFailed(outcome.Title, outcome.Message, outcome.SummaryLines);
     }
 
     private bool TryOne(
@@ -307,8 +398,26 @@ internal sealed class ApprovalUiRuntime
     }
 
     private ApprovalUiDispatchResult Post(ApprovalUiDispatchResult result)
+        => PublishDispatch(_presentedOn, result);
+
+    private ApprovalUiDispatchResult PublishDispatch(ApprovalPresentationRole role, ApprovalUiDispatchResult result)
     {
-        _surface?.Post(ApprovalReviewJson.SerializeDispatch(result));
+        var json = ApprovalReviewJson.SerializeDispatch(result);
+        switch (role)
+        {
+            case ApprovalPresentationRole.Primary:
+                _primary?.Publish(json);
+                break;
+            case ApprovalPresentationRole.Fallback:
+                _fallback?.Publish(json);
+                break;
+            default:
+                // Fail closed on presentation: never leave Approve visible if a terminal dispatch was produced.
+                _primary?.Publish(json);
+                _fallback?.Publish(json);
+                break;
+        }
+
         return result;
     }
 

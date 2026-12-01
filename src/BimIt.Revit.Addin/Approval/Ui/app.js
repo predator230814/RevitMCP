@@ -61,6 +61,12 @@
     expiresAt.textContent = "Expires " + String(message.expiresAt);
     metadata.hidden = false;
     idle.hidden = true;
+    if (message.reviewKind === "csharp_write") {
+      renderGeneratedCSharpWrite(message);
+      setEnabled(sessionRef.length > 0);
+      return;
+    }
+
     if (message.reviewKind === "pattern_mep_placements") {
       renderPatternPlacement(message);
       setEnabled(sessionRef.length > 0);
@@ -94,6 +100,161 @@
     }
 
     setEnabled(sessionRef.length > 0);
+  }
+
+  function renderGeneratedCSharpWrite(message) {
+    var article = document.createElement("article");
+    var heading = document.createElement("h2");
+    heading.textContent = message.title || "Modification proposée";
+    article.appendChild(heading);
+    addBulletLines(article, message.primaryLines);
+    if ((!message.primaryLines || !message.primaryLines.length) && message.summary) {
+      var summary = document.createElement("p");
+      summary.textContent = String(message.summary);
+      article.appendChild(summary);
+    }
+
+    var details = document.createElement("details");
+    var detailsSummary = document.createElement("summary");
+    detailsSummary.textContent = "View details";
+    details.appendChild(detailsSummary);
+    addRows(details, message.proposedRows);
+    addRows(details, message.verifiedRows);
+    if (Array.isArray(message.intentionalImpact) && message.intentionalImpact.length) {
+      details.appendChild(textHeading("Impact ciblé observé"));
+      addPlainLines(details, message.intentionalImpact);
+    }
+    addTargetList(details, message);
+    addPlainLines(details, message.warnings);
+    if (typeof message.linkedLine === "string" && message.linkedLine) {
+      var linked = document.createElement("p");
+      linked.style.whiteSpace = "pre-line";
+      linked.textContent = message.linkedLine;
+      details.appendChild(linked);
+    }
+    if (typeof message.rollbackLine === "string" && message.rollbackLine) {
+      var rollback = document.createElement("p");
+      rollback.style.whiteSpace = "pre-line";
+      rollback.textContent = message.rollbackLine;
+      details.appendChild(rollback);
+    }
+    article.appendChild(details);
+
+    if (Array.isArray(message.indirectImpact) && message.indirectImpact.length) {
+      var indirect = document.createElement("details");
+      var indirectSummary = document.createElement("summary");
+      indirectSummary.textContent = "Impact Revit indirect observé";
+      indirect.appendChild(indirectSummary);
+      addPlainLines(indirect, message.indirectImpact);
+      article.appendChild(indirect);
+    }
+
+    items.appendChild(article);
+  }
+
+  function addBulletLines(parent, lines) {
+    if (!Array.isArray(lines) || !lines.length) {
+      return;
+    }
+    var list = document.createElement("ul");
+    for (var index = 0; index < lines.length; index++) {
+      if (typeof lines[index] !== "string" || !lines[index]) {
+        continue;
+      }
+      var item = document.createElement("li");
+      item.textContent = lines[index];
+      list.appendChild(item);
+    }
+    if (list.childNodes.length) {
+      parent.appendChild(list);
+    }
+  }
+
+  function renderSpikePhase(message) {
+    idle.hidden = true;
+    metadata.hidden = true;
+    items.textContent = "";
+    pending = true;
+    setEnabled(false);
+    var article = document.createElement("article");
+    var phase = typeof message.phase === "string" ? message.phase : "";
+    var kicker = document.createElement("p");
+    kicker.className = "approval-kicker";
+    var heading = document.createElement("h2");
+    if (phase === "applying") {
+      kicker.textContent = "Application Revit";
+      heading.textContent = "Application en cours";
+      article.appendChild(kicker);
+      article.appendChild(heading);
+      addPlainLines(article, message.lines);
+    } else if (phase === "applied") {
+      kicker.textContent = "Résultat Revit";
+      heading.textContent = "Modification appliquée";
+      article.appendChild(kicker);
+      article.appendChild(heading);
+      addBulletLines(article, message.lines);
+    } else {
+      kicker.textContent = "Échec Revit";
+      heading.textContent = "La modification n'a pas été appliquée";
+      article.appendChild(kicker);
+      article.appendChild(heading);
+      addPlainLines(article, message.lines);
+    }
+    items.appendChild(article);
+  }
+
+  function textHeading(text) {
+    var heading = document.createElement("h3");
+    heading.textContent = text;
+    return heading;
+  }
+
+  function addRows(parent, rows) {
+    if (!Array.isArray(rows)) {
+      return;
+    }
+    for (var index = 0; index < rows.length; index++) {
+      var row = rows[index];
+      if (!row || typeof row.label !== "string" || typeof row.value !== "string") {
+        continue;
+      }
+      parent.appendChild(textLine(row.label, row.value));
+    }
+  }
+
+  function addPlainLines(parent, lines) {
+    if (!Array.isArray(lines)) {
+      return;
+    }
+    for (var index = 0; index < lines.length; index++) {
+      if (typeof lines[index] !== "string" || !lines[index]) {
+        continue;
+      }
+      var line = document.createElement("p");
+      line.textContent = lines[index];
+      parent.appendChild(line);
+    }
+  }
+
+  function addTargetList(parent, message) {
+    var targets = Array.isArray(message.targets) ? message.targets : [];
+    if (!targets.length) {
+      return;
+    }
+    var block = document.createElement("details");
+    var summary = document.createElement("summary");
+    summary.textContent = typeof message.targetsLabel === "string" && message.targetsLabel
+      ? message.targetsLabel
+      : "Afficher la liste";
+    block.appendChild(summary);
+    var list = document.createElement("ul");
+    for (var index = 0; index < targets.length; index++) {
+      var item = document.createElement("li");
+      item.textContent = String(targets[index]);
+      list.appendChild(item);
+    }
+    block.appendChild(list);
+    parent.appendChild(block);
   }
 
   function renderPatternPlacement(message) {
@@ -170,6 +331,11 @@
 
     if (message.type === "renderReview") {
       renderReview(message);
+      return;
+    }
+
+    if (message.type === "generatedCSharpWritePhase") {
+      renderSpikePhase(message);
       return;
     }
 

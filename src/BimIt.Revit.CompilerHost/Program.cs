@@ -19,7 +19,9 @@ public static class Program
                 return Fail(Invalid("compiler request is malformed"));
             }
 
-            var response = CSharpCompilationPipeline.Compile(request);
+            var response = request.PolicyVersion == CompilerProtocol.GeneratedCSharpWritePolicyVersion
+                ? CSharpCompilationPipeline.CompileGeneratedCSharpWrite(request)
+                : CSharpCompilationPipeline.Compile(request);
             var payload = CompilerWire.SerializeResponse(response);
             if (payload.Length > CompilerProtocol.MaxResponseBytes)
             {
