@@ -84,11 +84,19 @@ Other production controlled writes keep their existing approve-then-separate-app
 
 ### Apply
 
-Apply revalidates intent and freshness, consumes the approval once, re-executes the exact approved assembly/source, uses one transaction `BIM-IT Generated C# Action`, returns the result, produces one Undo, and forbids replay. If Revit-local Approve already consumed the approval, an external `revit_apply_csharp_write` call fails closed.
+Apply revalidates intent and freshness, owns one `ControlledApplyAttemptStore` attempt, writes `ControlledWriteAuditWriter` started/completed events, consumes the approval once, re-executes the exact approved assembly/source, uses one transaction `BIM-IT Generated C# Action`, returns the result, produces one Undo, and forbids replay after a terminal outcome (including uncertain responses). If Revit-local Approve already consumed the approval, an external `revit_apply_csharp_write` call fails closed.
+
+### Post-write verification (specialization of ADR-0008 decision 15)
+
+[ADR-0008](ADR-0008-controlled-write-safety-model.md) decision 15 requires post-write verification before a normal success. Parameter updates re-read parameter values. CAP-0021 specializes that decision: authoritative evidence is host `DocumentChanged` impact observed during apply (added/deleted counts), compared for coherence with the preview intent census. The generated script / `script_result` is **not** authoritative proof. Non-host `DocumentChanged` fails closed before commit when observed before commit, or yields a failed verification when observed as part of impact accounting. A committed transaction whose impact does not match the preview intent is `committed_unverified` / `CSHARP_WRITE_UNVERIFIED`, not a normal success.
+
+### Linked-document mutation policy
+
+Linked-document mutation is **not authorized**. Known unsafe paths (for example foreign `Document.Create*` / `Delete` and non-host `Autodesk.Revit.Creation` receivers) are rejected by the static policy. BIM-IT opens the preview/apply transactions only on the host. Non-host `DocumentChanged` fails closed. Revit linked documents are not writable through the host transaction. Residual risk remains because the analyzer is not a complete provenance proof that every object reachable from a link never receives a mutator; keep that residual in TECH_WATCH.
 
 ## Policy and limits
 
-Production policy version is `GeneratedCSharpWritePolicyVersion = 1` (CompilerHost). It allows transactional host Revit mutations compatible with the analyzer and denies, at minimum: source-owned transactions, filesystem, network, process/shell, reflection, dynamic invocation, arbitrary assembly loading, Revit UI, save/save-as, sync, open/close, import/export, print, link load/unload, family edit/load, external-resource effects, and linked-document mutation.
+Production policy version is `GeneratedCSharpWritePolicyVersion = 1` (CompilerHost). It allows transactional host Revit mutations compatible with the analyzer and denies, at minimum: source-owned transactions, filesystem, network, process/shell, reflection, dynamic invocation, arbitrary assembly loading, Revit UI, save/save-as, sync, open/close, import/export, print, link load/unload, family edit/load, and external-resource effects. Linked-document mutation is not authorized under the linked-document policy above.
 
 Loop budget is `1_000_000` cooperative charges for preview and apply. CAP-0020 remains `10_000`. The model cannot configure either limit.
 
@@ -103,6 +111,10 @@ Admission for writes:
 
 BIM-IT Assistant exposes the generic **preview** tool to the model when enabled. It does not expose apply as a model-controlled write. Interactive apply comes from the trusted Approve click.
 
+The Assistant discovery budget for generated-write repair (bounded symbol reads after compile failure, at most six previews) engages only after the first `revit_preview_csharp_write` call. Pure read-only turns are not limited by that budget: CAP-0020 and `revit_api.symbols` remain available normally.
+
+The production Assistant provider turn timeout is **360 seconds**. That value is intentional for generated-write preview/repair wall-clock, not an experimental leftover. A successful abort after turn timeout leaves the provider Ready; Unavailable is only for failed abort-and-recreate recovery.
+
 ## What is not accepted
 
 - autonomous / unattended write without Revit-local approval
@@ -115,4 +127,4 @@ BIM-IT Assistant exposes the generic **preview** tool to the model when enabled.
 - Production `tools/list` becomes 25 when both write tools are registered (`revit_preview_csharp_write`, `revit_apply_csharp_write`).
 - Bridge current advertisement with the write service composed is `[28, 27, 25, ..., 1]`.
 - CAP-0020 remains available on negotiated 27 and 28; generated write requires 28.
-- Residual risk remains: this is not an OS sandbox; linked objects obtained through the host can still be mutated by ordinary Revit methods unless caught by other-document observation.
+- Residual risk remains: this is not an OS sandbox; linked-document mutation is not authorized, known unsafe paths are statically denied, host-only transactions and non-host DocumentChanged fail closed, but the analyzer is not a complete provenance proof.

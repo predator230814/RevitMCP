@@ -170,7 +170,7 @@
     }
   }
 
-  function renderSpikePhase(message) {
+  function renderGeneratedCSharpWritePhase(message) {
     idle.hidden = true;
     metadata.hidden = true;
     items.textContent = "";
@@ -335,7 +335,7 @@
     }
 
     if (message.type === "generatedCSharpWritePhase") {
-      renderSpikePhase(message);
+      renderGeneratedCSharpWritePhase(message);
       return;
     }
 

@@ -266,7 +266,7 @@ internal sealed class AssistantMcpReadFacade
             return Fail("tool_not_allowed", "That tool is not available to BIM-IT Assistant.");
         }
 
-        if (_budget is not null && !_budget.TryAdmit(name, arguments, out var budgetCode, out var budgetMessage))
+        if (_budget is not null && !_budget.TryAdmitRead(name, arguments, out var budgetCode, out var budgetMessage))
         {
             return Fail(budgetCode, budgetMessage);
         }

@@ -195,6 +195,16 @@ public sealed class StdioServerProcessTests
         Assert.True(mepApply.ProtocolTool.Annotations?.DestructiveHint);
         Assert.False(mepApply.ProtocolTool.Annotations?.IdempotentHint);
         Assert.False(mepApply.ProtocolTool.Annotations?.OpenWorldHint);
+
+        var csharpPreview = Assert.Single(tools, tool => tool.Name == GeneratedCSharpWriteToolMetadata.PreviewName);
+        Assert.False(csharpPreview.ProtocolTool.Annotations?.ReadOnlyHint);
+        Assert.False(csharpPreview.ProtocolTool.Annotations?.DestructiveHint);
+        Assert.False(csharpPreview.ProtocolTool.Annotations?.OpenWorldHint);
+
+        var csharpApply = Assert.Single(tools, tool => tool.Name == GeneratedCSharpWriteToolMetadata.ApplyName);
+        Assert.False(csharpApply.ProtocolTool.Annotations?.ReadOnlyHint);
+        Assert.True(csharpApply.ProtocolTool.Annotations?.DestructiveHint);
+        Assert.False(csharpApply.ProtocolTool.Annotations?.OpenWorldHint);
         Assert.DoesNotContain(tools, tool => tool.Name is "create_family_instance" or "run_revit_api" or "run_csharp");
 
         var rejected = await client.CallToolAsync(

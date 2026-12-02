@@ -1,18 +1,13 @@
 namespace BimIt.Revit.Assistant;
 
 /// <summary>
-/// Spike limits for one Assistant turn. They stop speculative discovery before the first generated-write preview.
-/// They are not MCP server limits. External clients never see them.
+/// Generated-write repair budget for one Assistant turn. It activates only after the first
+/// <c>revit_preview_csharp_write</c> call. Pure read-only turns are never limited by this budget.
+/// Limits are Assistant-local; external MCP clients never see them.
 /// </summary>
 internal sealed class AssistantDiscoveryBudget
 {
-    public const int MaxSymbolReadsBeforePreview = 0;
-
     public const int MaxSymbolReadsAfterCompileFailure = 8;
-
-    public const int MaxCSharpQueriesBeforePreview = 1;
-
-    public const int MaxCallsBeforePreview = 12;
 
     public const int MaxPreviewAttempts = 6;
 
@@ -20,21 +15,10 @@ internal sealed class AssistantDiscoveryBudget
 
     public const string ReadExhausted = "assistant_read_budget_exhausted";
 
-    public const string TurnExhausted = "assistant_turn_budget_exhausted";
-
     public const string PreviewComplete = "assistant_preview_complete";
-
-    public const string SymbolExhaustedMessage =
-        "Do not look up Revit API symbols before the first generated-write preview. Generate one self-contained source and call the preview. Use a compiler diagnostic only after compilation fails.";
 
     public const string RepairSymbolExhaustedMessage =
         "Eight symbol reads are the limit after a compile failure. Repair the source from the diagnostics already returned and call the preview again.";
-
-    public const string ReadExhaustedMessage =
-        "One long-tail read is the limit before the first generated-write preview. Put the remaining inspection inside the generated source and call the preview.";
-
-    public const string TurnExhaustedMessage =
-        "The pre-preview discovery budget for this turn is exhausted. Generate one self-contained source and call the generated-write preview.";
 
     public const string PreviewCompleteMessage =
         "The generated-write preview already measured this change. Describe that result. Do not discover more and do not send another source unless the user changes the request.";
@@ -46,41 +30,42 @@ internal sealed class AssistantDiscoveryBudget
         "The generated-write preview failed in a state BIM-IT cannot repair automatically. Report the status, phase, exception type, and message to the person and stop. ";
 
     private bool _terminalStop;
-    private int _calls;
     private int _symbols;
-    private int _queries;
     private int _previews;
     private int _repairSymbols;
     private int _rejections;
     private string _lastFailure = "";
-    private Phase _phase = Phase.Discover;
+    private Phase _phase = Phase.Idle;
 
-    public int AdmittedCalls => _calls;
+    /// <summary>
+    /// True after the generated-write workflow has started (first preview attempt).
+    /// Read facades must ignore this budget while false.
+    /// </summary>
+    public bool IsEngaged => _phase != Phase.Idle;
 
     public int SymbolReads => _symbols;
-
-    public int CSharpQueryCalls => _queries;
 
     public int PreviewCalls => _previews;
 
     public int Rejections => _rejections;
 
-    public bool PreviewPhase => _phase != Phase.Discover;
+    public bool PreviewPhase => IsEngaged;
 
     public void BeginTurn()
     {
         _terminalStop = false;
-        _calls = 0;
         _symbols = 0;
-        _queries = 0;
         _previews = 0;
         _repairSymbols = 0;
         _rejections = 0;
         _lastFailure = "";
-        _phase = Phase.Discover;
+        _phase = Phase.Idle;
     }
 
-    public bool TryAdmit(string name, IReadOnlyDictionary<string, object?>? arguments, out string code, out string message)
+    /// <summary>
+    /// Admit a generated-write tool call. Engages the budget on the first preview.
+    /// </summary>
+    public bool TryAdmitWrite(string name, out string code, out string message)
     {
         code = "";
         message = "";
@@ -89,26 +74,47 @@ internal sealed class AssistantDiscoveryBudget
             return true;
         }
 
-        if (_phase == Phase.Exhausted)
+        if (name != AssistantGeneratedCSharpWritePolicy.Preview)
+        {
+            return true;
+        }
+
+        if (_phase is Phase.Exhausted)
         {
             return Reject(PreviewComplete, ExhaustedMessage(), out code, out message);
         }
 
-        if (name == AssistantGeneratedCSharpWritePolicy.Preview)
+        if (_phase == Phase.Closed)
         {
-            if (_phase == Phase.Closed)
-            {
-                return Reject(PreviewComplete, PreviewCompleteMessage, out code, out message);
-            }
+            return Reject(PreviewComplete, PreviewCompleteMessage, out code, out message);
+        }
 
-            if (_previews >= MaxPreviewAttempts)
-            {
-                return Reject(PreviewComplete, ExhaustedMessage(), out code, out message);
-            }
+        if (_previews >= MaxPreviewAttempts)
+        {
+            return Reject(PreviewComplete, ExhaustedMessage(), out code, out message);
+        }
 
-            _previews++;
-            _phase = Phase.Repair;
+        _previews++;
+        _phase = Phase.Repair;
+        return true;
+    }
+
+    /// <summary>
+    /// Admit a read/skill call. Unlimited until the generated-write workflow is engaged.
+    /// After engagement, only repair-phase symbol reads are allowed until the next preview.
+    /// </summary>
+    public bool TryAdmitRead(string name, IReadOnlyDictionary<string, object?>? arguments, out string code, out string message)
+    {
+        code = "";
+        message = "";
+        if (!IsEngaged)
+        {
             return true;
+        }
+
+        if (_phase == Phase.Exhausted)
+        {
+            return Reject(PreviewComplete, ExhaustedMessage(), out code, out message);
         }
 
         if (_phase == Phase.Closed)
@@ -133,33 +139,18 @@ internal sealed class AssistantDiscoveryBudget
             return Reject(ReadExhausted, RepairFactMessage, out code, out message);
         }
 
-        if (_calls >= MaxCallsBeforePreview)
-        {
-            return Reject(TurnExhausted, TurnExhaustedMessage, out code, out message);
-        }
-
-        if (IsSymbolRead(name, arguments) && _symbols >= MaxSymbolReadsBeforePreview)
-        {
-            return Reject(SymbolExhausted, SymbolExhaustedMessage, out code, out message);
-        }
-
-        if (name == AssistantTurnCallLog.CSharpQueryTool && _queries >= MaxCSharpQueriesBeforePreview)
-        {
-            return Reject(ReadExhausted, ReadExhaustedMessage, out code, out message);
-        }
-
-        _calls++;
-        if (IsSymbolRead(name, arguments))
-        {
-            _symbols++;
-        }
-
-        if (name == AssistantTurnCallLog.CSharpQueryTool)
-        {
-            _queries++;
-        }
-
         return true;
+    }
+
+    /// <summary>Backward-compatible entry used by write facade tests. </summary>
+    public bool TryAdmit(string name, IReadOnlyDictionary<string, object?>? arguments, out string code, out string message)
+    {
+        if (name is AssistantGeneratedCSharpWritePolicy.Preview or AssistantGeneratedCSharpWritePolicy.Apply)
+        {
+            return TryAdmitWrite(name, out code, out message);
+        }
+
+        return TryAdmitRead(name, arguments, out code, out message);
     }
 
     /// <summary>
@@ -205,8 +196,7 @@ internal sealed class AssistantDiscoveryBudget
 
     public string Format()
     {
-        return "budget admitted=" + _calls
-            + " csharp=" + _queries
+        return "budget engaged=" + (IsEngaged ? "yes" : "no")
             + " symbols=" + _symbols
             + " preview=" + _previews
             + " rejected=" + _rejections
@@ -228,7 +218,7 @@ internal sealed class AssistantDiscoveryBudget
 
     private enum Phase
     {
-        Discover,
+        Idle,
         Repair,
         Closed,
         Exhausted

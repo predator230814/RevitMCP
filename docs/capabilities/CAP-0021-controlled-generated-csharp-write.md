@@ -44,7 +44,9 @@ Applies an already-approved intent by `intent_ref` only. External MCP clients ca
 
 Generally allowed: host-document transactional mutations compatible with preview/rollback (create/modify/delete Revit objects, parameters, views/templates, filters, graphic overrides, and similar host-model work).
 
-Always denied (non-exhaustive): source-owned `Transaction` / `SubTransaction` / `TransactionGroup`; filesystem; network; process/shell; reflection; dynamic invocation; arbitrary assembly loading; Revit UI; save/save-as; sync with central; open/close documents; import/export; print; link load/unload/reload; family edit/load; external-resource effects; linked-document mutation; other identified non-rollbackable effects.
+Always denied (non-exhaustive): source-owned `Transaction` / `SubTransaction` / `TransactionGroup`; filesystem; network; process/shell; reflection; dynamic invocation; arbitrary assembly loading; Revit UI; save/save-as; sync with central; open/close documents; import/export; print; link load/unload/reload; family edit/load; external-resource effects; other identified non-rollbackable effects.
+
+Linked-document mutation is not authorized. Known unsafe paths are rejected by policy; BIM-IT opens transactions only on the host; non-host `DocumentChanged` fails closed; Revit linked documents are not writable through the host transaction. Residual risk remains because the analyzer is not a complete provenance proof.
 
 This is not an OS sandbox. Residual risk remains for unexpected Revit side effects that pass the deny list and the rollback gates.
 
@@ -70,7 +72,7 @@ TransactionGroup
 
 `Document.IsModified` is telemetry only. Rollback gates use Revit transaction outcomes and observed impact, including fail-closed non-host `DocumentChanged` via reliable document identity.
 
-Apply revalidates intent and freshness, consumes approval once, re-executes the exact approved assembly/source in one transaction `BIM-IT Generated C# Action`, returns one result, produces one Undo, and allows no replay.
+Apply revalidates intent and freshness, owns one apply-attempt record and controlled-write audit events, consumes approval once, re-executes the exact approved assembly/source in one transaction `BIM-IT Generated C# Action`, verifies host `DocumentChanged` impact against the preview intent (script result is not proof), returns one result, produces one Undo, and forbids replay after a terminal outcome including uncertain responses.
 
 ## Approval
 
@@ -84,7 +86,9 @@ Autonomous unapproved write mode is not authorized by this capability.
 generate -> preview compile -> compiler diagnostic -> targeted repair -> retry
 ```
 
-`revit_api.symbols` is used only when a precise signature is missing. CAP-0020 remains available for read-only questions, exceptional orientation, and independent post-apply verification. It is not required before a self-contained generated write.
+`revit_api.symbols` is used only when a precise signature is missing during generated-write repair. CAP-0020 remains available for read-only questions, exceptional orientation, and independent post-apply verification. Pure read-only Assistant turns are not limited by the generated-write discovery budget. That budget engages only after the first preview. It is not required before a self-contained generated write.
+
+Assistant production turn timeout is 360 seconds (documented production value for generated-write wall-clock).
 
 ## Non-goals
 

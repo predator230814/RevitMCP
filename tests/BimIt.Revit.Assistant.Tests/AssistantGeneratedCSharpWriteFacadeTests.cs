@@ -30,7 +30,7 @@ public sealed class AssistantGeneratedCSharpWriteFacadeTests
     ];
 
     [Fact]
-    public void The_provider_sees_only_the_two_spike_tools_and_the_csharp_read_stays_a_read()
+    public void The_provider_sees_only_the_preview_write_tool_and_the_csharp_read_stays_a_read()
     {
         var session = new ScriptedSession();
         var reads = new AssistantMcpReadFacade(session, InstanceId, ServerToolMetadata.Descriptors);
@@ -48,22 +48,18 @@ public sealed class AssistantGeneratedCSharpWriteFacadeTests
         Assert.DoesNotContain(writes.Tools, tool => tool.Name == "revit_run_csharp_query");
         Assert.Contains(tools, tool => tool is CopilotMcpReadFunction && tool.Name == "revit_run_csharp_query");
 
-        foreach (var name in ProductionWrites.Concat(Hidden))
+        foreach (var name in ProductionWrites.Concat(Hidden).Append("revit_apply_csharp_write"))
         {
             Assert.False(writes.IsExposed(name));
             Assert.False(reads.IsExposed(name));
             Assert.DoesNotContain(tools, tool => tool.Name == name);
         }
 
-        var preview = writes.Tools.Single(tool => tool.Name == "revit_preview_csharp_write");
-        var apply = writes.Tools.Single(tool => tool.Name == "revit_apply_csharp_write");
+        var preview = Assert.Single(writes.Tools);
+        Assert.Equal("revit_preview_csharp_write", preview.Name);
         Assert.Equal(["source"], preview.Properties.Order(StringComparer.Ordinal).ToArray());
-        Assert.Equal(["intent_ref"], apply.Properties.Order(StringComparer.Ordinal).ToArray());
         Assert.DoesNotContain("instance_id", preview.ProviderSchema.GetRawText(), StringComparison.Ordinal);
         Assert.DoesNotContain("document_id", preview.ProviderSchema.GetRawText(), StringComparison.Ordinal);
-        Assert.DoesNotContain("instance_id", apply.ProviderSchema.GetRawText(), StringComparison.Ordinal);
-        Assert.DoesNotContain("document_id", apply.ProviderSchema.GetRawText(), StringComparison.Ordinal);
-        Assert.DoesNotContain("source", apply.ProviderSchema.GetRawText(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -87,7 +83,7 @@ public sealed class AssistantGeneratedCSharpWriteFacadeTests
         Assert.Equal(false, preview["ok"]);
         Assert.Equal("argument_not_allowed", preview["code"]);
         Assert.Equal(false, apply["ok"]);
-        Assert.Equal("argument_not_allowed", apply["code"]);
+        Assert.Equal("tool_not_allowed", apply["code"]);
         Assert.Empty(session.Calls);
 
         var accepted = await writes.InvokeAsync(
@@ -95,22 +91,10 @@ public sealed class AssistantGeneratedCSharpWriteFacadeTests
             new Dictionary<string, object?> { ["source"] = "return 0;" },
             CancellationToken.None);
         Assert.Equal(true, accepted["ok"]);
-        var previewCall = session.Calls.Single(call => call.Tool == "revit_preview_csharp_write");
+        var previewCall = Assert.Single(session.Calls, call => call.Tool == "revit_preview_csharp_write");
         Assert.Equal(InstanceId, previewCall.Arguments["instance_id"]);
         Assert.Equal("doc-live", previewCall.Arguments["document_id"]);
         Assert.Equal("return 0;", previewCall.Arguments["source"]);
-
-        session.Calls.Clear();
-        var applied = await writes.InvokeAsync(
-            "revit_apply_csharp_write",
-            new Dictionary<string, object?> { ["intent_ref"] = "intent-1" },
-            CancellationToken.None);
-        Assert.Equal(true, applied["ok"]);
-        var applyCall = session.Calls.Single(call => call.Tool == "revit_apply_csharp_write");
-        Assert.Equal(InstanceId, applyCall.Arguments["instance_id"]);
-        Assert.Equal("doc-live", applyCall.Arguments["document_id"]);
-        Assert.Equal("intent-1", applyCall.Arguments["intent_ref"]);
-        Assert.False(applyCall.Arguments.ContainsKey("source"));
     }
 
     private static JsonElement Json(string json)

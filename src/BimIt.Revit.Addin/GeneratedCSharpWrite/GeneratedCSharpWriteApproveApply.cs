@@ -1,7 +1,7 @@
 namespace BimIt.Revit.Addin.GeneratedCSharpWrite;
 
 /// <summary>
-/// Spike-only approve-and-apply entry. The trusted Revit-local approval click calls this
+/// Generated-write approve-and-apply entry. The trusted Revit-local approval click calls this
 /// after the Approved decision is recorded. The model and WebView cannot invent a source.
 /// <paramref name="revitApplication"/> is the live <c>UIApplication</c> on the Revit thread.
 /// </summary>

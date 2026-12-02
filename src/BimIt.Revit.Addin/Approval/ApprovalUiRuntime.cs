@@ -74,9 +74,9 @@ internal sealed class ApprovalUiRuntime
     }
 
     /// <summary>
-    /// Spike-only hook: Approve on a C# write preview applies the same intent locally.
+    /// Generated-write hook: Approve on a C# write preview applies the same intent locally.
     /// </summary>
-    public void BindSpikeApproveApply(IGeneratedCSharpWriteApproveApply apply)
+    public void BindGeneratedCSharpWriteApproveApply(IGeneratedCSharpWriteApproveApply apply)
     {
         ArgumentNullException.ThrowIfNull(apply);
         _generatedWriteApproveApply = apply;

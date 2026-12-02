@@ -1,13 +1,14 @@
 # CAP-0021 generated C# write — representative validation
 
-- Status: PASS (spike end-to-end productization evidence; production live gate on renamed surfaces tracked with the PR)
+- Representative spike end-to-end evidence: **PASS**
+- Production protocol-28 / renamed-surface live gate: **PASS** for tools/list 25, `revit_preview_csharp_write`, rollback, Approve, exact apply, host-impact verification, and an unchanged linked model. One Undo of this production apply was **not re-executed**.
 - Date: 2026-12-01
 - Capability: [CAP-0021](capabilities/CAP-0021-controlled-generated-csharp-write.md)
 - Architecture: [ADR-0029](adr/ADR-0029-controlled-generated-csharp-write-executor.md)
 - Bridge: [BRIDGE-0024](bridge/BRIDGE-0024-generated-csharp-write-protocol.md)
 - Historical spike notes: `spikes/csharp-write-spike/APPROVE_APPLY_UX_REPORT.md`, `spikes/csharp-write-spike/NOTES.md`
 
-This record uses the final successful linked-wall / fire-rating Assistant run as a **representative** validation of the generic write mechanism. It is not a business specification of CAP-0021. No wall, fire-rating, filter, or template production tool was added.
+This record uses the final successful linked-wall / fire-rating Assistant run as **representative spike evidence** of the generic write mechanism. It is not a business specification of CAP-0021. No wall, fire-rating, filter, or template production tool was added. The production live gate is recorded separately below and does not rewrite these spike facts.
 
 ## Observed final-run facts
 
@@ -35,6 +36,8 @@ Source: local `%LOCALAPPDATA%\RevitMCP\csharp-write-spike-*.log` and Approve→a
 | Undo | PASS — one Revit Undo restores prior state |
 | Timings | Final apply ~7.5 s wall-clock; Analyse BIM-IT corrected to wall-clock compile+preview (not entry-only) |
 
+These checks belong to the historical spike run above. They are not the production gate.
+
 ## Checks
 
 | Check | Result |
@@ -48,6 +51,22 @@ Source: local `%LOCALAPPDATA%\RevitMCP\csharp-write-spike-*.log` and Approve→a
 | Linked model unchanged | PASS |
 | One Undo | PASS |
 | Undo restores prior state | PASS |
+
+## Production protocol-28 live gate
+
+Executed 2026-12-01 on the rebuilt Release add-in with `csharp_write_enabled: true`. The same natural request was used. The first preview was rejected before Revit because the generated source was 8208 characters and the tool limit is 8000. The following attempt is the recorded gate.
+
+| Check | Result |
+| --- | --- |
+| tools/list | PASS — 25 tools, including `revit_preview_csharp_write` and `revit_apply_csharp_write` |
+| Tool used | PASS — `revit_preview_csharp_write`, no spike suffix. Turn log: four preview calls, then phase `closed` |
+| Protocol | PASS — the write service rejects a handshake below 28, and preview plus apply reached Revit |
+| Human preview | PASS — 1 view filter to create, 45 view templates to modify, approval required |
+| Rollback | PASS — `status=Ready`, `TransactionGroupRolledBack`, `hostUnchanged=True`, `otherDocumentEvents=0` |
+| Approve → exact auto-apply | PASS |
+| Transaction | PASS — `BIM-IT Generated C# Action`, `Committed`, `verified=true`, `apply_ms=7148`, sha `d75ce0d1…` |
+| Linked model | PASS — apply card reported the linked model unchanged |
+| One Undo | Not re-executed on this production apply |
 
 ## Limitations
 

@@ -17,6 +17,12 @@ internal sealed class GeneratedCSharpWriteIntent
 
     public required int ChangeGeneration { get; init; }
 
+    /// <summary>Host DocumentChanged added count captured during preview (authoritative for apply verify).</summary>
+    public required int ExpectedAdded { get; init; }
+
+    /// <summary>Host DocumentChanged deleted count captured during preview (authoritative for apply verify).</summary>
+    public required int ExpectedDeleted { get; init; }
+
     public required string ScriptResult { get; init; }
 
     public required IReadOnlyList<string> Lines { get; init; }

@@ -1,3 +1,5 @@
+<!-- Historical spike evidence. Superseded for production by ADR-0029 / CAP-0021. -->
+
 # Generic C# write spike
 
 This is an experiment on `spike/generic-csharp-assistant`. It is not a production capability, not an accepted ADR, and not a change to `capabilities.json` schema v1.

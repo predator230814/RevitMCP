@@ -1,6 +1,9 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
+using BimIt.Revit.Addin.Apply;
 using BimIt.Revit.Addin.Approval;
+using BimIt.Revit.Addin.Audit;
+using BimIt.Revit.Addin.Capabilities;
 using BimIt.Revit.Addin.CSharpQuery;
 using BimIt.Revit.Addin.Execution;
 using BimIt.Revit.Addin.Identity;
@@ -25,6 +28,8 @@ internal sealed class GeneratedCSharpWriteService : IRevitGeneratedCSharpWriteSe
     private readonly EphemeralWriteIntentStore _intents;
     private readonly RevitLocalApprovalProviderStateMachine _approval;
     private readonly ApprovalUiRuntime? _approvalUi;
+    private readonly ControlledApplyAttemptStore _attempts;
+    private readonly ControlledWriteAuditWriter _audit;
 
     public GeneratedCSharpWriteService(
         BridgeInstanceMetadata metadata,
@@ -34,7 +39,9 @@ internal sealed class GeneratedCSharpWriteService : IRevitGeneratedCSharpWriteSe
         OpenDocumentIdentityService identity,
         EphemeralWriteIntentStore intents,
         RevitLocalApprovalProviderStateMachine approval,
-        ApprovalUiRuntime? approvalUi)
+        ApprovalUiRuntime? approvalUi,
+        ControlledApplyAttemptStore attempts,
+        ControlledWriteAuditWriter audit)
     {
         _metadata = metadata;
         _enablement = enablement;
@@ -44,6 +51,8 @@ internal sealed class GeneratedCSharpWriteService : IRevitGeneratedCSharpWriteSe
         _intents = intents;
         _approval = approval;
         _approvalUi = approvalUi;
+        _attempts = attempts;
+        _audit = audit;
     }
 
     public async Task<PreviewGeneratedCSharpWriteResult> PreviewAsync(
@@ -194,6 +203,17 @@ internal sealed class GeneratedCSharpWriteService : IRevitGeneratedCSharpWriteSe
                 "L'intention approuvée n'est plus disponible.");
         }
 
+        var binding = new ApplyBinding(
+            stored.Binding.IntentFingerprint,
+            stored.Binding.InstanceId,
+            stored.Binding.DocumentId,
+            ControlledWriteIntentKind.GeneratedCSharpWrite);
+        var replay = GeneratedCSharpWriteApplyGuard.TryReplay(_attempts, intentRef, binding);
+        if (replay is not null)
+        {
+            return replay;
+        }
+
         var intent = stored.GeneratedCSharpWrite;
         if (!string.Equals(stored.Binding.InstanceId, _metadata.InstanceId, StringComparison.Ordinal)
             || !string.Equals(stored.Binding.DocumentId, documentId, StringComparison.Ordinal)
@@ -211,46 +231,208 @@ internal sealed class GeneratedCSharpWriteService : IRevitGeneratedCSharpWriteSe
                 "Le document Revit a changé après le preview. Aucune modification n'a été appliquée.");
         }
 
-        var consumed = _approval.TryConsumeApproved(intentRef, ControlledWriteIntentKind.GeneratedCSharpWrite);
-        if (consumed.Status != ApprovalConsumeStatus.Consumed)
+        if (!GeneratedCSharpWriteApplyGuard.TryOwn(_attempts, intentRef, binding, out var lease))
         {
+            return GeneratedCSharpWriteApplyGuard.TryReplay(_attempts, intentRef, binding)
+                ?? GeneratedCSharpWriteApproveApplyResult.Fail(
+                    "CSHARP_WRITE_IN_PROGRESS",
+                    "Une application de cette intention est déjà en cours.");
+        }
+
+        var metadata = GeneratedCSharpWriteApplyGuard.Metadata(
+            GeneratedCSharpWriteApplyGuard.MintAttemptRef(),
+            stored.Binding,
+            _metadata.RevitVersion,
+            _metadata.RevitBuild,
+            _metadata.AddinVersion);
+        if (!_audit.Preflight(metadata).Succeeded)
+        {
+            _attempts.ReleasePreMutation(lease);
+            return GeneratedCSharpWriteApproveApplyResult.Fail(
+                "CSHARP_WRITE_AUDIT_FAILED",
+                "L'audit d'écriture n'a pas pu être préparé.");
+        }
+
+        var consumed = _approval.TryConsumeApproved(intentRef, ControlledWriteIntentKind.GeneratedCSharpWrite);
+        if (consumed.Status != ApprovalConsumeStatus.Consumed || consumed.Snapshot is not { } snapshot)
+        {
+            _attempts.ReleasePreMutation(lease);
             return GeneratedCSharpWriteApproveApplyResult.Fail(
                 "CSHARP_WRITE_NOT_APPROVED",
                 "L'approbation n'est pas disponible ou a déjà été utilisée.");
         }
 
+        _attempts.MarkIrrevocable(lease);
+        if (!GeneratedCSharpWriteApplyGuard.SnapshotMatches(snapshot, stored.Binding)
+            || !ControlledWriteAuditWriter.TryMapApprovalMethod(snapshot.ProviderMethod, out _))
+        {
+            return GeneratedCSharpWriteApplyGuard.Finish(
+                _attempts,
+                _audit,
+                lease,
+                metadata,
+                snapshot,
+                ApplyTerminalStatus.AuditFailed,
+                AuditApplyStatus.AuditFailed,
+                AuditTransactionStatus.None,
+                AuditVerificationStatus.NotRun,
+                GeneratedCSharpWriteApproveApplyResult.Fail(
+                    "CSHARP_WRITE_AUDIT_FAILED",
+                    "L'audit d'écriture n'a pas pu être enregistré."));
+        }
+
+        if (_audit.TryAppendApplyStarted(GeneratedCSharpWriteApplyGuard.StartedDraft(metadata, snapshot))
+            != AuditAppendStatus.Durable)
+        {
+            return GeneratedCSharpWriteApplyGuard.Finish(
+                _attempts,
+                _audit,
+                lease,
+                metadata,
+                snapshot,
+                ApplyTerminalStatus.AuditFailed,
+                AuditApplyStatus.AuditFailed,
+                AuditTransactionStatus.None,
+                AuditVerificationStatus.NotRun,
+                GeneratedCSharpWriteApproveApplyResult.Fail(
+                    "CSHARP_WRITE_AUDIT_FAILED",
+                    "L'audit d'écriture n'a pas pu être enregistré."));
+        }
+
         var applyWatch = System.Diagnostics.Stopwatch.StartNew();
         var applied = ApplyNow(application, documentId, intent);
         applyWatch.Stop();
-        if (!applied.Committed)
+        return applied.Kind switch
+        {
+            ApplyMutationKind.Stale => FinishMutation(
+                lease,
+                metadata,
+                snapshot,
+                intent,
+                applyWatch.ElapsedMilliseconds,
+                applied,
+                ApplyTerminalStatus.Stale,
+                AuditApplyStatus.Stale,
+                AuditTransactionStatus.None,
+                AuditVerificationStatus.NotRun),
+            ApplyMutationKind.TransactionFailed => FinishMutation(
+                lease,
+                metadata,
+                snapshot,
+                intent,
+                applyWatch.ElapsedMilliseconds,
+                applied,
+                ApplyTerminalStatus.TransactionFailed,
+                AuditApplyStatus.TransactionFailed,
+                applied.TransactionStatus,
+                AuditVerificationStatus.NotRun),
+            ApplyMutationKind.Applied => FinishMutation(
+                lease,
+                metadata,
+                snapshot,
+                intent,
+                applyWatch.ElapsedMilliseconds,
+                applied,
+                ApplyTerminalStatus.Applied,
+                AuditApplyStatus.Applied,
+                AuditTransactionStatus.Committed,
+                AuditVerificationStatus.Passed),
+            ApplyMutationKind.CommittedUnverified => FinishMutation(
+                lease,
+                metadata,
+                snapshot,
+                intent,
+                applyWatch.ElapsedMilliseconds,
+                applied,
+                ApplyTerminalStatus.CommittedUnverified,
+                AuditApplyStatus.CommittedUnverified,
+                AuditTransactionStatus.Committed,
+                AuditVerificationStatus.Failed),
+            ApplyMutationKind.Pending => FinishMutation(
+                lease,
+                metadata,
+                snapshot,
+                intent,
+                applyWatch.ElapsedMilliseconds,
+                applied,
+                ApplyTerminalStatus.Indeterminate,
+                AuditApplyStatus.Indeterminate,
+                AuditTransactionStatus.Pending,
+                AuditVerificationStatus.NotRun,
+                emitCompletion: false),
+            _ => FinishMutation(
+                lease,
+                metadata,
+                snapshot,
+                intent,
+                applyWatch.ElapsedMilliseconds,
+                applied,
+                ApplyTerminalStatus.Indeterminate,
+                AuditApplyStatus.Indeterminate,
+                AuditTransactionStatus.Unknown,
+                AuditVerificationStatus.NotRun)
+        };
+    }
+
+    private GeneratedCSharpWriteApproveApplyResult FinishMutation(
+        ApplyAttemptLease lease,
+        AuditCommonMetadata metadata,
+        ApprovalSnapshot snapshot,
+        GeneratedCSharpWriteIntent intent,
+        long applyMilliseconds,
+        ApplyWork applied,
+        ApplyTerminalStatus terminal,
+        AuditApplyStatus applyStatus,
+        AuditTransactionStatus transactionStatus,
+        AuditVerificationStatus verificationStatus,
+        bool emitCompletion = true)
+    {
+        GeneratedCSharpWriteApproveApplyResult result;
+        if (applied.Kind == ApplyMutationKind.Applied)
+        {
+            GeneratedCSharpWriteTrace.Write(
+                "approve_apply committed transaction=" + ApplyTransactionName
+                + " status=Committed verified=true sha=" + intent.SourceSha256
+                + " apply_ms=" + applyMilliseconds);
+            var summary = intent.Preview?.AppliedSummaryLines(applyMilliseconds)
+                ?? (IReadOnlyList<string>)
+                [
+                    "La modification approuvée a été appliquée.",
+                    "Application au modèle : " + GeneratedWritePreview.FormatDuration(applyMilliseconds),
+                    "Annuler disponible via l'Undo Revit.",
+                ];
+            result = GeneratedCSharpWriteApproveApplyResult.Ok(
+                summary,
+                ApplyTransactionName,
+                TransactionStatus.Committed.ToString(),
+                intent.SourceSha256,
+                applied.ScriptResult);
+        }
+        else
         {
             GeneratedCSharpWriteTrace.Write(
                 "approve_apply failed code=" + (applied.Code ?? "none")
+                + " kind=" + applied.Kind
                 + " message=" + (applied.Message ?? "")
                 + " sha=" + intent.SourceSha256
-                + " apply_ms=" + applyWatch.ElapsedMilliseconds);
-            return GeneratedCSharpWriteApproveApplyResult.Fail(
+                + " apply_ms=" + applyMilliseconds);
+            result = GeneratedCSharpWriteApproveApplyResult.Fail(
                 applied.Code ?? "CSHARP_WRITE_EXECUTION_FAILED",
                 HumanApplyFailure(applied.Code, applied.Message));
         }
 
-        GeneratedCSharpWriteTrace.Write(
-            "approve_apply committed transaction=" + ApplyTransactionName
-            + " status=Committed sha=" + intent.SourceSha256
-            + " apply_ms=" + applyWatch.ElapsedMilliseconds);
-        var summary = intent.Preview?.AppliedSummaryLines(applyWatch.ElapsedMilliseconds)
-            ?? (IReadOnlyList<string>)
-            [
-                "La modification approuvée a été appliquée.",
-                "Application au modèle : " + GeneratedWritePreview.FormatDuration(applyWatch.ElapsedMilliseconds),
-                "Annuler disponible via l'Undo Revit.",
-            ];
-        return GeneratedCSharpWriteApproveApplyResult.Ok(
-            summary,
-            ApplyTransactionName,
-            TransactionStatus.Committed.ToString(),
-            intent.SourceSha256,
-            applied.ScriptResult);
+        return GeneratedCSharpWriteApplyGuard.Finish(
+            _attempts,
+            _audit,
+            lease,
+            metadata,
+            snapshot,
+            terminal,
+            applyStatus,
+            transactionStatus,
+            verificationStatus,
+            result,
+            emitCompletion);
     }
 
     private static string HumanApplyFailure(string? code, string? message)
@@ -260,6 +442,9 @@ internal sealed class GeneratedCSharpWriteService : IRevitGeneratedCSharpWriteSe
             "CSHARP_WRITE_STALE" => "Le document Revit a changé après le preview.",
             "CSHARP_WRITE_LINKED_DOCUMENT_MODIFIED" => "Un document autre que l'hôte a été modifié pendant l'application.",
             "CSHARP_WRITE_NOT_APPROVED" => "L'approbation n'est pas disponible ou a déjà été utilisée.",
+            "CSHARP_WRITE_UNVERIFIED" => "La transaction a été validée, mais la vérification d'impact n'a pas confirmé le preview.",
+            "CSHARP_WRITE_ALREADY_APPLIED" => "Cette intention a déjà été appliquée. Aucun nouveau changement.",
+            "CSHARP_WRITE_AUDIT_FAILED" => "L'audit d'écriture n'a pas pu être enregistré.",
             _ => string.IsNullOrWhiteSpace(message)
                 ? "BIM-IT n'a pas pu appliquer la modification approuvée."
                 : message!,
@@ -385,6 +570,8 @@ internal sealed class GeneratedCSharpWriteService : IRevitGeneratedCSharpWriteSe
             PolicyVersion = CompilerProtocol.GeneratedCSharpWritePolicyVersion,
             Api = compilation.Api!,
             ChangeGeneration = outcome.Generation,
+            ExpectedAdded = host.Created.Count,
+            ExpectedDeleted = host.Deleted.Count,
             ScriptResult = execution.ResultJson ?? "",
             Lines = lines,
             Preview = preview,
@@ -454,18 +641,26 @@ internal sealed class GeneratedCSharpWriteService : IRevitGeneratedCSharpWriteSe
     {
         if (!IsFresh(application, documentId, intent))
         {
-            return ApplyWork.Fail("CSHARP_WRITE_STALE", "The Revit document changed after the C# generated C# write preview.");
+            return ApplyWork.Failed(
+                ApplyMutationKind.Stale,
+                "CSHARP_WRITE_STALE",
+                "The Revit document changed after the C# generated C# write preview.");
         }
 
         var host = application.ActiveUIDocument!.Document;
         Transaction? transaction = null;
         DocumentChangeProbe.WatchHost(host);
+        var scope = DocumentChangeProbe.BeginCapture();
         try
         {
             transaction = new Transaction(host, ApplyTransactionName);
             if (transaction.Start() != TransactionStatus.Started)
             {
-                return ApplyWork.Fail("CSHARP_WRITE_EXECUTION_FAILED", "BIM-IT could not open the apply transaction.");
+                return ApplyWork.Failed(
+                    ApplyMutationKind.TransactionFailed,
+                    "CSHARP_WRITE_EXECUTION_FAILED",
+                    "BIM-IT could not open the apply transaction.",
+                    AuditTransactionStatus.None);
             }
 
             var evidence = CSharpQueryExecutionKernel.Execute(
@@ -481,34 +676,77 @@ internal sealed class GeneratedCSharpWriteService : IRevitGeneratedCSharpWriteSe
                     transaction.RollBack();
                 }
 
-                return ApplyWork.Fail(string.IsNullOrWhiteSpace(execution.Code) ? "CSHARP_QUERY_EXECUTION_FAILED" : execution.Code, "The approved C# source failed.");
+                return ApplyWork.Failed(
+                    ApplyMutationKind.TransactionFailed,
+                    string.IsNullOrWhiteSpace(execution.Code) ? "CSHARP_QUERY_EXECUTION_FAILED" : execution.Code,
+                    "The approved C# source failed.",
+                    AuditTransactionStatus.RolledBack);
             }
 
-            if (DocumentChangeProbe.OtherDocumentEvents > 0)
+            if (DocumentChangeProbe.OtherDocumentEvents > 0 || scope.OtherDocumentEvents > 0)
             {
                 transaction.RollBack();
-                return ApplyWork.Fail("CSHARP_WRITE_LINKED_DOCUMENT_MODIFIED", "A document other than the host changed during apply.");
+                return ApplyWork.Failed(
+                    ApplyMutationKind.TransactionFailed,
+                    "CSHARP_WRITE_LINKED_DOCUMENT_MODIFIED",
+                    "A document other than the host changed during apply.",
+                    AuditTransactionStatus.RolledBack);
             }
 
             var committed = transaction.Commit();
             if (committed != TransactionStatus.Committed)
             {
-                return ApplyWork.Fail("CSHARP_WRITE_EXECUTION_FAILED", "BIM-IT did not commit the C# generated C# write transaction.");
+                return ApplyWork.Failed(
+                    ApplyMutationKind.TransactionFailed,
+                    "CSHARP_WRITE_EXECUTION_FAILED",
+                    "BIM-IT did not commit the C# generated C# write transaction.",
+                    AuditTransactionStatus.Unknown);
             }
 
-            return new ApplyWork(true, null, null, execution.ResultJson);
+            DocumentChangeProbe.Freeze();
+            if (!GeneratedCSharpWriteImpactVerification.Matches(
+                    intent.ExpectedAdded,
+                    intent.ExpectedDeleted,
+                    scope.Added.Total,
+                    scope.Deleted.Total,
+                    DocumentChangeProbe.OtherDocumentEvents + scope.OtherDocumentEvents))
+            {
+                return new ApplyWork(
+                    ApplyMutationKind.CommittedUnverified,
+                    "CSHARP_WRITE_UNVERIFIED",
+                    "Host DocumentChanged impact did not match the preview intent.",
+                    execution.ResultJson,
+                    AuditTransactionStatus.Committed);
+            }
+
+            return new ApplyWork(
+                ApplyMutationKind.Applied,
+                null,
+                null,
+                execution.ResultJson,
+                AuditTransactionStatus.Committed);
         }
         catch (Exception)
         {
             if (transaction?.GetStatus() == TransactionStatus.Started)
             {
                 transaction.RollBack();
+                return ApplyWork.Failed(
+                    ApplyMutationKind.Indeterminate,
+                    "CSHARP_WRITE_EXECUTION_FAILED",
+                    "The C# generated C# write apply failed.",
+                    AuditTransactionStatus.RolledBack);
             }
 
-            return ApplyWork.Fail("CSHARP_WRITE_EXECUTION_FAILED", "The C# generated C# write apply failed.");
+            return ApplyWork.Failed(
+                ApplyMutationKind.Indeterminate,
+                "CSHARP_WRITE_EXECUTION_FAILED",
+                "The C# generated C# write apply failed.",
+                AuditTransactionStatus.Unknown);
         }
         finally
         {
+            DocumentChangeProbe.EndCapture();
             DocumentChangeProbe.EndWatch();
             transaction?.Dispose();
         }
@@ -576,11 +814,20 @@ internal sealed class GeneratedCSharpWriteService : IRevitGeneratedCSharpWriteSe
         }
     }
 
-    private readonly record struct ApplyWork(bool Committed, string? Code, string? Message, string? ScriptResult)
+    private readonly record struct ApplyWork(
+        ApplyMutationKind Kind,
+        string? Code,
+        string? Message,
+        string? ScriptResult,
+        AuditTransactionStatus TransactionStatus = AuditTransactionStatus.None)
     {
-        public static ApplyWork Fail(string code, string message)
+        public static ApplyWork Failed(
+            ApplyMutationKind kind,
+            string code,
+            string message,
+            AuditTransactionStatus transactionStatus = AuditTransactionStatus.None)
         {
-            return new ApplyWork(false, code, message, null);
+            return new ApplyWork(kind, code, message, null, transactionStatus);
         }
     }
 }

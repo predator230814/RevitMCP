@@ -6,116 +6,81 @@ namespace BimIt.Revit.Assistant.Tests;
 public sealed class AssistantDiscoveryBudgetTests
 {
     [Fact]
-    public async Task Symbol_reads_are_rejected_before_the_first_preview()
+    public async Task Read_only_turn_is_not_limited_by_generated_write_budget()
     {
         var budget = new AssistantDiscoveryBudget();
         var session = new CountingSession();
         var facade = Facade(session, budget);
-
-        var blocked = await facade.InvokeAsync("revit_read", Args("revit_api.symbols"), CancellationToken.None);
-        Assert.Equal(AssistantDiscoveryBudget.SymbolExhausted, Code(blocked));
-        Assert.Contains("before the first generated-write preview", Message(blocked), StringComparison.Ordinal);
-        Assert.Equal(0, session.Count("revit_read"));
-        Assert.Equal(0, budget.SymbolReads);
-        Assert.Equal(1, budget.Rejections);
-    }
-
-    [Fact]
-    public async Task Ordinary_reads_are_not_counted_as_symbol_discovery()
-    {
-        var budget = new AssistantDiscoveryBudget();
-        var session = new CountingSession();
-        var facade = Facade(session, budget);
-        var ordinary = Args("revit_get_elements");
+        var symbols = Args("revit_api.symbols");
+        var query = new Dictionary<string, object?> { ["source"] = "return 1;" };
 
         for (var i = 0; i < 4; i++)
         {
-            Assert.True(Ok(await facade.InvokeAsync("revit_read", ordinary, CancellationToken.None)));
+            Assert.True(Ok(await facade.InvokeAsync("revit_read", symbols, CancellationToken.None)));
+            Assert.True(Ok(await facade.InvokeAsync("revit_run_csharp_query", query, CancellationToken.None)));
+            Assert.True(Ok(await facade.InvokeAsync("revit_lookup", Args("registered_operations"), CancellationToken.None)));
         }
 
+        Assert.False(budget.IsEngaged);
         Assert.Equal(4, session.Count("revit_read"));
-        Assert.Equal(0, budget.SymbolReads);
+        Assert.Equal(4, session.Count("revit_run_csharp_query"));
+        Assert.Equal(4, session.Count("revit_lookup"));
+        Assert.Equal(0, budget.PreviewCalls);
+        Assert.Equal(0, budget.Rejections);
     }
 
     [Fact]
-    public void Lookup_symbols_share_the_read_symbol_budget()
+    public void Read_only_can_use_revit_api_symbols_before_any_preview()
     {
         var budget = new AssistantDiscoveryBudget();
-        Assert.False(budget.TryAdmit("revit_lookup", Args("revit_api.symbols"), out var code, out _));
-        Assert.Equal(AssistantDiscoveryBudget.SymbolExhausted, code);
-        Assert.Equal(0, budget.SymbolReads);
+        Assert.True(budget.TryAdmitRead("revit_read", Args("revit_api.symbols"), out var code, out _));
+        Assert.Equal("", code);
+        Assert.False(budget.IsEngaged);
     }
 
     [Fact]
-    public async Task One_csharp_query_is_allowed_and_the_second_does_not_call_mcp()
+    public void Multiple_cap_0020_calls_are_allowed_on_a_read_only_turn()
     {
         var budget = new AssistantDiscoveryBudget();
-        var session = new CountingSession();
-        var facade = Facade(session, budget);
         var query = new Dictionary<string, object?> { ["source"] = "return 1;" };
-
-        Assert.True(Ok(await facade.InvokeAsync("revit_run_csharp_query", query, CancellationToken.None)));
-
-        var blocked = await facade.InvokeAsync("revit_run_csharp_query", query, CancellationToken.None);
-        Assert.Equal(AssistantDiscoveryBudget.ReadExhausted, Code(blocked));
-        Assert.Contains("inside the generated source", Message(blocked), StringComparison.Ordinal);
-        Assert.Equal(1, session.Count("revit_run_csharp_query"));
-        Assert.Equal(1, budget.CSharpQueryCalls);
-    }
-
-    [Fact]
-    public async Task Total_pre_preview_budget_stops_the_thirteenth_call()
-    {
-        var budget = new AssistantDiscoveryBudget();
-        var session = new CountingSession();
-        var facade = Facade(session, budget);
-        var lookup = Args("registered_operations");
-
-        for (var i = 0; i < 12; i++)
+        for (var i = 0; i < 5; i++)
         {
-            Assert.True(Ok(await facade.InvokeAsync("revit_lookup", lookup, CancellationToken.None)));
+            Assert.True(budget.TryAdmitRead("revit_run_csharp_query", query, out _, out _));
         }
 
-        var blocked = await facade.InvokeAsync("revit_lookup", lookup, CancellationToken.None);
-        Assert.Equal(AssistantDiscoveryBudget.TurnExhausted, Code(blocked));
-        Assert.Equal(12, session.Count("revit_lookup"));
-        Assert.Equal(12, budget.AdmittedCalls);
+        Assert.False(budget.IsEngaged);
     }
 
     [Fact]
     public void Budgets_reset_on_the_next_turn()
     {
         var budget = new AssistantDiscoveryBudget();
-        var query = new Dictionary<string, object?> { ["source"] = "return 1;" };
-        Assert.True(budget.TryAdmit("revit_run_csharp_query", query, out _, out _));
-        Assert.False(budget.TryAdmit("revit_run_csharp_query", query, out _, out _));
+        Assert.True(budget.TryAdmitWrite(AssistantGeneratedCSharpWritePolicy.Preview, out _, out _));
+        Assert.True(budget.IsEngaged);
         budget.BeginTurn();
-        Assert.Equal(0, budget.CSharpQueryCalls);
+        Assert.False(budget.IsEngaged);
+        Assert.Equal(0, budget.PreviewCalls);
         Assert.Equal(0, budget.Rejections);
-        Assert.False(budget.PreviewPhase);
-        Assert.True(budget.TryAdmit("revit_run_csharp_query", query, out _, out _));
+        Assert.True(budget.TryAdmitRead("revit_run_csharp_query", new Dictionary<string, object?> { ["source"] = "return 1;" }, out _, out _));
     }
 
     [Fact]
-    public void Preview_call_leaves_the_pre_preview_phase()
+    public void Preview_engages_repair_symbol_budget()
     {
         var budget = new AssistantDiscoveryBudget();
         var symbols = Args("revit_api.symbols");
-        Assert.False(budget.TryAdmit("revit_read", symbols, out _, out _));
-        Assert.True(budget.TryAdmit(AssistantGeneratedCSharpWritePolicy.Preview, new Dictionary<string, object?> { ["source"] = "x" }, out _, out _));
-        Assert.True(budget.PreviewPhase);
+        Assert.True(budget.TryAdmitWrite(AssistantGeneratedCSharpWritePolicy.Preview, out _, out _));
+        Assert.True(budget.IsEngaged);
         Assert.Equal(1, budget.PreviewCalls);
-        Assert.True(budget.TryAdmit("revit_read", symbols, out var code, out _));
-        Assert.Equal("", code);
-        for (var i = 0; i < 7; i++)
+        for (var i = 0; i < AssistantDiscoveryBudget.MaxSymbolReadsAfterCompileFailure; i++)
         {
-            Assert.True(budget.TryAdmit("revit_read", symbols, out _, out _));
+            Assert.True(budget.TryAdmitRead("revit_read", symbols, out _, out _));
         }
 
-        Assert.False(budget.TryAdmit("revit_read", symbols, out code, out var message));
+        Assert.False(budget.TryAdmitRead("revit_read", symbols, out var code, out var message));
         Assert.Equal(AssistantDiscoveryBudget.SymbolExhausted, code);
         Assert.Contains("Eight symbol reads", message, StringComparison.Ordinal);
-        Assert.Equal(8, budget.SymbolReads);
+        Assert.Equal(AssistantDiscoveryBudget.MaxSymbolReadsAfterCompileFailure, budget.SymbolReads);
     }
 
     [Fact]

@@ -1,3 +1,5 @@
+<!-- Historical spike evidence. Superseded for production by ADR-0029 / CAP-0021. -->
+
 # Rapport spike — Approve → apply (C# write)
 
 Branche : `spike/generic-csharp-assistant`  

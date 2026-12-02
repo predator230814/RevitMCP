@@ -140,7 +140,12 @@ internal static class GeneratedCSharpWriteToolRegistration
         var tools = services.GetRequiredService<GeneratedCSharpWriteMcpTools>();
         var tool = McpServerTool.Create(
             tools.PreviewAsync,
-            Options(GeneratedCSharpWriteToolMetadata.PreviewName, GeneratedCSharpWriteToolMetadata.PreviewTitle, GeneratedCSharpWriteToolMetadata.PreviewDescription, services));
+            Options(
+                GeneratedCSharpWriteToolMetadata.PreviewName,
+                GeneratedCSharpWriteToolMetadata.PreviewTitle,
+                GeneratedCSharpWriteToolMetadata.PreviewDescription,
+                destructive: false,
+                services));
         tool.ProtocolTool.InputSchema = GeneratedCSharpWriteJsonSchemas.PreviewInput;
         return StrictInputMcpServerTool.Wrap(tool);
     }
@@ -150,12 +155,22 @@ internal static class GeneratedCSharpWriteToolRegistration
         var tools = services.GetRequiredService<GeneratedCSharpWriteMcpTools>();
         var tool = McpServerTool.Create(
             tools.ApplyAsync,
-            Options(GeneratedCSharpWriteToolMetadata.ApplyName, GeneratedCSharpWriteToolMetadata.ApplyTitle, GeneratedCSharpWriteToolMetadata.ApplyDescription, services));
+            Options(
+                GeneratedCSharpWriteToolMetadata.ApplyName,
+                GeneratedCSharpWriteToolMetadata.ApplyTitle,
+                GeneratedCSharpWriteToolMetadata.ApplyDescription,
+                destructive: true,
+                services));
         tool.ProtocolTool.InputSchema = GeneratedCSharpWriteJsonSchemas.ApplyInput;
         return StrictInputMcpServerTool.Wrap(tool);
     }
 
-    private static McpServerToolCreateOptions Options(string name, string title, string description, IServiceProvider services)
+    private static McpServerToolCreateOptions Options(
+        string name,
+        string title,
+        string description,
+        bool destructive,
+        IServiceProvider services)
     {
         return new McpServerToolCreateOptions
         {
@@ -164,7 +179,7 @@ internal static class GeneratedCSharpWriteToolRegistration
             Description = description,
             ReadOnly = false,
             OpenWorld = false,
-            Destructive = false,
+            Destructive = destructive,
             UseStructuredContent = true,
             OutputSchema = GeneratedCSharpWriteJsonSchemas.Output,
             SerializerOptions = McpJson.Options,
@@ -185,6 +200,11 @@ internal sealed class GeneratedCSharpWriteApplicationService
         "CSHARP_WRITE_NOT_APPROVED",
         "CSHARP_WRITE_INTENT",
         "CSHARP_WRITE_EXECUTION_FAILED",
+        "CSHARP_WRITE_ALREADY_APPLIED",
+        "CSHARP_WRITE_IN_PROGRESS",
+        "CSHARP_WRITE_UNVERIFIED",
+        "CSHARP_WRITE_AUDIT_FAILED",
+        "CSHARP_WRITE_INDETERMINATE",
         "CSHARP_QUERY_DISABLED",
         "INVALID_CSHARP_QUERY",
         "CSHARP_QUERY_API_UNSUPPORTED",
@@ -249,7 +269,7 @@ internal sealed class GeneratedCSharpWriteApplicationService
             if (!string.Equals(handshake.InstanceId, registration.InstanceId, StringComparison.Ordinal)
                 || !BridgeProtocol.SupportsGeneratedCSharpWrite(handshake.SelectedProtocolVersion))
             {
-                return GeneratedCSharpWriteOutcome.Failure(BridgeErrorCodes.ProtocolIncompatible, "The C# generated C# write requires bridge protocol 27.");
+                return GeneratedCSharpWriteOutcome.Failure(BridgeErrorCodes.ProtocolIncompatible, "The generated C# write requires bridge protocol 28.");
             }
 
             var result = await call(client, cancellationToken).ConfigureAwait(false);

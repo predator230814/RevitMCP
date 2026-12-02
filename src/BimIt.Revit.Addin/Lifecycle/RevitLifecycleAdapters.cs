@@ -487,8 +487,10 @@ internal sealed class RevitExecutionDispatcherLifetime : ILifecycleDispatcher
             _identity,
             _intentStore,
             _approval,
-            _approvalUi);
-        _approvalUi?.BindSpikeApproveApply(service);
+            _approvalUi,
+            _applyAttempts,
+            _auditWriter);
+        _approvalUi?.BindGeneratedCSharpWriteApproveApply(service);
         return service;
     }
 

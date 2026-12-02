@@ -1,5 +1,11 @@
 namespace BimIt.Revit.Assistant;
 
+/// <summary>
+/// Production Assistant provider deadlines. The 360-second turn budget is intentional:
+/// generated-write preview/repair loops need wall-clock room beyond ordinary read turns.
+/// A successful abort after turn timeout must leave the provider Ready (session reusable);
+/// Unavailable is reserved for failed abort-and-recreate recovery.
+/// </summary>
 internal sealed class AssistantProviderTimeouts
 {
     public const string InitializationTimedOut = "The AI provider did not become ready in time.";

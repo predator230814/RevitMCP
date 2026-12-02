@@ -200,13 +200,13 @@ public sealed class CSharpQueryExecutionTests
         Assert.Contains("CSharpQueryLimits.LoopCharges", query, StringComparison.Ordinal);
         Assert.DoesNotContain("GeneratedCSharpWriteLimits", query, StringComparison.Ordinal);
 
-        var spike = File.ReadAllText(Path.Combine(root, "src", "BimIt.Revit.Addin", "GeneratedCSharpWrite", "GeneratedCSharpWriteService.cs"));
-        var preview = Slice(spike, "private PreviewWork PreviewNow", "private bool IsFresh");
-        var apply = Slice(spike, "private ApplyWork ApplyNow", "private CSharpQueryGateDecision Observe");
+        var generatedWrite = File.ReadAllText(Path.Combine(root, "src", "BimIt.Revit.Addin", "GeneratedCSharpWrite", "GeneratedCSharpWriteService.cs"));
+        var preview = Slice(generatedWrite, "private PreviewWork PreviewNow", "private bool IsFresh");
+        var apply = Slice(generatedWrite, "private ApplyWork ApplyNow", "private CSharpQueryGateDecision Observe");
         Assert.Contains("GeneratedCSharpWriteLimits.LoopCharges", preview, StringComparison.Ordinal);
         Assert.Contains("GeneratedCSharpWriteLimits.LoopCharges", apply, StringComparison.Ordinal);
-        Assert.DoesNotContain("CSharpQueryLimits", spike, StringComparison.Ordinal);
-        Assert.Equal(2, spike.Split("CSharpQueryExecutionKernel.Execute(").Length - 1);
+        Assert.DoesNotContain("CSharpQueryLimits", generatedWrite, StringComparison.Ordinal);
+        Assert.Equal(2, generatedWrite.Split("CSharpQueryExecutionKernel.Execute(").Length - 1);
     }
 
     [Fact]

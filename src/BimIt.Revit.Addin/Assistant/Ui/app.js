@@ -125,7 +125,7 @@ function renderApproval(approval) {
   }
 
   if (approval.type === "generatedCSharpWritePhase") {
-    renderSpikePhase(node, approval);
+    renderGeneratedCSharpWritePhase(node, approval);
     return;
   }
 
@@ -167,7 +167,7 @@ function renderApproval(approval) {
   });
 }
 
-function renderSpikePhase(node, approval) {
+function renderGeneratedCSharpWritePhase(node, approval) {
   approvalExpanded = false;
   approvalSession = "";
   node.hidden = false;

@@ -112,7 +112,7 @@ internal static class QueryPolicyAnalyzer
     }
 
     /// <summary>
-    /// Spike policy, not a production write policy. A transactional change to the host document is allowed.
+    /// Generated C# write policy, not a production write policy. A transactional change to the host document is allowed.
     /// An effect the preview rollback cannot undo stays denied. There is no method-by-method allow list.
     /// </summary>
     internal static IReadOnlyList<CompilerDiagnostic> AnalyzeGeneratedCSharpWrite(CSharpCompilation compilation, SyntaxTree tree)

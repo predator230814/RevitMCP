@@ -361,7 +361,7 @@ internal sealed class BimItSkillTool
     {
         cancellationToken.ThrowIfCancellationRequested();
         var name = request?.Name?.Trim();
-        if (_budget is not null && !_budget.TryAdmit(Name, new Dictionary<string, object?> { ["name"] = name ?? "" }, out var budgetCode, out var budgetMessage))
+        if (_budget is not null && !_budget.TryAdmitRead(Name, new Dictionary<string, object?> { ["name"] = name ?? "" }, out var budgetCode, out var budgetMessage))
         {
             return Task.FromResult(JsonSerializer.SerializeToElement(new Dictionary<string, object?>
             {

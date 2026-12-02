@@ -6,8 +6,9 @@ using BimIt.Revit.Contracts;
 namespace BimIt.Revit.Assistant;
 
 /// <summary>
-/// Experimental surface for the generic C# generated C# write. It is separate from <see cref="AssistantMcpReadFacade"/>
-/// and accepts only the two named generated-write tools. BIM-IT injects the Revit session. The model cannot approve itself.
+/// Assistant surface for controlled generated C# write. Separate from <see cref="AssistantMcpReadFacade"/>.
+/// The model may see preview only. Apply remains a Server/MCP tool and is not model-controlled.
+/// BIM-IT injects the Revit session. The model cannot approve itself.
 /// </summary>
 internal static class AssistantGeneratedCSharpWritePolicy
 {
@@ -25,7 +26,20 @@ internal static class AssistantGeneratedCSharpWritePolicy
             return false;
         }
 
-        if (descriptor.ReadOnlyHint == true || descriptor.DestructiveHint == true || descriptor.OpenWorldHint != false)
+        if (descriptor.ReadOnlyHint == true || descriptor.OpenWorldHint != false)
+        {
+            reason = "metadata";
+            return false;
+        }
+
+        // Preview rolls back; apply can create/modify/delete and must be annotated Destructive.
+        if (name == Preview && descriptor.DestructiveHint == true)
+        {
+            reason = "metadata";
+            return false;
+        }
+
+        if (name == Apply && descriptor.DestructiveHint != true)
         {
             reason = "metadata";
             return false;
@@ -96,9 +110,12 @@ internal sealed class AssistantGeneratedCSharpWriteFacade
         _instanceId = instanceId;
         foreach (var descriptor in descriptors ?? [])
         {
-            if (AssistantGeneratedCSharpWritePolicy.TryCreate(descriptor, out var tool, out _))
+            if (AssistantGeneratedCSharpWritePolicy.TryCreate(descriptor, out var tool, out _)
+                && tool!.Name == AssistantGeneratedCSharpWritePolicy.Preview)
             {
-                _tools[tool!.Name] = tool;
+                // Model-visible surface is preview only. Apply stays on the Server for non-Assistant clients
+                // and for Revit-local Approve→apply; it is never offered to the model here.
+                _tools[tool.Name] = tool;
             }
         }
     }
@@ -127,7 +144,7 @@ internal sealed class AssistantGeneratedCSharpWriteFacade
             return Fail("tool_not_allowed", "That tool is not available to BIM-IT Assistant.");
         }
 
-        if (_budget is not null && !_budget.TryAdmit(name, arguments, out var budgetCode, out var budgetMessage))
+        if (_budget is not null && !_budget.TryAdmitWrite(name, out var budgetCode, out var budgetMessage))
         {
             return Fail(budgetCode, budgetMessage);
         }

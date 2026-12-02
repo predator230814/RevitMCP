@@ -89,7 +89,7 @@ public sealed class CompilerHostSliceTests
     }
 
     [Fact]
-    public void Write_spike_policy_allows_a_host_assignment_and_still_rejects_a_transaction()
+    public void Generated_csharp_write_policy_allows_a_host_assignment_and_still_rejects_a_transaction()
     {
         var assignment = CompileWrite("doc.ActiveView.Scale = doc.ActiveView.Scale;\nreturn 0;");
         Assert.Equal(CompilerOutcomes.Success, assignment.Outcome);

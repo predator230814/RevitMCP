@@ -1036,7 +1036,6 @@ public sealed class AssistantAgentTests
 
     internal static readonly string[] ExpectedGeneratedCSharpWrites =
     [
-        "revit_apply_csharp_write",
         "revit_preview_csharp_write",
     ];
 

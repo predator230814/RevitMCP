@@ -11,11 +11,11 @@ namespace BimIt.Revit.Addin.Tests;
 public sealed class GeneratedCSharpWriteApproveApplyTests
 {
     [Fact]
-    public void Approve_calls_local_apply_automatically_for_the_spike()
+    public void Approve_calls_local_apply_automatically_for_generated_csharp_write()
     {
         var harness = Harness();
         var apply = new RecordingApply { Result = GeneratedCSharpWriteApproveApplyResult.Ok(["1 filtre de vue créé"], "BIM-IT Generated C# Action", "Committed", new string('a', 64)) };
-        harness.Ui.BindSpikeApproveApply(apply);
+        harness.Ui.BindGeneratedCSharpWriteApproveApply(apply);
 
         var phases = new List<string>();
         harness.Surface.OnPost = json =>
@@ -43,7 +43,7 @@ public sealed class GeneratedCSharpWriteApproveApplyTests
     {
         var harness = Harness();
         var apply = new RecordingApply();
-        harness.Ui.BindSpikeApproveApply(apply);
+        harness.Ui.BindGeneratedCSharpWriteApproveApply(apply);
         Present(harness);
 
         var result = harness.Ui.Dispatch(RevItStub(), RejectJson(harness.SessionRef), "doc-a");
@@ -60,7 +60,7 @@ public sealed class GeneratedCSharpWriteApproveApplyTests
     {
         var harness = Harness();
         var apply = new RecordingApply();
-        harness.Ui.BindSpikeApproveApply(apply);
+        harness.Ui.BindGeneratedCSharpWriteApproveApply(apply);
         Present(harness);
 
         var result = harness.Ui.Dispatch(RevItStub(), DismissJson(harness.SessionRef), "doc-a");
@@ -77,7 +77,7 @@ public sealed class GeneratedCSharpWriteApproveApplyTests
         {
             Result = GeneratedCSharpWriteApproveApplyResult.Ok(["ok"], GeneratedCSharpWriteService.ApplyTransactionName, "Committed", new string('a', 64)),
         };
-        harness.Ui.BindSpikeApproveApply(apply);
+        harness.Ui.BindGeneratedCSharpWriteApproveApply(apply);
         Present(harness);
 
         harness.Ui.Dispatch(RevItStub(), ApproveJson(harness.SessionRef), "doc-a");
@@ -106,7 +106,7 @@ public sealed class GeneratedCSharpWriteApproveApplyTests
                 "CSHARP_WRITE_STALE",
                 "Le document Revit a changé après le preview. Aucune modification n'a été appliquée."),
         };
-        harness.Ui.BindSpikeApproveApply(apply);
+        harness.Ui.BindGeneratedCSharpWriteApproveApply(apply);
         Present(harness);
 
         var first = harness.Ui.Dispatch(RevItStub(), ApproveJson(harness.SessionRef), "doc-a");
@@ -135,7 +135,7 @@ public sealed class GeneratedCSharpWriteApproveApplyTests
                     new string('a', 64));
             },
         };
-        harness.Ui.BindSpikeApproveApply(apply);
+        harness.Ui.BindGeneratedCSharpWriteApproveApply(apply);
         Present(harness);
 
         Assert.Equal(ApprovalUiDispatchKind.Applied, harness.Ui.Dispatch(RevItStub(), ApproveJson(harness.SessionRef), "doc-a").Kind);
@@ -153,7 +153,7 @@ public sealed class GeneratedCSharpWriteApproveApplyTests
         {
             Result = GeneratedCSharpWriteApproveApplyResult.Fail("CSHARP_WRITE_EXECUTION_FAILED", "échec"),
         };
-        harness.Ui.BindSpikeApproveApply(apply);
+        harness.Ui.BindGeneratedCSharpWriteApproveApply(apply);
         Present(harness);
 
         Assert.Equal(ApprovalUiDispatchKind.ApplyFailed, harness.Ui.Dispatch(RevItStub(), ApproveJson(harness.SessionRef), "doc-a").Kind);
@@ -169,7 +169,7 @@ public sealed class GeneratedCSharpWriteApproveApplyTests
         Assert.Contains("public const string ApplyTransactionName = \"BIM-IT Generated C# Action\";", source, StringComparison.Ordinal);
         Assert.Contains("new Transaction(host, ApplyTransactionName)", source, StringComparison.Ordinal);
         Assert.Equal(1, CountOccurrences(source, "new Transaction(host, ApplyTransactionName)"));
-        Assert.Contains("BindSpikeApproveApply", File.ReadAllText(Path.Combine(RepoRoot(), "src", "BimIt.Revit.Addin", "Lifecycle", "RevitLifecycleAdapters.cs")), StringComparison.Ordinal);
+        Assert.Contains("BindGeneratedCSharpWriteApproveApply", File.ReadAllText(Path.Combine(RepoRoot(), "src", "BimIt.Revit.Addin", "Lifecycle", "RevitLifecycleAdapters.cs")), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -184,7 +184,7 @@ public sealed class GeneratedCSharpWriteApproveApplyTests
                 "Committed",
                 new string('a', 64)),
         };
-        harness.Ui.BindSpikeApproveApply(apply);
+        harness.Ui.BindGeneratedCSharpWriteApproveApply(apply);
         var phases = new List<string>();
         harness.Surface.OnPost = json =>
         {
@@ -210,7 +210,7 @@ public sealed class GeneratedCSharpWriteApproveApplyTests
         Assert.Equal("Modification appliquée", result.Title);
         Assert.Contains("Annuler disponible via l'Undo Revit.", result.Lines!, StringComparer.Ordinal);
         Assert.Contains("\"phase\":\"applied\"", harness.Surface.LastJson!, StringComparison.Ordinal);
-        Assert.DoesNotContain("Trusted Revit preview", File.ReadAllText(Path.Combine(RepoRoot(), "src", "BimIt.Revit.Addin", "Assistant", "Ui", "app.js")).Split("function renderSpikePhase")[1].Split("function setApprovalActionsEnabled")[0], StringComparison.Ordinal);
+        Assert.DoesNotContain("Trusted Revit preview", File.ReadAllText(Path.Combine(RepoRoot(), "src", "BimIt.Revit.Addin", "Assistant", "Ui", "app.js")).Split("function renderGeneratedCSharpWritePhase")[1].Split("function setApprovalActionsEnabled")[0], StringComparison.Ordinal);
     }
 
     [Fact]
@@ -250,7 +250,7 @@ public sealed class GeneratedCSharpWriteApproveApplyTests
                 "Committed",
                 new string('a', 64)),
         };
-        harness.Ui.BindSpikeApproveApply(apply);
+        harness.Ui.BindGeneratedCSharpWriteApproveApply(apply);
         var phases = new List<string>();
         harness.Primary!.OnPublish = json =>
         {
@@ -355,6 +355,8 @@ public sealed class GeneratedCSharpWriteApproveApplyTests
             PolicyVersion = CompilerProtocol.GeneratedCSharpWritePolicyVersion,
             Api = new RevitApiIdentity("RevitAPI", "26.5.0.0", "none", 1),
             ChangeGeneration = 0,
+            ExpectedAdded = 1,
+            ExpectedDeleted = 0,
             ScriptResult = "{}",
             Lines = preview.ToLines(),
             Preview = preview,

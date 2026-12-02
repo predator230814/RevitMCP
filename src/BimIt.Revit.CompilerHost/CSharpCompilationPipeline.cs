@@ -20,12 +20,12 @@ public static class CSharpCompilationPipeline
 
     public static CompilerResponse CompileGeneratedCSharpWrite(CompilerRequest request)
     {
-        return CompileCore(request, testManifest: false, writeSpike: true);
+        return CompileCore(request, testManifest: false, generatedCSharpWrite: true);
     }
 
     internal static CompilerResponse CompileGeneratedCSharpWriteForTestManifest(CompilerRequest request)
     {
-        return CompileCore(request, testManifest: true, writeSpike: true);
+        return CompileCore(request, testManifest: true, generatedCSharpWrite: true);
     }
 
     internal static string InstrumentForTests(string source)
@@ -37,16 +37,16 @@ public static class CSharpCompilationPipeline
     [ThreadStatic]
     private static int _responsePolicyVersion;
 
-    private static CompilerResponse CompileCore(CompilerRequest request, bool testManifest, bool writeSpike = false)
+    private static CompilerResponse CompileCore(CompilerRequest request, bool testManifest, bool generatedCSharpWrite = false)
     {
         ArgumentNullException.ThrowIfNull(request);
         var identity = request.RevitApi;
-        var policyVersion = writeSpike ? CompilerProtocol.GeneratedCSharpWritePolicyVersion : CompilerProtocol.PolicyVersion;
+        var policyVersion = generatedCSharpWrite ? CompilerProtocol.GeneratedCSharpWritePolicyVersion : CompilerProtocol.PolicyVersion;
         var previousPolicy = _responsePolicyVersion;
         _responsePolicyVersion = policyVersion;
         try
         {
-            return CompileCore(request, testManifest, writeSpike, policyVersion);
+            return CompileCore(request, testManifest, generatedCSharpWrite, policyVersion);
         }
         finally
         {
@@ -54,7 +54,7 @@ public static class CSharpCompilationPipeline
         }
     }
 
-    private static CompilerResponse CompileCore(CompilerRequest request, bool testManifest, bool writeSpike, int policyVersion)
+    private static CompilerResponse CompileCore(CompilerRequest request, bool testManifest, bool generatedCSharpWrite, int policyVersion)
     {
         var identity = request.RevitApi;
         var hash = CompilerHashes.SourceSha256(request.Source ?? "");
@@ -131,7 +131,7 @@ public static class CSharpCompilationPipeline
             return Reject(CompilerOutcomes.CompileFailed, CompilerResultCodes.CompileFailed, hash, cacheKey, identity, "compilation failed");
         }
 
-        var policy = writeSpike
+        var policy = generatedCSharpWrite
             ? QueryPolicyAnalyzer.AnalyzeGeneratedCSharpWrite(compilation, tree)
             : QueryPolicyAnalyzer.Analyze(compilation, tree);
         var errors = CompilerDiagnosticList.FromCompiler(compilation.GetDiagnostics());
