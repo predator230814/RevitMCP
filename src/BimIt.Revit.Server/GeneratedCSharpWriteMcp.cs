@@ -29,7 +29,7 @@ internal static class GeneratedCSharpWriteToolMetadata
 internal static class GeneratedCSharpWriteJsonSchemas
 {
     public static JsonElement PreviewInput { get; } = Parse(
-        """
+        $$"""
         {
           "type": "object",
           "additionalProperties": false,
@@ -37,7 +37,7 @@ internal static class GeneratedCSharpWriteJsonSchemas
           "properties": {
             "instance_id": { "type": ["string", "null"], "minLength": 1 },
             "document_id": { "type": "string", "minLength": 1 },
-            "source": { "type": "string", "minLength": 1, "maxLength": 32000 }
+            "source": { "type": "string", "minLength": 1, "maxLength": {{GeneratedCSharpWriteSourceLimit.MaxCharacters}} }
           }
         }
         """);
@@ -332,7 +332,7 @@ internal static class GeneratedCSharpWriteSourceLimit
 {
     public const string Code = "CSHARP_WRITE_SOURCE_TOO_LARGE";
 
-    public const int MaxCharacters = 32_000;
+    public const int MaxCharacters = GeneratedCSharpWriteSourceBounds.MaxCharacters;
 
     public static bool TryReject(string? source, out GeneratedCSharpWriteOutcome rejected)
     {

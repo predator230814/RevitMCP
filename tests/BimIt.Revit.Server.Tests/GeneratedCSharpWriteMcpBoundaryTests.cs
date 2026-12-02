@@ -67,8 +67,13 @@ public sealed class GeneratedCSharpWriteMcpBoundaryTests
         Assert.Equal(8_000, readMax);
 
         var protocol = File.ReadAllText(Path.Combine(RepoRoot(), "src", "BimIt.Revit.Compiler", "CompilerProtocol.cs"));
+        var bounds = File.ReadAllText(Path.Combine(RepoRoot(), "src", "BimIt.Revit.Contracts", "GeneratedCSharpWriteSourceBounds.cs"));
+        var server = File.ReadAllText(Path.Combine(RepoRoot(), "src", "BimIt.Revit.Server", "GeneratedCSharpWriteMcp.cs"));
         Assert.Contains("MaxReadSourceCharacters = 8_000", protocol, StringComparison.Ordinal);
-        Assert.Contains("MaxGeneratedWriteSourceCharacters = 32_000", protocol, StringComparison.Ordinal);
+        Assert.Contains("MaxGeneratedWriteSourceCharacters = GeneratedCSharpWriteSourceBounds.MaxCharacters", protocol, StringComparison.Ordinal);
+        Assert.Contains("MaxCharacters = GeneratedCSharpWriteSourceBounds.MaxCharacters", server, StringComparison.Ordinal);
+        Assert.Contains("MaxCharacters = 32_000", bounds, StringComparison.Ordinal);
+        Assert.DoesNotContain("MaxCharacters = 32_000", server, StringComparison.Ordinal);
         Assert.Contains("MaxRequestBytes = 256 * 1024", protocol, StringComparison.Ordinal);
         Assert.Contains("MaxSourceCharacters = MaxReadSourceCharacters", protocol, StringComparison.Ordinal);
     }

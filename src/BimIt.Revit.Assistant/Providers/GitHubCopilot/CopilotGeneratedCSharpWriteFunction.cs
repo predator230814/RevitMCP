@@ -5,7 +5,8 @@ using Microsoft.Extensions.AI;
 namespace BimIt.Revit.Assistant.Providers.GitHubCopilot;
 
 /// <summary>
-/// Experimental generic C# write exposed to the model. It is not a trusted production write.
+/// Generic generated C# write preview exposed to the model.
+/// Apply is not model-controlled. Revit-local approval remains authoritative.
 /// Calls still go through the Assistant, which injects the Revit session.
 /// </summary>
 internal sealed class CopilotGeneratedCSharpWriteFunction : AIFunction

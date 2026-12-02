@@ -1,3 +1,5 @@
+using BimIt.Revit.Contracts;
+
 namespace BimIt.Revit.Compiler;
 
 public static class CompilerProtocol
@@ -24,8 +26,9 @@ public static class CompilerProtocol
 
     /// <summary>
     /// CAP-0021 generated-write source ceiling. The model cannot raise it.
+    /// The literal lives in <see cref="GeneratedCSharpWriteSourceBounds.MaxCharacters"/>.
     /// </summary>
-    public const int MaxGeneratedWriteSourceCharacters = 32_000;
+    public const int MaxGeneratedWriteSourceCharacters = GeneratedCSharpWriteSourceBounds.MaxCharacters;
 
     /// <summary>
     /// Read-source ceiling. Kept so existing CAP-0020 call sites stay on 8_000.
