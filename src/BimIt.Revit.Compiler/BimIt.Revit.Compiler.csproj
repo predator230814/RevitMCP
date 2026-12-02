@@ -4,10 +4,16 @@
     <RootNamespace>BimIt.Revit.Compiler</RootNamespace>
     <AssemblyName>BimIt.Revit.Compiler</AssemblyName>
     <Description>CompilerHost wire contract and process client. No Roslyn and no Revit API reference.</Description>
+    <DefineConstants>$(DefineConstants);COMPILER_LINKED_BOUNDS</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="BimIt.Revit.Compiler.Tests" />
     <InternalsVisibleTo Include="BimIt.Revit.CompilerHost" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Same source as Contracts. Compiled in, not referenced, so CompilerHost does not ship Contracts.dll. -->
+    <Compile Include="..\BimIt.Revit.Contracts\GeneratedCSharpWriteSourceBounds.cs" Link="GeneratedCSharpWriteSourceBounds.cs" />
   </ItemGroup>
 </Project>

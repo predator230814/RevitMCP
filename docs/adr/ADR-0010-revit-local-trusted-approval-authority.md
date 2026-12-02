@@ -395,6 +395,14 @@ The standalone BIM-IT Revit Approval pane remains a transitional fallback. It is
 
 Chat text such as "yes", "approve", or "go ahead" remains untrusted.
 
+## Implementation note — CAP-0021 Approve may apply (2026-12-01)
+
+This note does not rewrite the original ADR-0010 decision text. Approval authority remains Revit-local, Addin-owned, and unavailable to the model, Server, and client.
+
+For [CAP-0021](../capabilities/CAP-0021-controlled-generated-csharp-write.md) only ([ADR-0029](ADR-0029-controlled-generated-csharp-write-executor.md)), the trusted Revit-local Approve click may immediately apply the exact currently approved generated-C# intent inside that same Addin authority. There is no second human approval and no second LLM turn required for that apply. Reject and Cancel still apply nothing. Replay after consumption remains forbidden.
+
+Other production controlled writes keep their existing Approve-records-decision behavior unless an explicit later decision changes them.
+
 ## Explicitly not decided
 
 - exact provider interfaces and classes;

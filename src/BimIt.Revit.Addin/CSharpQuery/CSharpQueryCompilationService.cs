@@ -110,7 +110,7 @@ internal sealed class CSharpQueryCompilationService : ICSharpQueryCompiler
     internal CSharpQueryCompilation Compile(string source, LoadedRevitApi api, string productAssemblyLocation, int timeoutMilliseconds)
     {
         ArgumentNullException.ThrowIfNull(api);
-        if (string.IsNullOrWhiteSpace(source) || source.Length > CompilerProtocol.MaxSourceCharacters)
+        if (string.IsNullOrWhiteSpace(source) || source.Length > CompilerProtocol.MaxReadSourceCharacters)
         {
             return CSharpQueryCompilation.Failed(CompilerResultCodes.InvalidSource, source ?? "", api.Identity);
         }
@@ -134,6 +134,41 @@ internal sealed class CSharpQueryCompilationService : ICSharpQueryCompiler
             RevitApi = api.Identity
         };
         var result = CompilerHostClient.Run(executable, request, timeoutMilliseconds);
+        return CSharpQueryCompilation.From(result);
+    }
+
+    public CSharpQueryCompilation CompileGeneratedCSharpWrite(string source)
+    {
+        return CompileGeneratedCSharpWrite(source, LoadedRevitApi.FromCurrentProcess(), typeof(CSharpQueryCompilationService).Assembly.Location);
+    }
+
+    internal CSharpQueryCompilation CompileGeneratedCSharpWrite(string source, LoadedRevitApi api, string productAssemblyLocation)
+    {
+        ArgumentNullException.ThrowIfNull(api);
+        if (string.IsNullOrWhiteSpace(source) || source.Length > CompilerProtocol.MaxGeneratedWriteSourceCharacters)
+        {
+            return CSharpQueryCompilation.Failed(CompilerResultCodes.InvalidSource, source ?? "", api.Identity);
+        }
+
+        if (!api.Identity.IsSupportedApiIdentity)
+        {
+            return CSharpQueryCompilation.Failed(CompilerResultCodes.ApiUnsupported, source, api.Identity);
+        }
+
+        if (!CompilerHostLocation.TryResolve(productAssemblyLocation, out var executable))
+        {
+            return CSharpQueryCompilation.Failed(CompilerResultCodes.CompilerFailed, source, api.Identity);
+        }
+
+        var request = new CompilerRequest
+        {
+            ContractVersion = CompilerProtocol.ContractVersion,
+            PolicyVersion = CompilerProtocol.GeneratedCSharpWritePolicyVersion,
+            Source = source,
+            RevitApiPath = api.Path,
+            RevitApi = api.Identity
+        };
+        var result = CompilerHostClient.Run(executable, request, CompilerProtocol.TimeoutMilliseconds);
         return CSharpQueryCompilation.From(result);
     }
 }

@@ -8,6 +8,9 @@ namespace BimIt.Revit.CompilerHost;
 
 internal static class QueryPolicyAnalyzer
 {
+    [ThreadStatic]
+    private static bool _allowHostMutation;
+
     private static readonly string[] ForbiddenPrefixes =
     [
         "Autodesk.Revit.UI",
@@ -105,6 +108,29 @@ internal static class QueryPolicyAnalyzer
 
     public static IReadOnlyList<CompilerDiagnostic> Analyze(CSharpCompilation compilation, SyntaxTree tree)
     {
+        return AnalyzeCore(compilation, tree);
+    }
+
+    /// <summary>
+    /// Generated C# write policy, not a production write policy. A transactional change to the host document is allowed.
+    /// An effect the preview rollback cannot undo stays denied. There is no method-by-method allow list.
+    /// </summary>
+    internal static IReadOnlyList<CompilerDiagnostic> AnalyzeGeneratedCSharpWrite(CSharpCompilation compilation, SyntaxTree tree)
+    {
+        var previous = _allowHostMutation;
+        _allowHostMutation = true;
+        try
+        {
+            return AnalyzeCore(compilation, tree);
+        }
+        finally
+        {
+            _allowHostMutation = previous;
+        }
+    }
+
+    private static IReadOnlyList<CompilerDiagnostic> AnalyzeCore(CSharpCompilation compilation, SyntaxTree tree)
+    {
         var model = compilation.GetSemanticModel(tree);
         var found = new List<CompilerDiagnostic>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -194,9 +220,14 @@ internal static class QueryPolicyAnalyzer
         CheckSymbol(found, seen, model.GetTypeInfo(node).Type, node);
         if (node is InvocationExpressionSyntax invocation
             && invocation.Expression is MemberAccessExpressionSyntax access
-            && ForbiddenEffectMembers.Contains(access.Name.Identifier.ValueText))
+            && IsDeniedEffect(access.Name.Identifier.ValueText))
         {
             Add(found, seen, access.Name.GetLocation(), access.Name.Identifier.ValueText + " is outside the read-only query policy.");
+        }
+
+        if (_allowHostMutation && node is InvocationExpressionSyntax call)
+        {
+            RejectForeignDocumentMutation(found, seen, model, call);
         }
     }
 
@@ -316,14 +347,21 @@ internal static class QueryPolicyAnalyzer
             Add(found, seen, location, "System.Type reflection is outside the read-only query policy.");
         }
 
-        if (ForbiddenEffectMembers.Contains(symbol.Name)
+        if (IsDeniedEffect(symbol.Name)
             && owner.Name is "Document" or "UIDocument" or "Application" or "UIApplication")
         {
             Add(found, seen, location, symbol.Name + " is outside the read-only query policy.");
         }
 
+        if (owner.Name is "RevitLinkType" or "RevitLinkInstance"
+            && symbol.Name is "Reload" or "Unload" or "Load" or "LoadFrom")
+        {
+            Add(found, seen, location, symbol.Name + " is outside the read-only query policy.");
+        }
+
         var declaredName = owner.OriginalDefinition.ToDisplayString();
-        if (ForbiddenDeclaredMembers.TryGetValue(declaredName, out var declaredMembers)
+        if (!_allowHostMutation
+            && ForbiddenDeclaredMembers.TryGetValue(declaredName, out var declaredMembers)
             && declaredMembers.Contains(symbol.Name))
         {
             Add(found, seen, location, declaredName + "." + symbol.Name + " is outside the read-only query policy.");
@@ -346,10 +384,22 @@ internal static class QueryPolicyAnalyzer
         var expression = Unwrap(target);
         foreach (var symbol in PropertySymbols(model, expression))
         {
-            if (IsRevitType(symbol.ContainingType))
+            if (!IsRevitType(symbol.ContainingType))
             {
-                Add(found, seen, expression.GetLocation(), symbol.Name + " assignment is outside the read-only query policy.");
+                continue;
             }
+
+            if (_allowHostMutation)
+            {
+                if (symbol.ContainingType?.Name == "Document" && !LeftmostIs(expression, "doc"))
+                {
+                    Add(found, seen, expression.GetLocation(), symbol.Name + " assignment is outside the generated C# write policy.");
+                }
+
+                continue;
+            }
+
+            Add(found, seen, expression.GetLocation(), symbol.Name + " assignment is outside the read-only query policy.");
         }
     }
 
@@ -466,11 +516,74 @@ internal static class QueryPolicyAnalyzer
         return node.Kind().ToString();
     }
 
+    private static void RejectForeignDocumentMutation(
+        List<CompilerDiagnostic> found,
+        HashSet<string> seen,
+        SemanticModel model,
+        InvocationExpressionSyntax invocation)
+    {
+        var symbol = model.GetSymbolInfo(invocation).Symbol;
+        var owner = symbol?.ContainingType;
+        if (symbol is null || owner is null)
+        {
+            return;
+        }
+
+        var space = owner.ContainingNamespace?.ToDisplayString() ?? "";
+        var creation = space.StartsWith("Autodesk.Revit.Creation", StringComparison.Ordinal);
+        var foreignDocument = owner.Name == "Document"
+            && space.StartsWith("Autodesk.Revit", StringComparison.Ordinal)
+            && (symbol.Name == "Delete" || symbol.Name.StartsWith("Create", StringComparison.Ordinal));
+        if (!creation && !foreignDocument)
+        {
+            return;
+        }
+
+        if (LeftmostIs(invocation.Expression, "doc"))
+        {
+            return;
+        }
+
+        Add(found, seen, invocation.GetLocation(), symbol.Name + " is outside the generated C# write policy.");
+    }
+
+    private static bool LeftmostIs(ExpressionSyntax expression, string identifier)
+    {
+        var current = Unwrap(expression);
+        while (current is MemberAccessExpressionSyntax member)
+        {
+            current = Unwrap(member.Expression);
+        }
+
+        return current is IdentifierNameSyntax name && name.Identifier.ValueText == identifier;
+    }
+
+    private static bool IsDeniedEffect(string name)
+    {
+        if (_allowHostMutation && name == "Regenerate")
+        {
+            return false;
+        }
+
+        return ForbiddenEffectMembers.Contains(name);
+    }
+
     private static void Add(List<CompilerDiagnostic> found, HashSet<string> seen, Location location, string message)
     {
         if (!IsUser(location) && !location.IsInSource)
         {
             return;
+        }
+
+        if (_allowHostMutation)
+        {
+            message = message.Replace(" the read-only query policy.", " the generated C# write policy.", StringComparison.Ordinal);
+            if (message.Contains("Reflection", StringComparison.Ordinal)
+                || message.Contains("System.Type reflection", StringComparison.Ordinal)
+                || message.Contains("dynamic is outside", StringComparison.Ordinal))
+            {
+                message += " Use a typed API member instead of reflection.";
+            }
         }
 
         var span = location.GetMappedLineSpan();

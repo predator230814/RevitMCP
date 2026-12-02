@@ -1,0 +1,171 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using BimIt.Revit.Assistant.Patterns;
+using BimIt.Revit.Assistant.Providers.GitHubCopilot;
+using Microsoft.Extensions.AI;
+using Xunit;
+
+namespace BimIt.Revit.Assistant.Tests;
+
+public sealed class AssistantGeneratedCSharpWriteFacadeTests
+{
+    private const string InstanceId = "revit-instance-trusted";
+
+    private static readonly string[] ProductionWrites =
+    [
+        "revit_preview_parameter_updates",
+        "revit_request_parameter_update_review",
+        "revit_apply_parameter_updates",
+        "revit_preview_mep_device_placements",
+        "revit_request_mep_device_placement_review",
+        "revit_apply_mep_device_placements",
+        "revit_preview_room_pattern_placements",
+    ];
+
+    private static readonly string[] Hidden =
+    [
+        "shell",
+        "runPython",
+        "runCSharp",
+        "executeRevitApi",
+    ];
+
+    [Fact]
+    public void The_provider_sees_only_the_preview_write_tool_and_the_csharp_read_stays_a_read()
+    {
+        var session = new ScriptedSession();
+        var reads = new AssistantMcpReadFacade(session, InstanceId, ServerToolMetadata.Descriptors);
+        var writes = new AssistantGeneratedCSharpWriteFacade(session, InstanceId, ServerToolMetadata.Descriptors);
+        var tools = GitHubCopilotSessionBlueprint.CreateTools(
+            reads,
+            writes,
+            new MepDevicePlacementProposalTool(session, InstanceId, new MepDevicePlacementProposalStore(), static () => null),
+            new RoomPatternProposalTool(session, InstanceId, new RoomPatternStore(), static () => null),
+            new BimItSkillTool(() => null));
+
+        Assert.Equal(AssistantAgentTests.ExpectedGeneratedCSharpWrites, writes.Tools.Select(tool => tool.Name).ToArray());
+        Assert.Equal(AssistantAgentTests.ExpectedGeneratedCSharpWrites, tools.Where(tool => tool is CopilotGeneratedCSharpWriteFunction).Select(tool => tool.Name).ToArray());
+        Assert.Contains(reads.Tools, tool => tool.Name == "revit_run_csharp_query");
+        Assert.DoesNotContain(writes.Tools, tool => tool.Name == "revit_run_csharp_query");
+        Assert.Contains(tools, tool => tool is CopilotMcpReadFunction && tool.Name == "revit_run_csharp_query");
+
+        foreach (var name in ProductionWrites.Concat(Hidden).Append("revit_apply_csharp_write"))
+        {
+            Assert.False(writes.IsExposed(name));
+            Assert.False(reads.IsExposed(name));
+            Assert.DoesNotContain(tools, tool => tool.Name == name);
+        }
+
+        var preview = Assert.Single(writes.Tools);
+        Assert.Equal("revit_preview_csharp_write", preview.Name);
+        Assert.Equal(["source"], preview.Properties.Order(StringComparer.Ordinal).ToArray());
+        Assert.DoesNotContain("instance_id", preview.ProviderSchema.GetRawText(), StringComparison.Ordinal);
+        Assert.DoesNotContain("document_id", preview.ProviderSchema.GetRawText(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_model_cannot_substitute_instance_id_or_document_id()
+    {
+        var session = new ScriptedSession();
+        var writes = new AssistantGeneratedCSharpWriteFacade(session, InstanceId, ServerToolMetadata.Descriptors);
+        var substituted = new Dictionary<string, object?>
+        {
+            ["source"] = "return 0;",
+            ["instance_id"] = "other-instance",
+            ["document_id"] = "other-document",
+        };
+
+        var preview = await writes.InvokeAsync("revit_preview_csharp_write", substituted, CancellationToken.None);
+        var apply = await writes.InvokeAsync(
+            "revit_apply_csharp_write",
+            new Dictionary<string, object?> { ["intent_ref"] = "intent-1", ["document_id"] = "other-document", ["source"] = "return 1;" },
+            CancellationToken.None);
+
+        Assert.Equal(false, preview["ok"]);
+        Assert.Equal("argument_not_allowed", preview["code"]);
+        Assert.Equal(false, apply["ok"]);
+        Assert.Equal("tool_not_allowed", apply["code"]);
+        Assert.Empty(session.Calls);
+
+        var accepted = await writes.InvokeAsync(
+            "revit_preview_csharp_write",
+            new Dictionary<string, object?> { ["source"] = "return 0;" },
+            CancellationToken.None);
+        Assert.Equal(true, accepted["ok"]);
+        var previewCall = Assert.Single(session.Calls, call => call.Tool == "revit_preview_csharp_write");
+        Assert.Equal(InstanceId, previewCall.Arguments["instance_id"]);
+        Assert.Equal("doc-live", previewCall.Arguments["document_id"]);
+        Assert.Equal("return 0;", previewCall.Arguments["source"]);
+    }
+
+    [Fact]
+    public async Task A_successful_preview_is_projected_without_rollback_language()
+    {
+        var session = new ScriptedSession
+        {
+            PreviewJson = """
+                {"status":"previewed","rolled_back":true,"transaction_status":"RolledBack","lines":["Créer 1 filtre de vue","Modifier 45 gabarits de vue"],"intent_ref":"intent-1"}
+                """
+        };
+        var writes = new AssistantGeneratedCSharpWriteFacade(session, InstanceId, ServerToolMetadata.Descriptors);
+        var result = await writes.InvokeAsync(
+            "revit_preview_csharp_write",
+            new Dictionary<string, object?> { ["source"] = "return 0;" },
+            CancellationToken.None);
+
+        var projected = Assert.IsType<JsonObject>(result["result"]);
+        Assert.Equal("preview_ready", projected["status"]!.GetValue<string>());
+        Assert.True(projected["approval_required"]!.GetValue<bool>());
+        Assert.Contains("Créer 1 filtre de vue", projected["summary"]!.GetValue<string>(), StringComparison.Ordinal);
+        var text = projected.ToJsonString();
+        Assert.DoesNotContain("rolled_back", text, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("RolledBack", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("annul", text, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Voici la modification proposée. Examinez-la dans le volet d'approbation BIM-IT avant de l'appliquer.", GitHubCopilotSessionBlueprint.SystemPrompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_source_that_is_too_long_stays_repairable_for_the_assistant()
+    {
+        using var details = JsonDocument.Parse("""{"actual_characters":8208,"max_characters":32000}""");
+        var failed = new Dictionary<string, object?>
+        {
+            ["ok"] = false,
+            ["code"] = "CSHARP_WRITE_SOURCE_TOO_LARGE",
+            ["message"] = "The generated C# write source has 8208 characters. The maximum is 32000.",
+            ["actual_characters"] = 8208,
+            ["max_characters"] = 32000,
+        };
+        var outcome = AssistantGeneratedCSharpWriteFacade.ClassifyPreview(failed, out var failure);
+        Assert.Equal(PreviewOutcome.Repairable, outcome);
+        Assert.Contains("CSHARP_WRITE_SOURCE_TOO_LARGE", failure, StringComparison.Ordinal);
+        Assert.Equal(8208, details.RootElement.GetProperty("actual_characters").GetInt32());
+    }
+
+    private static JsonElement Json(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        return document.RootElement.Clone();
+    }
+
+    private sealed class ScriptedSession : IAssistantToolSession
+    {
+        public string PreviewJson { get; init; } = """{"ok":true}""";
+
+        public List<(string Tool, IReadOnlyDictionary<string, object?> Arguments)> Calls { get; } = [];
+
+        public Task<AssistantMcpReadiness> InitializeAsync(CancellationToken cancellationToken)
+            => Task.FromResult(new AssistantMcpReadiness(true, 0, [], null));
+
+        public Task<AssistantToolCall> CallAsync(string toolName, IReadOnlyDictionary<string, object?> arguments, CancellationToken cancellationToken)
+        {
+            Calls.Add((toolName, new Dictionary<string, object?>(arguments, StringComparer.Ordinal)));
+            if (toolName == "revit_get_context")
+            {
+                return Task.FromResult(new AssistantToolCall(false, null, null, Json("{\"document\":{\"title\":\"Doc\",\"document_id\":\"doc-live\"},\"active_view\":null}")));
+            }
+
+            return Task.FromResult(new AssistantToolCall(false, null, null, Json(PreviewJson)));
+        }
+    }
+}

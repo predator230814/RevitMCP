@@ -249,6 +249,28 @@ internal sealed class FakeBridgeClient : IRevitBridgeClient
         throw new NotSupportedException("This fake client does not implement revit.run_csharp_query.");
     }
 
+    public Task<PreviewGeneratedCSharpWriteResult> PreviewGeneratedCSharpWriteAsync(
+        PreviewGeneratedCSharpWriteRequest request,
+        TimeSpan timeout,
+        CancellationToken cancellationToken)
+    {
+        _ = request;
+        _ = timeout;
+        _ = cancellationToken;
+        throw new NotSupportedException("This fake client does not implement revit.preview_csharp_write.");
+    }
+
+    public Task<ApplyGeneratedCSharpWriteResult> ApplyGeneratedCSharpWriteAsync(
+        ApplyGeneratedCSharpWriteRequest request,
+        TimeSpan timeout,
+        CancellationToken cancellationToken)
+    {
+        _ = request;
+        _ = timeout;
+        _ = cancellationToken;
+        throw new NotSupportedException("This fake client does not implement revit.apply_csharp_write.");
+    }
+
     public Task<ReadSpatialRoomsResult> ReadSpatialRoomsAsync(
         ReadSpatialRoomsRequest request,
         TimeSpan timeout,

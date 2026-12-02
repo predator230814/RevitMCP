@@ -21,7 +21,10 @@ internal enum ApprovalCommandStatus
     Unavailable
 }
 
-internal readonly record struct ApprovalCommandResult(ApprovalCommandStatus Status);
+internal readonly record struct ApprovalCommandResult(
+    ApprovalCommandStatus Status,
+    string? IntentRef = null,
+    ControlledWriteIntentKind? Kind = null);
 
 internal enum ApprovalDismissStatus
 {
@@ -310,7 +313,7 @@ internal sealed class RevitLocalApprovalProviderStateMachine
 
                 if (existing.Approved == approved)
                 {
-                    return new ApprovalCommandResult(ApprovalCommandStatus.Recorded);
+                    return new ApprovalCommandResult(ApprovalCommandStatus.Recorded, binding.IntentRef, binding.Kind);
                 }
 
                 return new ApprovalCommandResult(ApprovalCommandStatus.Unavailable);
@@ -324,7 +327,7 @@ internal sealed class RevitLocalApprovalProviderStateMachine
                     _clock.GetUtcNow(),
                     _providerMethod));
             _session = null;
-            return new ApprovalCommandResult(ApprovalCommandStatus.Recorded);
+            return new ApprovalCommandResult(ApprovalCommandStatus.Recorded, binding.IntentRef, binding.Kind);
         }
     }
 

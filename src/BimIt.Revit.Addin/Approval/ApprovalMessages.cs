@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using BimIt.Revit.Addin.GeneratedCSharpWrite;
 
 namespace BimIt.Revit.Addin.Approval;
 
@@ -113,9 +114,17 @@ internal enum ApprovalUiDispatchKind
     Dismissed,
     Unavailable,
     InvalidSession,
+    Applying,
+    Applied,
+    ApplyFailed,
 }
 
-internal readonly record struct ApprovalUiDispatchResult(ApprovalUiDispatchKind Kind, bool ReviewRemains)
+internal readonly record struct ApprovalUiDispatchResult(
+    ApprovalUiDispatchKind Kind,
+    bool ReviewRemains,
+    string? Title = null,
+    string? Message = null,
+    IReadOnlyList<string>? Lines = null)
 {
     public static ApprovalUiDispatchResult Recorded() => new(ApprovalUiDispatchKind.Recorded, false);
 
@@ -126,6 +135,23 @@ internal readonly record struct ApprovalUiDispatchResult(ApprovalUiDispatchKind 
     public static ApprovalUiDispatchResult Unavailable(bool reviewRemains) => new(ApprovalUiDispatchKind.Unavailable, reviewRemains);
 
     public static ApprovalUiDispatchResult InvalidSession() => new(ApprovalUiDispatchKind.InvalidSession, false);
+
+    public static ApprovalUiDispatchResult Applying()
+        => new(
+            ApprovalUiDispatchKind.Applying,
+            true,
+            "Application en cours",
+            "BIM-IT applique exactement le preview approuvé.",
+            [
+                "Validation de l'approbation",
+                "Application au modèle Revit",
+            ]);
+
+    public static ApprovalUiDispatchResult Applied(string title, IReadOnlyList<string> lines)
+        => new(ApprovalUiDispatchKind.Applied, false, title, Message: null, lines);
+
+    public static ApprovalUiDispatchResult ApplyFailed(string title, string message, IReadOnlyList<string> lines)
+        => new(ApprovalUiDispatchKind.ApplyFailed, false, title, message, lines);
 }
 
 internal readonly record struct ApprovalPresentationResult(ApprovalReviewStatus Status, string? SessionRef);
@@ -169,6 +195,33 @@ internal static class ApprovalReviewJson
                 },
                 ["proposed"] = WriteValue(item.Proposed),
             };
+        }
+
+        if (model.GeneratedCSharpWrite is { } write)
+        {
+            var preview = write.Preview;
+            return JsonSerializer.Serialize(new Dictionary<string, object?>
+            {
+                ["type"] = "renderReview",
+                ["reviewKind"] = "csharp_write",
+                ["sessionRef"] = model.SessionRef,
+                ["createdAt"] = model.CreatedAt,
+                ["expiresAt"] = model.ExpiresAt,
+                ["title"] = preview.Title,
+                ["summary"] = preview.Summary,
+                ["primaryLines"] = preview.PrimaryLines,
+                ["intentionalImpact"] = preview.IntentionalImpact,
+                ["indirectImpact"] = preview.IndirectImpact,
+                ["verifiedLines"] = preview.VerifiedLines,
+                ["proposedRows"] = Rows(preview.ProposedRows),
+                ["verifiedRows"] = Rows(preview.VerifiedRows),
+                ["targets"] = preview.Targets,
+                ["targetsLabel"] = preview.TargetsLabel,
+                ["warnings"] = preview.Warnings,
+                ["linkedLine"] = preview.LinkedLine,
+                ["rollbackLine"] = preview.RollbackLine,
+                ["rolledBack"] = preview.RolledBack,
+            }, Options);
         }
 
         if (model.PatternPlacements is { } pattern)
@@ -221,10 +274,44 @@ internal static class ApprovalReviewJson
         }, Options);
     }
 
+    private static Dictionary<string, object?>[] Rows(IReadOnlyList<GeneratedWriteRow> rows)
+    {
+        var copy = new Dictionary<string, object?>[rows.Count];
+        for (var index = 0; index < rows.Count; index++)
+        {
+            copy[index] = new Dictionary<string, object?>
+            {
+                ["label"] = rows[index].Label,
+                ["value"] = rows[index].Value,
+            };
+        }
+
+        return copy;
+    }
+
     public static string SerializeClear() => "{\"type\":\"clearReview\"}";
 
     public static string SerializeDispatch(ApprovalUiDispatchResult result)
     {
+        if (result.Kind is ApprovalUiDispatchKind.Applying or ApprovalUiDispatchKind.Applied or ApprovalUiDispatchKind.ApplyFailed)
+        {
+            return JsonSerializer.Serialize(new Dictionary<string, object?>
+            {
+                ["type"] = "generatedCSharpWritePhase",
+                ["phase"] = result.Kind switch
+                {
+                    ApprovalUiDispatchKind.Applying => "applying",
+                    ApprovalUiDispatchKind.Applied => "applied",
+                    _ => "failed",
+                },
+                ["outcome"] = result.Kind.ToString(),
+                ["reviewRemains"] = result.ReviewRemains,
+                ["title"] = result.Title,
+                ["message"] = result.Message,
+                ["lines"] = result.Lines ?? Array.Empty<string>(),
+            }, Options);
+        }
+
         return JsonSerializer.Serialize(new Dictionary<string, object?>
         {
             ["type"] = result.Kind == ApprovalUiDispatchKind.Unavailable && !result.ReviewRemains

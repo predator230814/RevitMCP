@@ -279,15 +279,15 @@ public sealed class AssistantProposalRegistryTests
     [Fact]
     public void Mcp_bridge_and_tool_count_surfaces_are_unchanged()
     {
-        Assert.Equal(27, BridgeProtocol.CurrentVersion);
-        Assert.Equal(27, BridgeProtocol.SupportedVersions[0]);
+        Assert.Equal(28, BridgeProtocol.CurrentVersion);
+        Assert.Equal(28, BridgeProtocol.SupportedVersions[0]);
         Assert.DoesNotContain(26, BridgeProtocol.SupportedVersions);
         Assert.Equal(3, AssistantModelTools.LocalNames.Length);
         Assert.DoesNotContain("bimit_propose_parameter_updates", AssistantModelTools.LocalNames);
 
         var root = SkillRegistryTests.RepoRoot();
         var serverHost = File.ReadAllText(Path.Combine(root, "src", "BimIt.Revit.Server", "ServerHost.cs"));
-        Assert.Equal(23, Regex.Matches(serverHost, @"\.With[A-Za-z]+Tool\(\)").Count);
+        Assert.Equal(25, Regex.Matches(serverHost, @"\.With[A-Za-z]+Tool\(\)").Count);
         Assert.DoesNotContain("revit_run_csharp_query", AssistantModelTools.LocalNames);
         var assistant = string.Join(
             '\n',

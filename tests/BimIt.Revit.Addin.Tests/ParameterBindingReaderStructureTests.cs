@@ -141,7 +141,9 @@ public sealed class ParameterBindingReaderStructureTests
                 var text = File.ReadAllText(path);
                 Assert.DoesNotContain("RevitParameterBindingReader", text, StringComparison.Ordinal);
                 Assert.DoesNotContain("ParameterBindings.ForwardIterator", text, StringComparison.Ordinal);
-                if (project != "BimIt.Revit.Server")
+                if (project != "BimIt.Revit.Server"
+                    && !path.EndsWith("AssistantTurnCallLog.cs", StringComparison.Ordinal)
+                    && !path.EndsWith("GitHubCopilotSessionBlueprint.cs", StringComparison.Ordinal))
                 {
                     Assert.DoesNotContain("QueryParameterBindings", text, StringComparison.Ordinal);
                     Assert.DoesNotContain("query_parameter_bindings", text, StringComparison.Ordinal);

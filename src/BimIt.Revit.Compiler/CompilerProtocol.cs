@@ -1,3 +1,5 @@
+using BimIt.Revit.Contracts;
+
 namespace BimIt.Revit.Compiler;
 
 public static class CompilerProtocol
@@ -6,19 +8,42 @@ public static class CompilerProtocol
 
     public const int PolicyVersion = 2;
 
+    /// <summary>
+    /// Production generated C# write policy. Must not be accepted by the read-only CAP-0020 compiler path.
+    /// </summary>
+    public const int GeneratedCSharpWritePolicyVersion = 1;
+
     public const string ContractName = "revit.run_csharp_query";
 
     public const string SupportedApiName = "RevitAPI";
 
     public const string SupportedApiVersion = "26.5.0.0";
 
-    public const int MaxSourceCharacters = 8_000;
+    /// <summary>
+    /// CAP-0020 read source ceiling. Generated write uses <see cref="MaxGeneratedWriteSourceCharacters"/>.
+    /// </summary>
+    public const int MaxReadSourceCharacters = 8_000;
+
+    /// <summary>
+    /// CAP-0021 generated-write source ceiling. The model cannot raise it.
+    /// The literal lives in <see cref="GeneratedCSharpWriteSourceBounds.MaxCharacters"/>.
+    /// </summary>
+    public const int MaxGeneratedWriteSourceCharacters = GeneratedCSharpWriteSourceBounds.MaxCharacters;
+
+    /// <summary>
+    /// Read-source ceiling. Kept so existing CAP-0020 call sites stay on 8_000.
+    /// Generated write must use <see cref="MaxGeneratedWriteSourceCharacters"/>.
+    /// </summary>
+    public const int MaxSourceCharacters = MaxReadSourceCharacters;
 
     public const int MaxDiagnostics = 8;
 
     public const int MaxDiagnosticMessageCharacters = 180;
 
-    public const int MaxRequestBytes = 32_768;
+    /// <summary>
+    /// Hard bound on one compiler-process request. Raising it does not raise the read source ceiling.
+    /// </summary>
+    public const int MaxRequestBytes = 256 * 1024;
 
     public const int MaxResponseBytes = 262_144;
 

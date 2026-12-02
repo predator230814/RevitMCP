@@ -183,6 +183,60 @@ internal sealed class EphemeralWriteIntentStore
         }
     }
 
+    public IntentCreateResult TryCreateGeneratedCSharpWrite(string instanceId, string documentId, GeneratedCSharpWriteIntent intent)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(instanceId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(documentId);
+        ArgumentNullException.ThrowIfNull(intent);
+        if (intent.AssemblyBytes is null
+            || intent.AssemblyBytes.Length == 0
+            || intent.Lines is null
+            || intent.Lines.Count == 0
+            || intent.Preview is null
+            || !intent.Preview.RolledBack)
+        {
+            return new IntentCreateResult(IntentStoreCreateStatus.Rejected, null, null, null);
+        }
+
+        var fingerprint = IntentCanonicalEncoder.ToLowerHex(System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes(documentId + "\n" + intent.SourceSha256 + "\n" + intent.PolicyVersion + "\n" + intent.ChangeGeneration)));
+        lock (_gate)
+        {
+            if (_closed || _clock.TimestampFrequency <= 0)
+            {
+                return new IntentCreateResult(IntentStoreCreateStatus.Rejected, null, null, null);
+            }
+
+            PurgeExpiredCore();
+            if (_entries.Count >= LiveCapacity)
+            {
+                return new IntentCreateResult(IntentStoreCreateStatus.CapacityReached, null, null, null);
+            }
+
+            if (!TryAllocateRef(out var intentRef))
+            {
+                return new IntentCreateResult(IntentStoreCreateStatus.Rejected, null, null, null);
+            }
+
+            var createdAt = _clock.GetUtcNow();
+            var expiresAt = createdAt + Lifetime;
+            var binding = new ControlledWriteIntentBinding(
+                intentRef,
+                fingerprint,
+                ControlledWriteIntentKind.GeneratedCSharpWrite,
+                1,
+                createdAt,
+                expiresAt,
+                instanceId,
+                documentId,
+                intent.Lines.Count);
+            _entries.Add(intentRef, new StoredIntent(
+                new ControlledWriteIntent(binding, null, null, null, intent),
+                _clock.GetTimestamp()));
+            return new IntentCreateResult(IntentStoreCreateStatus.Created, intentRef, fingerprint, expiresAt);
+        }
+    }
+
     public bool TryGet(string intentRef, out IntentEntry? entry)
     {
         entry = null;

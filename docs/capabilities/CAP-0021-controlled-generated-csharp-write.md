@@ -1,0 +1,114 @@
+# CAP-0021: Controlled generated-C# write
+
+- Status: Accepted on 2026-12-01. Productizes the generic C# write mechanisms validated on `spike/generic-csharp-assistant`. No business-specific wall, fire-rating, filter, or template tools are part of this capability.
+- Operation class: Controlled write
+- Date: 2026-12-01
+- Architecture: [ADR-0029](../adr/ADR-0029-controlled-generated-csharp-write-executor.md). Complements [ADR-0028](../adr/ADR-0028-bounded-generated-csharp-read-executor.md) / [CAP-0020](CAP-0020-bounded-generated-csharp-read.md) (read long tail). Admission order remains [ADR-0027](../adr/ADR-0027-layered-revit-capability-admission.md).
+- Bridge: `revit.preview_csharp_write` and `revit.apply_csharp_write` on protocol 28 ([BRIDGE-0024](../bridge/BRIDGE-0024-generated-csharp-write-protocol.md)).
+- MCP: `revit_preview_csharp_write` and `revit_apply_csharp_write`. Production `tools/list` is 25. BIM-IT Assistant exposes preview only; apply is not model-controlled.
+- Evidence: [CAP_0021_GENERATED_CSHARP_WRITE_VALIDATION.md](../CAP_0021_GENERATED_CSHARP_WRITE_VALIDATION.md). Historical spike notes remain under `spikes/csharp-write-spike/`.
+
+## Purpose
+
+Execute one host-document mutating C# method body when no existing controlled-write primitive or Skill composition covers the request. The body is the long-tail write path. It is not a substitute for those primitives, and it is not an unrestricted Revit scripting surface.
+
+## Trusted surface
+
+The model supplies source text for preview only. The Addin is the execution and transaction authority. The Server cannot compile, cannot supply IL, cannot approve, and cannot skip the compiler policy. Roslyn runs only in the CompilerHost child process, as for CAP-0020.
+
+Local enablement is `%LOCALAPPDATA%\RevitMCP\capabilities.json` property `csharp_write_enabled` (schema version 1). Default off. Shared file with CAP-0020's `csharp_query_enabled`.
+
+## MCP tools
+
+### `revit_preview_csharp_write`
+
+Arguments:
+
+| Name | Required | Rule |
+| --- | --- | --- |
+| `document_id` | yes | Exact active project document. ADR-0006 opaque id. |
+| `source` | yes | C# method body. No class, no project, no using directives. |
+| `instance_id` | no | Same routing rule as other Revit tools. |
+
+Host-visible names inside `source`: `doc`, `elementRef`, and cooperative `charge`. No `UIDocument`. Fixed host usings match the write compiler contract.
+
+BIM-IT Assistant may expose this tool when the session allows controlled writes.
+
+### `revit_apply_csharp_write`
+
+Applies an already-approved intent by `intent_ref` only. External MCP clients cannot fabricate approval. In BIM-IT Assistant interactive flow, Approve in Revit applies the exact approved artefact immediately; the model does not call apply. If auto-apply already consumed the approval, a later apply call fails closed (approval consumed / no replay).
+
+## Policy
+
+`GeneratedCSharpWritePolicyVersion = 1`.
+
+Generally allowed: host-document transactional mutations compatible with preview/rollback (create/modify/delete Revit objects, parameters, views/templates, filters, graphic overrides, and similar host-model work).
+
+Always denied (non-exhaustive): source-owned `Transaction` / `SubTransaction` / `TransactionGroup`; filesystem; network; process/shell; reflection; dynamic invocation; arbitrary assembly loading; Revit UI; save/save-as; sync with central; open/close documents; import/export; print; link load/unload/reload; family edit/load; external-resource effects; other identified non-rollbackable effects.
+
+Linked-document mutation is not authorized. Known unsafe paths are rejected by policy; BIM-IT opens transactions only on the host; non-host `DocumentChanged` fails closed; Revit linked documents are not writable through the host transaction. Residual risk remains because the analyzer is not a complete provenance proof.
+
+This is not an OS sandbox. Residual risk remains for unexpected Revit side effects that pass the deny list and the rollback gates.
+
+## Execution limits
+
+These limits are not one budget. Execution safety bounds, Assistant repair budgets, and the supported API identity are separate.
+
+Execution safety bounds are fixed in the product. The model and MCP arguments cannot set them.
+
+- CAP-0020 read source stays `8_000` characters. Its loop budget stays `10_000`. Its server call timeout stays 40 seconds.
+- CAP-0021 generated-write source is `32_000` characters. Loop budget is `5_000_000` cooperative charges for preview and apply, the same value on both. One `revit_preview_csharp_write` or `revit_apply_csharp_write` call uses a 120 second server timeout.
+- The compiler request wire bound is 256 KiB. It is still a hard bound. Raising it does not let CAP-0020 send more than 8_000 characters of source.
+
+Assistant repair budgets apply to one BIM-IT Assistant turn. They are not execution safety bounds.
+
+- 360 seconds is the whole Assistant turn.
+- At most six preview attempts.
+- At most eight exact `revit_api.symbols` reads during repair after the write workflow is engaged.
+
+Supported API identity is `RevitAPI` 26.5.0.0. That is the compiler identity, not a size or time budget.
+
+A generated-write source longer than 32_000 characters returns `CSHARP_WRITE_SOURCE_TOO_LARGE` with `actual_characters` and `max_characters`. It is not reported as unexpected properties. The Assistant may condense and preview again. Those counts stay off the end-user explanation unless that repair fails.
+
+Structured diagnostics cover compile failure, policy rejection, runtime failure, loop budget exceeded, and transaction failure. Model-facing diagnostics are bounded and sanitized. A successful BIM-IT Assistant preview is projected to `preview_ready` with `approval_required` and a human summary. External MCP clients still receive the full preview contract, including `rolled_back` and `transaction_status`. The approval pane says that no change has been applied yet.
+
+## Preview and apply
+
+Preview pattern:
+
+```text
+TransactionGroup
+  -> inner Transaction
+  -> generated source
+  -> inner Commit
+  -> DocumentChanged / impact capture
+  -> authoritative human preview
+  -> TransactionGroup.RollBack()
+```
+
+`Document.IsModified` is telemetry only. Rollback gates use Revit transaction outcomes and observed impact, including fail-closed non-host `DocumentChanged` via reliable document identity.
+
+Apply revalidates intent and freshness, owns one apply-attempt record and controlled-write audit events, consumes approval once, re-executes the exact approved assembly/source in one transaction `BIM-IT Generated C# Action`, verifies host `DocumentChanged` impact against the preview intent (script result is not proof), returns one result, produces one Undo, and forbids replay after a terminal outcome including uncertain responses.
+
+## Approval
+
+Authority remains Revit-local Addin-owned ([ADR-0010](../adr/ADR-0010-revit-local-trusted-approval-authority.md)). For this capability only, Approve means apply the exact approved intent immediately inside that authority. Other controlled writes keep their existing Approve-then-separate-apply behavior unless a later ADR says otherwise.
+
+Autonomous unapproved write mode is not authorized by this capability.
+
+## Compiler-first repair
+
+```text
+generate -> preview compile -> compiler diagnostic -> targeted repair -> retry
+```
+
+`revit_api.symbols` is used only when a precise signature is missing during generated-write repair. CAP-0020 remains available for read-only questions, exceptional orientation, and independent post-apply verification. Pure read-only Assistant turns are not limited by the generated-write discovery budget. That budget engages only after the first preview. It is not required before a self-contained generated write.
+
+Assistant production turn timeout is 360 seconds for the whole turn. One generated-write preview or apply call is capped at 120 seconds. CAP-0020 remains 40 seconds.
+
+## Non-goals
+
+- Business-specific MCP tools for the linked-wall / fire-rating benchmark
+- Changing CAP-0020 read semantics or loop budget
+- Unrestricted generated write
+- Model- or Server-owned approval

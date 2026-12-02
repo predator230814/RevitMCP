@@ -943,6 +943,43 @@ public sealed class AssistantShellTests
     }
 
     [Fact]
+    public async Task Applied_result_card_disappears_when_the_conversation_continues()
+    {
+        var link = new ScriptedLink
+        {
+            Status = ReadyStatus(),
+            ChatResult = ChatReply("Avec plaisir.", []),
+        };
+        var shell = CreateShell("instance-result-card", new RecordingProcessFactory(), link, FastTimeouts());
+        ((IApprovalPresentationTarget)shell).Publish("""{"type":"generatedCSharpWritePhase","phase":"applied","title":"Modification appliquée","lines":["1 filtre de vue créé"]}""");
+        using (var shown = JsonDocument.Parse(shell.SerializeSnapshot()))
+        {
+            Assert.Equal("applied", shown.RootElement.GetProperty("approval").GetProperty("phase").GetString());
+        }
+
+        shell.ReceivePageMessage("""{"type":"sendCommand","text":"merci"}""");
+        await WaitFor(() => shell.SerializeSnapshot().Contains("merci", StringComparison.Ordinal));
+        using (var cleared = JsonDocument.Parse(shell.SerializeSnapshot()))
+        {
+            Assert.False(cleared.RootElement.TryGetProperty("approval", out _));
+        }
+
+        ((IApprovalPresentationTarget)shell).Publish("""{"type":"generatedCSharpWritePhase","phase":"applying","title":"Application en cours","lines":["Application au modèle Revit"]}""");
+        shell.ReceivePageMessage("""{"type":"sendCommand","text":"attends"}""");
+        await WaitFor(() => shell.SerializeSnapshot().Contains("attends", StringComparison.Ordinal));
+        using (var applying = JsonDocument.Parse(shell.SerializeSnapshot()))
+        {
+            Assert.Equal("applying", applying.RootElement.GetProperty("approval").GetProperty("phase").GetString());
+        }
+
+        ((IApprovalPresentationTarget)shell).Publish("""{"type":"renderReview","sessionRef":"session-keep","items":[]}""");
+        shell.ReceivePageMessage("""{"type":"sendCommand","text":"encore"}""");
+        await WaitFor(() => shell.SerializeSnapshot().Contains("encore", StringComparison.Ordinal));
+        using var kept = JsonDocument.Parse(shell.SerializeSnapshot());
+        Assert.Equal("session-keep", kept.RootElement.GetProperty("approval").GetProperty("sessionRef").GetString());
+    }
+
+    [Fact]
     public async Task Placement_card_uses_store_state_and_ignores_prose_and_used_tools()
     {
         var link = new ScriptedLink

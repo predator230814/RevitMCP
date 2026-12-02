@@ -14,6 +14,8 @@ Rule: if a workflow can be written as a Skill over generic tools, write a Skill.
 
 When a required read-only fact is not expressible by current primitives or by composing them, evaluate `revit_run_csharp_query` under [ADR-0028](adr/ADR-0028-bounded-generated-csharp-read-executor.md) and [CAP-0020](capabilities/CAP-0020-bounded-generated-csharp-read.md). Use it only when that fact is needed and the query fits that policy. A result kept in a firm Skill is `observed`, with provenance. Capture does not make it `candidate` or `approved`, and it does not create a capability. A compiled read operation is a later promotion that needs an explicit [ADR-0027](adr/ADR-0027-layered-revit-capability-admission.md) item 4 reason. `project.user_worksets` v1 remains supported and is not the pattern for the next inventory.
 
+When a required host-document mutation is not expressible by an existing controlled-write primitive or Skill composition, evaluate `revit_preview_csharp_write` under [ADR-0029](adr/ADR-0029-controlled-generated-csharp-write-executor.md) and [CAP-0021](capabilities/CAP-0021-controlled-generated-csharp-write.md). Prefer one self-contained generated program over many discovery reads. Do not add a business-specific compiled write capability for that request by default. CAP-0020 remains read-only and is not a write path. Approval stays Revit-local; the Assistant must not call apply.
+
 ## Folder format
 
 ```

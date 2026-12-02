@@ -28,10 +28,11 @@ public sealed class StdioServerProcessTests
             }));
 
         var tools = await client.ListToolsAsync();
-        Assert.Equal(23, tools.Count);
+        Assert.Equal(25, tools.Count);
         Assert.Equal(
             new[]
             {
+                GeneratedCSharpWriteToolMetadata.ApplyName,
                 ApplyMepDevicePlacementsToolMetadata.Name,
                 ApplyParameterUpdatesToolMetadata.Name,
                 DescribeParametersToolMetadata.Name,
@@ -44,6 +45,7 @@ public sealed class StdioServerProcessTests
                 GetSelectionToolMetadata.Name,
                 GetWarningsToolMetadata.Name,
                 LookupReadOperationsToolMetadata.Name,
+                GeneratedCSharpWriteToolMetadata.PreviewName,
                 PreviewMepDevicePlacementsToolMetadata.Name,
                 PreviewParameterUpdatesToolMetadata.Name,
                 PreviewRoomPatternPlacementsToolMetadata.Name,
@@ -60,6 +62,7 @@ public sealed class StdioServerProcessTests
         Assert.Equal(
             new[]
             {
+                "revit_apply_csharp_write",
                 "revit_apply_mep_device_placements",
                 "revit_apply_parameter_updates",
                 "revit_describe_parameters",
@@ -72,6 +75,7 @@ public sealed class StdioServerProcessTests
                 "revit_get_selection",
                 "revit_get_warnings",
                 "revit_lookup",
+                "revit_preview_csharp_write",
                 "revit_preview_mep_device_placements",
                 "revit_preview_parameter_updates",
                 "revit_preview_room_pattern_placements",
@@ -191,6 +195,16 @@ public sealed class StdioServerProcessTests
         Assert.True(mepApply.ProtocolTool.Annotations?.DestructiveHint);
         Assert.False(mepApply.ProtocolTool.Annotations?.IdempotentHint);
         Assert.False(mepApply.ProtocolTool.Annotations?.OpenWorldHint);
+
+        var csharpPreview = Assert.Single(tools, tool => tool.Name == GeneratedCSharpWriteToolMetadata.PreviewName);
+        Assert.False(csharpPreview.ProtocolTool.Annotations?.ReadOnlyHint);
+        Assert.False(csharpPreview.ProtocolTool.Annotations?.DestructiveHint);
+        Assert.False(csharpPreview.ProtocolTool.Annotations?.OpenWorldHint);
+
+        var csharpApply = Assert.Single(tools, tool => tool.Name == GeneratedCSharpWriteToolMetadata.ApplyName);
+        Assert.False(csharpApply.ProtocolTool.Annotations?.ReadOnlyHint);
+        Assert.True(csharpApply.ProtocolTool.Annotations?.DestructiveHint);
+        Assert.False(csharpApply.ProtocolTool.Annotations?.OpenWorldHint);
         Assert.DoesNotContain(tools, tool => tool.Name is "create_family_instance" or "run_revit_api" or "run_csharp");
 
         var rejected = await client.CallToolAsync(

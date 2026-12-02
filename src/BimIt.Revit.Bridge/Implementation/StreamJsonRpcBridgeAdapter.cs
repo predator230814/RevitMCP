@@ -28,6 +28,7 @@ internal sealed class StreamJsonRpcBridgeAdapter
     private readonly IRevitQueryParameterBindingsService? _queryParameterBindings;
     private readonly IRevitReadOperationsService? _readOperations;
     private readonly IRevitRunCSharpQueryService? _runCSharpQuery;
+    private readonly IRevitGeneratedCSharpWriteService? _generatedCSharpWrite;
     private int _selectedProtocolVersion;
 
     public StreamJsonRpcBridgeAdapter(
@@ -53,7 +54,8 @@ internal sealed class StreamJsonRpcBridgeAdapter
         IRevitQueryFamilyTypesService? queryFamilyTypes = null,
         IRevitQueryParameterBindingsService? queryParameterBindings = null,
         IRevitReadOperationsService? readOperations = null,
-        IRevitRunCSharpQueryService? runCSharpQuery = null)
+        IRevitRunCSharpQueryService? runCSharpQuery = null,
+        IRevitGeneratedCSharpWriteService? generatedCSharpWrite = null)
     {
         _handshake = handshake;
         _capability = capability;
@@ -78,6 +80,7 @@ internal sealed class StreamJsonRpcBridgeAdapter
         _queryParameterBindings = queryParameterBindings;
         _readOperations = readOperations;
         _runCSharpQuery = runCSharpQuery;
+        _generatedCSharpWrite = generatedCSharpWrite;
     }
 
     [JsonRpcMethod("bridge.handshake")]
@@ -946,6 +949,78 @@ internal sealed class StreamJsonRpcBridgeAdapter
                 new BridgeException(
                     CapabilityErrorCodes.ExecutionFailed,
                     "The C# query could not be completed."));
+        }
+    }
+
+    [JsonRpcMethod("revit.preview_csharp_write")]
+    public async Task<PreviewGeneratedCSharpWriteResult> PreviewGeneratedCSharpWriteAsync(PreviewGeneratedCSharpWriteRequest request, CancellationToken cancellationToken)
+    {
+        EnsureCapabilityAllowed(
+            BridgeProtocol.SupportsGeneratedCSharpWrite,
+            "revit.preview_csharp_write is not available on this connection.");
+        if (_generatedCSharpWrite is null)
+        {
+            throw StreamJsonRpcExceptionMapper.ToLocalRpc(
+                new BridgeException(
+                    BridgeErrorCodes.ProtocolIncompatible,
+                    "revit.preview_csharp_write is not available on this endpoint."));
+        }
+
+        try
+        {
+            ArgumentNullException.ThrowIfNull(request);
+            return await _generatedCSharpWrite.PreviewAsync(request, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (BridgeException exception)
+        {
+            throw StreamJsonRpcExceptionMapper.ToLocalRpc(exception);
+        }
+        catch (Exception)
+        {
+            throw StreamJsonRpcExceptionMapper.ToLocalRpc(
+                new BridgeException(
+                    CapabilityErrorCodes.ExecutionFailed,
+                    "The C# generated C# write preview could not be completed."));
+        }
+    }
+
+    [JsonRpcMethod("revit.apply_csharp_write")]
+    public async Task<ApplyGeneratedCSharpWriteResult> ApplyGeneratedCSharpWriteAsync(ApplyGeneratedCSharpWriteRequest request, CancellationToken cancellationToken)
+    {
+        EnsureCapabilityAllowed(
+            BridgeProtocol.SupportsGeneratedCSharpWrite,
+            "revit.apply_csharp_write is not available on this connection.");
+        if (_generatedCSharpWrite is null)
+        {
+            throw StreamJsonRpcExceptionMapper.ToLocalRpc(
+                new BridgeException(
+                    BridgeErrorCodes.ProtocolIncompatible,
+                    "revit.apply_csharp_write is not available on this endpoint."));
+        }
+
+        try
+        {
+            ArgumentNullException.ThrowIfNull(request);
+            return await _generatedCSharpWrite.ApplyAsync(request, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (BridgeException exception)
+        {
+            throw StreamJsonRpcExceptionMapper.ToLocalRpc(exception);
+        }
+        catch (Exception)
+        {
+            throw StreamJsonRpcExceptionMapper.ToLocalRpc(
+                new BridgeException(
+                    CapabilityErrorCodes.ExecutionFailed,
+                    "The C# generated C# write apply could not be completed."));
         }
     }
 

@@ -1,3 +1,4 @@
+using BimIt.Revit.Addin.GeneratedCSharpWrite;
 using BimIt.Revit.Addin.Intents;
 using BimIt.Revit.Contracts;
 
@@ -15,7 +16,8 @@ internal sealed class ApprovalReviewRenderModel
         DateTimeOffset expiresAt,
         IReadOnlyList<ApprovalReviewItemModel> items,
         ApprovalMepDeviceReviewModel? mepDevices = null,
-        ApprovalPatternPlacementReviewModel? patternPlacements = null)
+        ApprovalPatternPlacementReviewModel? patternPlacements = null,
+        ApprovalGeneratedCSharpWriteReviewModel? generatedCSharpWrite = null)
     {
         SessionRef = sessionRef;
         CreatedAt = createdAt;
@@ -23,6 +25,7 @@ internal sealed class ApprovalReviewRenderModel
         Items = items;
         MepDevices = mepDevices;
         PatternPlacements = patternPlacements;
+        GeneratedCSharpWrite = generatedCSharpWrite;
     }
 
     public string SessionRef { get; }
@@ -36,6 +39,18 @@ internal sealed class ApprovalReviewRenderModel
     public ApprovalMepDeviceReviewModel? MepDevices { get; }
 
     public ApprovalPatternPlacementReviewModel? PatternPlacements { get; }
+
+    public ApprovalGeneratedCSharpWriteReviewModel? GeneratedCSharpWrite { get; }
+}
+
+internal sealed class ApprovalGeneratedCSharpWriteReviewModel
+{
+    public ApprovalGeneratedCSharpWriteReviewModel(GeneratedWritePreview preview)
+    {
+        Preview = preview;
+    }
+
+    public GeneratedWritePreview Preview { get; }
 }
 
 internal sealed class ApprovalPatternPlacementReviewModel

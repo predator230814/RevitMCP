@@ -35,8 +35,8 @@ public sealed class RevitApiSymbolDiscoveryTests
         Assert.NotNull(exact.Result);
         Assert.NotNull(exact.Result.Operations[0].InputSchema);
         Assert.NotNull(exact.Result.Operations[0].OutputSchema);
-        Assert.Equal(27, BridgeProtocol.CurrentVersion);
-        Assert.Equal(23, Regex.Matches(
+        Assert.Equal(28, BridgeProtocol.CurrentVersion);
+        Assert.Equal(25, Regex.Matches(
             File.ReadAllText(Path.Combine(FindRepoRoot(), "src", "BimIt.Revit.Server", "ServerHost.cs")),
             @"\.With[A-Za-z]+Tool\(\)").Count);
     }

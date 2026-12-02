@@ -215,6 +215,13 @@ internal sealed class RecordingDispatcher : ILifecycleDispatcher
         _events.Add("csharpquery.create");
         return null;
     }
+
+    public IRevitGeneratedCSharpWriteService? CreateGeneratedCSharpWrite(BridgeInstanceMetadata metadata)
+    {
+        ArgumentNullException.ThrowIfNull(metadata);
+        _events.Add("generatedcsharpwrite.create");
+        return null;
+    }
 }
 
 internal sealed class RecordingCapabilityService : IRevitCapabilityService
@@ -520,6 +527,7 @@ internal sealed class RecordingBridgeFactory : ILifecycleBridgeFactory
         IRevitQueryParameterBindingsService? queryParameterBindings,
         IRevitReadOperationsService? readOperations,
         IRevitRunCSharpQueryService? runCSharpQuery,
+        IRevitGeneratedCSharpWriteService? generatedCSharpWrite,
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();

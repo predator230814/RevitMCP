@@ -13,7 +13,7 @@ internal static class AssistantContent
 
     public const string LocalOrigin = "https://bimit-revit-assistant.local/";
 
-    public const string AssetRevision = "2026-11-20.3";
+    public const string AssetRevision = "2026-11-30.2";
 
     public static string IndexUri => LocalOrigin + "index.html?rev=" + AssetRevision;
 }

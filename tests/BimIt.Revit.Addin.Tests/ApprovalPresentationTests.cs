@@ -11,7 +11,7 @@ namespace BimIt.Revit.Addin.Tests;
 public sealed class ApprovalPresentationTests
 {
     [Fact]
-    public void Production_addin_uses_the_spike_webview2_version_matrix()
+    public void Production_addin_uses_generated_csharp_write_webview2_version_matrix()
     {
         var project = File.ReadAllText(Path.Combine(RepoRoot(), "src", "BimIt.Revit.Addin", "BimIt.Revit.Addin.csproj"));
 
@@ -657,10 +657,10 @@ public sealed class ApprovalPresentationTests
 
         public Task<ApprovalUiDispatchResult> DispatchAsync(
             CancellationToken cancellationToken,
-            Func<string?, ApprovalUiDispatchResult> dispatch)
+            Func<object?, string?, ApprovalUiDispatchResult> dispatch)
         {
             DispatchEntries++;
-            return Task.FromResult(dispatch(DocumentId));
+            return Task.FromResult(dispatch(null, DocumentId));
         }
     }
 

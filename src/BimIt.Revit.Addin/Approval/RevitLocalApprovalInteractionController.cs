@@ -73,6 +73,17 @@ internal sealed class RevitLocalApprovalInteractionController
             return ApprovalReviewRenderer.TryCreatePattern(sessionRef, stored.Binding, stored.PatternMepPlacements, out model);
         }
 
+        if (stored.Binding.Kind == ControlledWriteIntentKind.GeneratedCSharpWrite && stored.GeneratedCSharpWrite is { Preview: { } preview })
+        {
+            model = new ApprovalReviewRenderModel(
+                sessionRef,
+                stored.Binding.CreatedAt,
+                stored.Binding.ExpiresAt,
+                [],
+                generatedCSharpWrite: new ApprovalGeneratedCSharpWriteReviewModel(preview));
+            return true;
+        }
+
         if (stored.Binding.Kind == ControlledWriteIntentKind.MepDevicePlacements
             && stored.MepDevicePlacements is not null
             && stored.PatternMepPlacements is null)

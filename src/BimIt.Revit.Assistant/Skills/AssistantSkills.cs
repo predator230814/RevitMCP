@@ -343,20 +343,35 @@ internal sealed class BimItSkillTool
 
     private readonly Func<SkillRegistry?> _registry;
     private readonly AssistantActivityBus? _activity;
+    private readonly AssistantTurnCallLog? _calls;
+    private readonly AssistantDiscoveryBudget? _budget;
     private readonly object _gate = new();
     private readonly List<string> _used = [];
     private readonly List<AssistantActivity> _activities = [];
 
-    public BimItSkillTool(Func<SkillRegistry?> registry, AssistantActivityBus? activity = null)
+    public BimItSkillTool(Func<SkillRegistry?> registry, AssistantActivityBus? activity = null, AssistantTurnCallLog? calls = null, AssistantDiscoveryBudget? budget = null)
     {
         _registry = registry ?? throw new ArgumentNullException(nameof(registry));
         _activity = activity;
+        _calls = calls;
+        _budget = budget;
     }
 
     public Task<JsonElement> InvokeRequestAsync(SkillReadRequest? request, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var name = request?.Name?.Trim();
+        if (_budget is not null && !_budget.TryAdmitRead(Name, new Dictionary<string, object?> { ["name"] = name ?? "" }, out var budgetCode, out var budgetMessage))
+        {
+            return Task.FromResult(JsonSerializer.SerializeToElement(new Dictionary<string, object?>
+            {
+                ["status"] = "error",
+                ["code"] = budgetCode,
+                ["message"] = budgetMessage
+            }));
+        }
+
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
         Note(AssistantActivityLabels.ReadingSkill(AssistantActivityState.Started));
         var registry = _registry();
         var read = registry is null
@@ -366,6 +381,11 @@ internal sealed class BimItSkillTool
         {
             Note(AssistantActivityLabels.ReadingSkill(AssistantActivityState.Completed));
         }
+
+        _calls?.Record(
+            Name,
+            new Dictionary<string, object?> { ["name"] = name ?? "", ["file"] = request?.File ?? "" },
+            System.Diagnostics.Stopwatch.GetElapsedTime(started));
         return Task.FromResult(JsonSerializer.SerializeToElement(Shape(read)));
     }
 

@@ -28,7 +28,11 @@ internal sealed class RevitDocumentQueryChangeEventSource : IDocumentQueryChange
     public RevitDocumentQueryChangeEventSource(ControlledApplication application)
     {
         ArgumentNullException.ThrowIfNull(application);
-        application.DocumentChanged += (_, args) => _relay.Publish(args.GetDocument());
+        application.DocumentChanged += (_, args) =>
+        {
+            DocumentChangeProbe.Observe(args);
+            _relay.Publish(args.GetDocument());
+        };
         application.DocumentSynchronizedWithCentral += (_, args) => _relay.Publish(args.Document);
         application.DocumentReloadedLatest += (_, args) => _relay.Publish(args.Document);
     }

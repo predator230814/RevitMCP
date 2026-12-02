@@ -413,13 +413,15 @@ public sealed class RunCSharpQueryMcpBoundaryTests
     }
 
     [Fact]
-    public void Production_list_is_23_and_the_dependency_boundary_holds()
+    public void Production_list_is_25_and_the_dependency_boundary_holds()
     {
         var root = FindRepoRoot();
         var serverHost = File.ReadAllText(Path.Combine(root, "src", "BimIt.Revit.Server", "ServerHost.cs"));
-        Assert.Equal(23, System.Text.RegularExpressions.Regex.Matches(serverHost, @"\.With\w+Tool\(\)").Count);
+        Assert.Equal(25, System.Text.RegularExpressions.Regex.Matches(serverHost, @"\.With\w+Tool\(\)").Count);
         Assert.Contains(".WithRunCSharpQueryTool()", serverHost, StringComparison.Ordinal);
-        Assert.Equal(27, BridgeProtocol.CurrentVersion);
+        Assert.Contains(".WithPreviewGeneratedCSharpWriteTool()", serverHost, StringComparison.Ordinal);
+        Assert.Contains(".WithApplyGeneratedCSharpWriteTool()", serverHost, StringComparison.Ordinal);
+        Assert.Equal(28, BridgeProtocol.CurrentVersion);
 
         var server = string.Join('\n', Directory.GetFiles(Path.Combine(root, "src", "BimIt.Revit.Server"), "*.cs").Select(File.ReadAllText));
         var project = File.ReadAllText(Path.Combine(root, "src", "BimIt.Revit.Server", "BimIt.Revit.Server.csproj"));
@@ -435,9 +437,10 @@ public sealed class RunCSharpQueryMcpBoundaryTests
         var assistant = string.Join(
             '\n',
             Directory.GetFiles(Path.Combine(root, "src", "BimIt.Revit.Assistant"), "*.cs", SearchOption.AllDirectories).Select(File.ReadAllText));
-        Assert.True(System.Text.RegularExpressions.Regex.Matches(assistant, "revit_run_csharp_query").Count == 1);
-        Assert.Contains("\"revit_run_csharp_query\"", assistant, StringComparison.Ordinal);
+        Assert.True(System.Text.RegularExpressions.Regex.Matches(assistant, "revit_run_csharp_query").Count >= 1);
         Assert.DoesNotContain("RunCSharpQueryMcpTools", assistant, StringComparison.Ordinal);
+        var blueprint = File.ReadAllText(Path.Combine(root, "src", "BimIt.Revit.Assistant", "Providers", "GitHubCopilot", "GitHubCopilotSessionBlueprint.cs"));
+        Assert.DoesNotContain("revit_apply_csharp_write", blueprint, StringComparison.Ordinal);
     }
 
     private static async Task AssertDetail(string code, string details, string property, string expected)

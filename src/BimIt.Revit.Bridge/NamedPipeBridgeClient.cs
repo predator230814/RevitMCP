@@ -808,6 +808,50 @@ public sealed class NamedPipeBridgeClient : IRevitBridgeClient
             .ConfigureAwait(false);
     }
 
+    public async Task<PreviewGeneratedCSharpWriteResult> PreviewGeneratedCSharpWriteAsync(
+        PreviewGeneratedCSharpWriteRequest request,
+        TimeSpan timeout,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (timeout <= TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(timeout), "A positive capability timeout is required.");
+        }
+
+        return await InvokeCapabilityAsync<PreviewGeneratedCSharpWriteResult>(
+                "revit.preview_csharp_write",
+                request,
+                timeout,
+                cancellationToken,
+                EnsureGeneratedCSharpWriteAllowed,
+                "The generated C# write preview timed out.",
+                "The generated C# write preview could not be completed.")
+            .ConfigureAwait(false);
+    }
+
+    public async Task<ApplyGeneratedCSharpWriteResult> ApplyGeneratedCSharpWriteAsync(
+        ApplyGeneratedCSharpWriteRequest request,
+        TimeSpan timeout,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (timeout <= TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(timeout), "A positive capability timeout is required.");
+        }
+
+        return await InvokeCapabilityAsync<ApplyGeneratedCSharpWriteResult>(
+                "revit.apply_csharp_write",
+                request,
+                timeout,
+                cancellationToken,
+                EnsureGeneratedCSharpWriteAllowed,
+                "The generated C# write apply timed out.",
+                "The generated C# write apply could not be completed.")
+            .ConfigureAwait(false);
+    }
+
     private void EnsureRunCSharpQueryAllowed()
     {
         EnsureCapabilityReady();
@@ -815,7 +859,18 @@ public sealed class NamedPipeBridgeClient : IRevitBridgeClient
         {
             throw new BridgeException(
                 BridgeErrorCodes.ProtocolIncompatible,
-                "revit.run_csharp_query requires bridge protocol 27.");
+                "revit.run_csharp_query requires bridge protocol 27 or 28.");
+        }
+    }
+
+    private void EnsureGeneratedCSharpWriteAllowed()
+    {
+        EnsureCapabilityReady();
+        if (_selectedProtocolVersion is not int version || !BridgeProtocol.SupportsGeneratedCSharpWrite(version))
+        {
+            throw new BridgeException(
+                BridgeErrorCodes.ProtocolIncompatible,
+                "revit.preview_csharp_write and revit.apply_csharp_write require bridge protocol 28.");
         }
     }
 

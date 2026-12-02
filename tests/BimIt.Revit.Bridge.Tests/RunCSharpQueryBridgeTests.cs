@@ -74,13 +74,13 @@ public sealed class RunCSharpQueryBridgeTests
             new UnusedBindings(),
             new UnusedRead(),
             new ScriptedQuery());
-        Assert.Equal(BridgeProtocol.SupportedVersions, with.SupportedProtocolVersions);
+        Assert.Equal(BridgeProtocol.RunCSharpQueryPolicyV2Versions, with.SupportedProtocolVersions);
         Assert.Equal(27, with.SupportedProtocolVersions[0]);
         Assert.DoesNotContain(26, with.SupportedProtocolVersions);
+        Assert.DoesNotContain(28, with.SupportedProtocolVersions);
         Assert.False(BridgeProtocol.SupportsRunCSharpQuery(25));
         Assert.False(BridgeProtocol.SupportsRunCSharpQuery(26));
-        Assert.True(BridgeProtocol.SupportsRunCSharpQuery(27));
-        Assert.False(BridgeProtocol.SupportsRunCSharpQuery(28));
+        Assert.True(BridgeProtocol.SupportsRunCSharpQuery(27)); Assert.True(BridgeProtocol.SupportsRunCSharpQuery(28)); Assert.False(BridgeProtocol.SupportsRunCSharpQuery(29));
         Assert.True(BridgeProtocol.SupportsGetContext(26));
         Assert.True(BridgeProtocol.SupportsQueryElementPredicates(26));
     }
@@ -184,17 +184,22 @@ public sealed class RunCSharpQueryBridgeTests
         Assert.Equal(25, ProtocolVersionSelector.SelectHighestCommon(
             BridgeProtocol.RunCSharpQueryVersions,
             BridgeProtocol.SupportedVersions));
-        Assert.Equal(27, ProtocolVersionSelector.SelectHighestCommon(
+        Assert.Equal(28, ProtocolVersionSelector.SelectHighestCommon(
             BridgeProtocol.SupportedVersions,
             BridgeProtocol.SupportedVersions));
+        Assert.Equal(27, ProtocolVersionSelector.SelectHighestCommon(
+            BridgeProtocol.SupportedVersions,
+            BridgeProtocol.RunCSharpQueryPolicyV2Versions));
         Assert.Equal(26, ProtocolVersionSelector.SelectHighestCommon(
             BridgeProtocol.RunCSharpQueryVersions,
             BridgeProtocol.RunCSharpQueryVersions));
         Assert.Null(ProtocolVersionSelector.SelectHighestCommon(
             BridgeProtocol.SupportedVersions,
-            [28]));
+            [29]));
         Assert.False(BridgeProtocol.SupportsRunCSharpQuery(25));
-        Assert.DoesNotContain(28, BridgeProtocol.SupportedVersions);
+        Assert.True(BridgeProtocol.SupportsGeneratedCSharpWrite(28));
+        Assert.False(BridgeProtocol.SupportsGeneratedCSharpWrite(27));
+        Assert.DoesNotContain(29, BridgeProtocol.SupportedVersions);
     }
 
     [Fact]
@@ -232,7 +237,9 @@ public sealed class RunCSharpQueryBridgeTests
             SupportedProtocolVersions = versions,
             ClientName = "RevitMCP.Tests"
         }, CancellationToken.None);
-        Assert.Equal(versions[0], handshake.SelectedProtocolVersion);
+        Assert.Equal(
+            ProtocolVersionSelector.SelectHighestCommon(versions, context.Host.Metadata.SupportedProtocolVersions),
+            handshake.SelectedProtocolVersion);
         return client;
     }
 
@@ -269,7 +276,7 @@ public sealed class RunCSharpQueryBridgeTests
             new UnusedBindings(),
             new UnusedRead(),
             includeQuery ? query : null,
-            CancellationToken.None);
+            cancellationToken: CancellationToken.None);
         return new HostContext(host, host.Metadata);
     }
 

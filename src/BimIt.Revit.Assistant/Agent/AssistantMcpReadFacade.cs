@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -198,6 +199,8 @@ internal sealed class AssistantMcpReadFacade
     private readonly IAssistantToolSession _session;
     private readonly string _instanceId;
     private readonly AssistantActivityBus? _activity;
+    private readonly AssistantTurnCallLog? _calls;
+    private readonly AssistantDiscoveryBudget? _budget;
     private readonly Dictionary<string, AssistantReadTool> _tools = new(StringComparer.Ordinal);
     private readonly object _usedLock = new();
     private readonly List<string> _used = [];
@@ -206,10 +209,14 @@ internal sealed class AssistantMcpReadFacade
         IAssistantToolSession session,
         string instanceId,
         IReadOnlyList<AssistantMcpToolDescriptor>? descriptors,
-        AssistantActivityBus? activity = null)
+        AssistantActivityBus? activity = null,
+        AssistantTurnCallLog? calls = null,
+        AssistantDiscoveryBudget? budget = null)
     {
         _session = session ?? throw new ArgumentNullException(nameof(session));
         _activity = activity;
+        _calls = calls;
+        _budget = budget;
         if (string.IsNullOrWhiteSpace(instanceId))
         {
             throw new ArgumentException("An exact instance_id is required.", nameof(instanceId));
@@ -259,7 +266,29 @@ internal sealed class AssistantMcpReadFacade
             return Fail("tool_not_allowed", "That tool is not available to BIM-IT Assistant.");
         }
 
+        if (_budget is not null && !_budget.TryAdmitRead(name, arguments, out var budgetCode, out var budgetMessage))
+        {
+            return Fail(budgetCode, budgetMessage);
+        }
+
         Record(name);
+        var started = Stopwatch.GetTimestamp();
+        try
+        {
+        return await InvokeRecordedAsync(name, tool, arguments, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _calls?.Record(name, arguments, Stopwatch.GetElapsedTime(started));
+        }
+    }
+
+    private async Task<IReadOnlyDictionary<string, object?>> InvokeRecordedAsync(
+        string name,
+        AssistantReadTool tool,
+        IReadOnlyDictionary<string, object?>? arguments,
+        CancellationToken cancellationToken)
+    {
         var call = new Dictionary<string, object?>(StringComparer.Ordinal) { [AssistantReadToolPolicy.InstanceArgument] = _instanceId };
         foreach (var (key, value) in arguments ?? new Dictionary<string, object?>())
         {

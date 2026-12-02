@@ -26,7 +26,7 @@ public sealed class AssistantProcessTests
         var status = AssistantIpc.Parse(await AssistantPipeFrames.ReadAsync(client, timeout.Token));
         Assert.True(status.Accepted);
         Assert.Equal("ready", status.Message!.McpState);
-        Assert.Equal(23,status.Message.ToolCount);
+        Assert.Equal(25,status.Message.ToolCount);
         Assert.Contains("revit_get_context", status.Message.ToolNames!);
         Assert.Contains("revit_get_warnings", status.Message.ToolNames!);
         Assert.Contains("revit_query_elements", status.Message.ToolNames!);
@@ -37,7 +37,7 @@ public sealed class AssistantProcessTests
         Assert.Contains("revit_get_mep_topology", status.Message.ToolNames!);
         Assert.DoesNotContain("bimit_explore_selected_mep", status.Message.ToolNames!);
         Assert.Contains("revit_run_csharp_query", status.Message.ToolNames!);
-        Assert.Equal(23,status.Message.ToolNames!.Count);
+        Assert.Equal(25,status.Message.ToolNames!.Count);
         Assert.DoesNotContain(status.Message.ToolNames!, name => name.Contains("approve", StringComparison.OrdinalIgnoreCase));
         Assert.Equal("ready", status.Message.AssistantState);
         Assert.Contains(status.Message.ProviderState, new[] { "starting", "ready", "unavailable" });
@@ -86,7 +86,7 @@ public sealed class AssistantProcessTests
         await using var session = new McpAssistantToolSession(server);
         var readiness = await session.InitializeAsync(CancellationToken.None);
         Assert.True(readiness.Ready);
-        Assert.Equal(23,readiness.ToolCount);
+        Assert.Equal(25,readiness.ToolCount);
 
         foreach (var denied in new[]
         {
@@ -94,7 +94,6 @@ public sealed class AssistantProcessTests
             "revit_request_mep_device_placement_review",
             "revit_apply_mep_device_placements",
             "revit_preview_room_pattern_placements",
-            "revit_run_csharp_query",
         })
         {
             var blocked = await session.CallAsync(denied, new Dictionary<string, object?> { ["instance_id"] = "x" }, CancellationToken.None);
