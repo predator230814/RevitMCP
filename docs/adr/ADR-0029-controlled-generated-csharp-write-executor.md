@@ -123,6 +123,18 @@ The production Assistant provider turn timeout is **360 seconds**. That value is
 
 BIM-IT Assistant projects a successful preview to `status = preview_ready`, `approval_required = true`, and a human summary. That projection is Assistant-specific. The server contract still returns `rolled_back`, `transaction_status`, and the other fields an external MCP client needs to follow preview, approval, and apply. The person is told to examine the proposal in the BIM-IT approval pane. The pane says that no change has been applied yet.
 
+## Product decision (2026-12-02)
+
+Dave, Product Owner, decided on 2026-12-02:
+
+- Generated write is enabled by default.
+- An explicit local OFF is supported. `%LOCALAPPDATA%\RevitMCP\capabilities.json` with `"csharp_write_enabled": false` always wins. A missing file, or a valid schema-1 file that omits the key, is enabled.
+- Malformed configuration stays fail-closed and is not overwritten by the settings control.
+- Human approval remains mandatory. Default enabled is not autonomous write.
+- [ADR-0010](ADR-0010-revit-local-trusted-approval-authority.md) is unchanged. The model, Server, and MCP client cannot change this preference. BIM-IT Assistant Settings is a trusted Addin control.
+
+This note does not rewrite the 2026-12-01 acceptance. That acceptance shipped CAP-0021 default-off. This decision changes the local default and adds the Assistant settings control. Protocol stays 28. Production `tools/list` stays 25. CAP-0020 is unchanged.
+
 ## What is not accepted
 
 - autonomous / unattended write without Revit-local approval

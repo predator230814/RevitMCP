@@ -70,6 +70,55 @@ public sealed class GeneratedCSharpWriteApproveApplyTests
     }
 
     [Fact]
+    public void Turning_generated_write_off_closes_a_pending_review_before_approve()
+    {
+        var harness = Harness(primarySucceeds: true);
+        var apply = new RecordingApply();
+        harness.Ui.BindGeneratedCSharpWriteApproveApply(apply);
+        Present(harness);
+        Assert.NotNull(harness.Ui.Current?.GeneratedCSharpWrite);
+
+        Assert.True(harness.Ui.DismissPendingGeneratedWrite());
+        Assert.Null(harness.Ui.Current);
+        Assert.Equal("{\"type\":\"clearReview\"}", harness.Primary!.LastJson);
+
+        var result = harness.Ui.Dispatch(RevItStub(), ApproveJson(harness.SessionRef), "doc-a");
+        Assert.Equal(ApprovalUiDispatchKind.Rejected, result.Kind);
+        Assert.Equal(0, apply.Calls);
+        Assert.False(new ApprovalUiRuntime().DismissPendingGeneratedWrite());
+    }
+
+    [Fact]
+    public void An_apply_already_in_flight_is_not_dismissed_by_the_write_toggle()
+    {
+        var harness = Harness();
+        var apply = new RecordingApply
+        {
+            Result = GeneratedCSharpWriteApproveApplyResult.Ok(
+                ["ok"],
+                GeneratedCSharpWriteService.ApplyTransactionName,
+                "Committed",
+                new string('a', 64)),
+            OnCall = (_, _) =>
+            {
+                Assert.False(harness.Ui.DismissPendingGeneratedWrite());
+                Assert.NotNull(harness.Ui.Current);
+                return GeneratedCSharpWriteApproveApplyResult.Ok(
+                    ["ok"],
+                    GeneratedCSharpWriteService.ApplyTransactionName,
+                    "Committed",
+                    new string('a', 64));
+            },
+        };
+        harness.Ui.BindGeneratedCSharpWriteApproveApply(apply);
+        Present(harness);
+
+        var result = harness.Ui.Dispatch(RevItStub(), ApproveJson(harness.SessionRef), "doc-a");
+        Assert.Equal(ApprovalUiDispatchKind.Applied, result.Kind);
+        Assert.Equal(1, apply.Calls);
+    }
+
+    [Fact]
     public void Apply_receives_only_the_already_approved_intent_ref()
     {
         var harness = Harness();

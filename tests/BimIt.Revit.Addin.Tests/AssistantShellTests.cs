@@ -1,8 +1,11 @@
 using System.Text.Json;
 using BimIt.Revit.Addin.Approval;
 using BimIt.Revit.Addin.Assistant;
+using BimIt.Revit.Addin.GeneratedCSharpWrite;
+using BimIt.Revit.Addin.Intents;
 using BimIt.Revit.Addin.Lifecycle;
 using BimIt.Revit.Assistant.Ipc;
+using BimIt.Revit.Compiler;
 using Xunit;
 
 namespace BimIt.Revit.Addin.Tests;
@@ -1249,6 +1252,9 @@ public sealed class AssistantShellTests
         Assert.Contains("action: \"detail\", text: selectedSkill", page, StringComparison.Ordinal);
         Assert.Contains("skill-diagnostic", page, StringComparison.Ordinal);
         Assert.Contains("Built-in Skills are read-only", page, StringComparison.Ordinal);
+        Assert.Contains("post({ type: \"skills\", action: \"reload\" })", page, StringComparison.Ordinal);
+        Assert.Contains("id=\"settings-tab-skills\"", html, StringComparison.Ordinal);
+        Assert.Contains("id=\"settings-skills\"", html, StringComparison.Ordinal);
         Assert.Contains("escapeHtml(detail.content)", page, StringComparison.Ordinal);
         Assert.DoesNotContain("innerHTML = detail.content", page, StringComparison.Ordinal);
         Assert.DoesNotContain("contenteditable", html + page, StringComparison.OrdinalIgnoreCase);
@@ -1308,13 +1314,128 @@ public sealed class AssistantShellTests
         }
     }
 
+    [Fact]
+    public void Settings_general_page_uses_a_gear_and_a_trusted_boolean_toggle()
+    {
+        var html = File.ReadAllText(Path.Combine(RepoRoot(), "src", "BimIt.Revit.Addin", "Assistant", "Ui", "index.html"));
+        var page = File.ReadAllText(Path.Combine(RepoRoot(), "src", "BimIt.Revit.Addin", "Assistant", "Ui", "app.js"));
+        var header = html[html.IndexOf("<header", StringComparison.Ordinal)..html.IndexOf("</header>", StringComparison.Ordinal)];
+
+        Assert.Contains("id=\"settings-open\"", header, StringComparison.Ordinal);
+        Assert.Contains("aria-label=\"Settings\"", header, StringComparison.Ordinal);
+        Assert.Contains("title=\"Settings\"", header, StringComparison.Ordinal);
+        Assert.Contains("class=\"icon-button\"", header, StringComparison.Ordinal);
+        Assert.DoesNotContain(">Settings<", header, StringComparison.Ordinal);
+        Assert.Contains("id=\"settings-general\"", html, StringComparison.Ordinal);
+        Assert.Contains("id=\"settings-tab-general\"", html, StringComparison.Ordinal);
+        Assert.Contains("aria-current=\"page\">General</button>", html, StringComparison.Ordinal);
+        Assert.Contains("id=\"settings-skills\" hidden", html, StringComparison.Ordinal);
+        Assert.Contains("Generated model changes", html, StringComparison.Ordinal);
+        Assert.Contains("You will still review and approve each change in Revit before it is applied.", html, StringComparison.Ordinal);
+        Assert.Contains("Ask about this model or request a change.", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("Ask about this model, or run a read workflow.", html, StringComparison.Ordinal);
+
+        Assert.Contains("showSettingsPage(\"general\")", page, StringComparison.Ordinal);
+        Assert.Contains("post({ type: \"pageReady\" })", page, StringComparison.Ordinal);
+        Assert.Contains("post({ type: \"skills\", action: \"reload\" })", page, StringComparison.Ordinal);
+        Assert.Contains("generatedWriteEnabled === true", page, StringComparison.Ordinal);
+        Assert.Contains("state.error", page, StringComparison.Ordinal);
+        var toggle = page[page.IndexOf("function toggleGeneratedWrite()", StringComparison.Ordinal)..page.IndexOf("function closeSettings()", StringComparison.Ordinal)];
+        Assert.Contains("post({ type: \"setGeneratedWriteEnabled\", enabled: generatedWriteEnabled !== true })", toggle, StringComparison.Ordinal);
+        Assert.DoesNotContain("aria-checked", toggle, StringComparison.Ordinal);
+        Assert.DoesNotContain("path", toggle, StringComparison.Ordinal);
+        Assert.DoesNotContain("revit_enable_write", page, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Generated_write_messages_carry_exactly_one_boolean()
+    {
+        var off = AssistantPageMessages.Parse("""{"type":"setGeneratedWriteEnabled","enabled":false}""");
+        Assert.True(off.Accepted);
+        Assert.Equal(AssistantPageIntent.SetGeneratedWriteEnabled, off.Intent);
+        Assert.Equal("false", off.Text);
+
+        var on = AssistantPageMessages.Parse("""{"type":"setGeneratedWriteEnabled","enabled":true}""");
+        Assert.True(on.Accepted);
+        Assert.Equal("true", on.Text);
+
+        Assert.False(AssistantPageMessages.Parse("""{"type":"setGeneratedWriteEnabled"}""").Accepted);
+        Assert.False(AssistantPageMessages.Parse("""{"type":"setGeneratedWriteEnabled","enabled":true,"action":"on"}""").Accepted);
+        Assert.False(AssistantPageMessages.Parse("""{"type":"setGeneratedWriteEnabled","enabled":true,"text":"x"}""").Accepted);
+        Assert.False(AssistantPageMessages.Parse("""{"type":"setGeneratedWriteEnabled","enabled":true,"path":"C:\\\\x"}""").Accepted);
+        Assert.False(AssistantPageMessages.Parse("""{"type":"setGeneratedWriteEnabled","enabled":"true"}""").Accepted);
+        Assert.False(AssistantPageMessages.Parse("""{"type":"skills","action":"reload","enabled":true}""").Accepted);
+    }
+
+    [Fact]
+    public void Generated_write_setting_round_trips_without_the_provider()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "revitmcp-assistant-settings-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var store = new GeneratedCSharpWriteEnablementStore(root);
+        var factory = new RecordingProcessFactory();
+        var link = new ScriptedLink();
+        var shell = CreateShell("settings-local", factory, link, generatedWrite: store);
+
+        using (var before = JsonDocument.Parse(shell.SerializeSnapshot()))
+        {
+            Assert.Equal("unavailable", before.RootElement.GetProperty("status").GetProperty("assistant").GetString());
+            Assert.Equal("not_configured", before.RootElement.GetProperty("status").GetProperty("aiProviderState").GetString());
+            var settings = before.RootElement.GetProperty("settings");
+            Assert.True(settings.GetProperty("generatedWriteEnabled").GetBoolean());
+            Assert.True(settings.GetProperty("generatedWriteAvailable").GetBoolean());
+            Assert.False(settings.TryGetProperty("error", out _));
+        }
+
+        shell.ReceivePageMessage("""{"type":"setGeneratedWriteEnabled","enabled":false}""");
+        Assert.False(store.IsEnabled());
+        using (var off = JsonDocument.Parse(shell.SerializeSnapshot()))
+        {
+            Assert.False(off.RootElement.GetProperty("settings").GetProperty("generatedWriteEnabled").GetBoolean());
+            Assert.False(off.RootElement.GetProperty("settings").TryGetProperty("error", out _));
+        }
+
+        shell.ReceivePageMessage("""{"type":"setGeneratedWriteEnabled","enabled":true}""");
+        Assert.True(store.IsEnabled());
+        Assert.Equal(0, factory.Starts);
+        Assert.Empty(link.SkillRequests);
+    }
+
+    [Fact]
+    public void Failed_generated_write_save_keeps_the_real_snapshot_value()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "revitmcp-assistant-settings-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var path = Path.Combine(root, GeneratedCSharpWriteEnablementStore.FileName);
+        File.WriteAllText(path, """{"schema_version":1,"csharp_query_enabled":true,"csharp_write_enabled":false}""");
+        File.SetAttributes(path, FileAttributes.ReadOnly);
+        try
+        {
+            var store = new GeneratedCSharpWriteEnablementStore(root);
+            var shell = CreateShell("settings-fail", new RecordingProcessFactory(), new ScriptedLink(), generatedWrite: store);
+            shell.ReceivePageMessage("""{"type":"setGeneratedWriteEnabled","enabled":true}""");
+            using var snapshot = JsonDocument.Parse(shell.SerializeSnapshot());
+            var settings = snapshot.RootElement.GetProperty("settings");
+            Assert.False(settings.GetProperty("generatedWriteEnabled").GetBoolean());
+            Assert.Equal(GeneratedCSharpWriteEnablementStore.SaveFailedMessage, settings.GetProperty("error").GetString());
+            Assert.Contains("\"csharp_write_enabled\":false", File.ReadAllText(path), StringComparison.Ordinal);
+            Assert.Contains("\"csharp_query_enabled\":true", File.ReadAllText(path), StringComparison.Ordinal);
+            Assert.Empty(Directory.GetFiles(root, "*.tmp"));
+        }
+        finally
+        {
+            File.SetAttributes(path, FileAttributes.Normal);
+        }
+    }
+
     private static AssistantShell CreateShell(
         string instanceId,
         RecordingProcessFactory factory,
         ScriptedLink link,
         AssistantIpcTimeouts? timeouts = null,
         IAssistantDocumentPicker? picker = null,
-        IAssistantFolderPicker? folders = null)
+        IAssistantFolderPicker? folders = null,
+        GeneratedCSharpWriteEnablementStore? generatedWrite = null)
     {
         return new AssistantShell(
             () => instanceId,
@@ -1324,7 +1445,8 @@ public sealed class AssistantShellTests
             link,
             timeouts,
             picker,
-            folders ?? new FixedFolderPicker(null));
+            folders ?? new FixedFolderPicker(null),
+            generatedWrite ?? new GeneratedCSharpWriteEnablementStore(Path.Combine(Path.GetTempPath(), "revitmcp-assistant-" + Guid.NewGuid().ToString("N"))));
     }
 
     private sealed class FixedPicker(string? path) : IAssistantDocumentPicker
@@ -1675,5 +1797,89 @@ public sealed class AssistantShellTests
         }
 
         public void DisposeSurface() => _onDispose();
+    }
+
+    [Fact]
+    public async Task Assistant_off_toggle_closes_a_pending_generated_write_review()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "revitmcp-assistant-settings-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        File.WriteAllText(
+            Path.Combine(root, GeneratedCSharpWriteEnablementStore.FileName),
+            """{"schema_version":1,"csharp_write_enabled":true}""");
+        var store = new GeneratedCSharpWriteEnablementStore(root);
+        var intents = new EphemeralWriteIntentStore();
+        var provider = new RevitLocalApprovalProviderStateMachine(intents);
+        var controller = new RevitLocalApprovalInteractionController(intents, provider);
+        var ui = new ApprovalUiRuntime();
+        ui.Attach(new RevitLocalApprovalPresentationAdapter(controller, ui, new DirectApprovalGate()), controller);
+        var primary = new ReviewTarget();
+        ui.RegisterPrimary(primary);
+        var created = intents.TryCreateGeneratedCSharpWrite("instance-a", "doc-a", PendingWriteIntent());
+        Assert.Equal(IntentStoreCreateStatus.Created, created.Status);
+        var presented = await ui.PresentReviewAsync(created.IntentRef, ControlledWriteIntentKind.GeneratedCSharpWrite, CancellationToken.None);
+        Assert.Equal(ApprovalReviewStatus.Started, presented.Status);
+
+        var shell = CreateShell("settings-pending", new RecordingProcessFactory(), new ScriptedLink(), generatedWrite: store);
+        shell.AttachApproval(ui);
+        shell.ReceivePageMessage("""{"type":"setGeneratedWriteEnabled","enabled":true}""");
+        Assert.NotNull(ui.Current);
+
+        shell.ReceivePageMessage("""{"type":"setGeneratedWriteEnabled","enabled":false}""");
+        Assert.False(store.IsEnabled());
+        Assert.Null(ui.Current);
+        Assert.Equal("{\"type\":\"clearReview\"}", primary.LastJson);
+        var approve = "{\"type\":\"approveCurrent\",\"sessionRef\":\"" + presented.SessionRef + "\"}";
+        Assert.Equal(ApprovalUiDispatchKind.Rejected, ui.Dispatch(new object(), approve, "doc-a").Kind);
+    }
+
+    private static GeneratedCSharpWriteIntent PendingWriteIntent()
+    {
+        var preview = GeneratedWritePreviewBuilder.Build(
+            [new ObservedWriteObject { Kind = ObservedWriteKind.ParameterFilter, Name = "Filtre" }],
+            [new ObservedWriteObject { Kind = ObservedWriteKind.ViewTemplate, Name = "Gabarit" }],
+            [],
+            """{"title":"Filtre","details":[{"label":"Murs correspondants","value":"18"},{"label":"Aspect","value":"rouge"}],"linked_source":"Architecture"}""",
+            otherDocumentsUnchanged: true);
+        return new GeneratedCSharpWriteIntent
+        {
+            Source = "return 1;",
+            SourceSha256 = new string('a', 64),
+            AssemblyBytes = [1, 2, 3, 4],
+            PolicyVersion = CompilerProtocol.GeneratedCSharpWritePolicyVersion,
+            Api = new RevitApiIdentity("RevitAPI", "26.5.0.0", "none", 1),
+            ChangeGeneration = 0,
+            ExpectedAdded = 1,
+            ExpectedDeleted = 0,
+            ScriptResult = "{}",
+            Lines = preview.ToLines(),
+            Preview = preview,
+        };
+    }
+
+    private sealed class DirectApprovalGate : IApprovalRevitGate
+    {
+        public Task<ApprovalPresentationResult> InvokeAsync(
+            CancellationToken cancellationToken,
+            Func<string?, Func<bool>, Func<bool>, ApprovalPresentationResult> present)
+        {
+            return Task.FromResult(present("doc-a", () => true, () => false));
+        }
+
+        public Task<ApprovalUiDispatchResult> DispatchAsync(
+            CancellationToken cancellationToken,
+            Func<object?, string?, ApprovalUiDispatchResult> dispatch)
+        {
+            return Task.FromResult(dispatch(new object(), "doc-a"));
+        }
+    }
+
+    private sealed class ReviewTarget : IApprovalPresentationTarget
+    {
+        public string? LastJson { get; private set; }
+
+        public void Publish(string json) => LastJson = json;
+
+        public void Clear() => LastJson = "{\"type\":\"clearReview\"}";
     }
 }

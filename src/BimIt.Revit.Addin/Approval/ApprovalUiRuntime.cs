@@ -145,6 +145,27 @@ internal sealed class ApprovalUiRuntime
 
     public void BeginAfterShow() => _surface?.BeginAfterShow();
 
+    /// <summary>
+    /// Closes a pending generated-write review without a decision when that preference is off.
+    /// An apply already in flight stays with the apply path, which re-reads enablement.
+    /// Reviews for other capabilities are left unchanged.
+    /// </summary>
+    public bool DismissPendingGeneratedWrite()
+    {
+        if (_stopped || _current?.GeneratedCSharpWrite is null)
+        {
+            return false;
+        }
+
+        if (Volatile.Read(ref _actionInFlight) != 0 || Volatile.Read(ref _generatedWriteApplyStarted) != 0)
+        {
+            return false;
+        }
+
+        DismissPendingWithoutDecision();
+        return true;
+    }
+
     public bool TryPresent(ApprovalReviewRenderModel model, Func<bool> showPrimary, Func<bool> showFallback)
     {
         ArgumentNullException.ThrowIfNull(model);

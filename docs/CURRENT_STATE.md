@@ -1,14 +1,18 @@
 # BIM-IT Revit MCP Current State
 
-_Last updated: 2026-12-01_
+_Last updated: 2026-12-02_
 
-## Read this first (2026-12-01)
+## Read this first (2026-12-02)
 
 Production `tools/list` is **25**. Current binaries advertise Bridge protocol **28** when the generated-C# write service is composed with the full prefix ([BRIDGE-0024](bridge/BRIDGE-0024-generated-csharp-write-protocol.md)): `[28, 27, 25, …, 1]`. Protocol 26 remains historical and is not advertised.
 
 [CAP-0020](capabilities/CAP-0020-bounded-generated-csharp-read.md) remains the **read** long tail (`revit_run_csharp_query`, policy v2, loop budget 10_000). It is available on negotiated 27 and 28. The Assistant does not expose that tool to the model as a first-class write path.
 
-[CAP-0021](capabilities/CAP-0021-controlled-generated-csharp-write.md) is the **write** long tail ([ADR-0029](adr/ADR-0029-controlled-generated-csharp-write-executor.md)): `revit_preview_csharp_write` / `revit_apply_csharp_write`, `GeneratedCSharpWritePolicyVersion = 1`, loop budget 5_000_000, source ceiling 32_000 characters, protocol 28 only. Source cannot own transactions. Preview commits inside a TransactionGroup then rolls back. Revit-local Approve may apply the exact approved artefact for this capability only. BIM-IT Assistant exposes preview only. Local opt-in `csharp_write_enabled` defaults off. Unrestricted generated write is **not** accepted. No business-specific wall/filter/template tools were added. Representative validation: [CAP_0021_GENERATED_CSHARP_WRITE_VALIDATION.md](CAP_0021_GENERATED_CSHARP_WRITE_VALIDATION.md).
+[CAP-0021](capabilities/CAP-0021-controlled-generated-csharp-write.md) is the **write** long tail ([ADR-0029](adr/ADR-0029-controlled-generated-csharp-write-executor.md)): `revit_preview_csharp_write` / `revit_apply_csharp_write`, `GeneratedCSharpWritePolicyVersion = 1`, loop budget 5_000_000, source ceiling 32_000 characters, protocol 28 only. Source cannot own transactions. Preview commits inside a TransactionGroup then rolls back. Revit-local Approve may apply the exact approved artefact for this capability only. BIM-IT Assistant exposes preview only. As of the 2026-12-02 product decision, `csharp_write_enabled` is **on by default**; an explicit local false still wins, and a malformed `capabilities.json` stays fail-closed. Default enabled is not autonomous write. Human approval remains mandatory. Unrestricted generated write is **not** accepted. No business-specific wall/filter/template tools were added. Representative validation: [CAP_0021_GENERATED_CSHARP_WRITE_VALIDATION.md](CAP_0021_GENERATED_CSHARP_WRITE_VALIDATION.md). CAP-0020 is unchanged and still defaults off.
+
+### Product decision (2026-12-02)
+
+Dave decided that CAP-0021 generated write is enabled unless `%LOCALAPPDATA%\RevitMCP\capabilities.json` sets `csharp_write_enabled` to false. A missing file, or a valid schema-1 file that omits the key, is enabled. The BIM-IT Assistant Settings → General switch writes only that boolean through the trusted Addin. The change is local, immediate, and independent of the AI provider. Preview and apply re-read the file, so no Revit, Assistant, or Server restart is required. Turning the preference off closes a pending generated-write review. [ADR-0010](adr/ADR-0010-revit-local-trusted-approval-authority.md) is unchanged. The 2026-12-01 acceptance shipped this capability default-off. That earlier posture is not rewritten as if the default had always been on.
 
 Admit Revit behavior in this order:
 

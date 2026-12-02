@@ -104,6 +104,7 @@ function render(snapshot) {
     timeline.insertAdjacentHTML("beforeend", activityCard(status.activities));
   }
   renderSkills(snapshot.skills);
+  renderGeneratedWrite(snapshot.settings);
   renderAttachment(snapshot.attachment);
   renderApproval(snapshot.approval);
   renderPlacement(snapshot.placementProposal);
@@ -453,11 +454,69 @@ function renderAttachment(attachment) {
 const settings = document.getElementById("settings");
 const skillBadges = { built_in: "BUILT-IN", custom: "CUSTOM", external: "EXTERNAL" };
 let selectedSkill = "";
+let generatedWriteEnabled = false;
+let generatedWriteBusy = false;
 
 function openSettings() {
   settings.hidden = false;
   document.getElementById("main").hidden = true;
+  showSettingsPage("general");
+  post({ type: "pageReady" });
+}
+
+function showSettingsPage(page) {
+  const general = page !== "skills";
+  document.getElementById("settings-general").hidden = !general;
+  document.getElementById("settings-skills").hidden = general;
+  const generalTab = document.getElementById("settings-tab-general");
+  const skillsTab = document.getElementById("settings-tab-skills");
+  generalTab.classList.toggle("active", general);
+  skillsTab.classList.toggle("active", !general);
+  if (general) {
+    generalTab.setAttribute("aria-current", "page");
+    skillsTab.removeAttribute("aria-current");
+    return;
+  }
+  skillsTab.setAttribute("aria-current", "page");
+  generalTab.removeAttribute("aria-current");
   post({ type: "skills", action: "reload" });
+}
+
+function renderGeneratedWrite(settingsState) {
+  const button = document.getElementById("generated-write-toggle");
+  const message = document.getElementById("generated-write-message");
+  if (!button || !message) {
+    return;
+  }
+  const state = settingsState && typeof settingsState === "object" ? settingsState : null;
+  if (!state || typeof state.generatedWriteEnabled !== "boolean") {
+    button.disabled = true;
+    return;
+  }
+  generatedWriteEnabled = state.generatedWriteEnabled === true;
+  button.setAttribute("aria-checked", generatedWriteEnabled ? "true" : "false");
+  const text = button.querySelector(".switch-text");
+  if (text) {
+    text.textContent = generatedWriteEnabled ? "ON" : "OFF";
+  }
+  const available = state.generatedWriteAvailable !== false;
+  const error = typeof state.error === "string" ? state.error : "";
+  message.hidden = error.length === 0;
+  message.textContent = error;
+  generatedWriteBusy = false;
+  button.disabled = !available;
+  button.removeAttribute("aria-busy");
+}
+
+function toggleGeneratedWrite() {
+  const button = document.getElementById("generated-write-toggle");
+  if (!button || generatedWriteBusy || button.disabled) {
+    return;
+  }
+  generatedWriteBusy = true;
+  button.disabled = true;
+  button.setAttribute("aria-busy", "true");
+  post({ type: "setGeneratedWriteEnabled", enabled: generatedWriteEnabled !== true });
 }
 
 function closeSettings() {
@@ -806,6 +865,9 @@ document.getElementById("attach").addEventListener("click", () => post({ type: "
 providerSelect.addEventListener("change", () => post({ type: "selectProvider", action: providerSelect.value }));
 document.getElementById("settings-open").addEventListener("click", openSettings);
 document.getElementById("settings-close").addEventListener("click", closeSettings);
+document.getElementById("settings-tab-general").addEventListener("click", () => showSettingsPage("general"));
+document.getElementById("settings-tab-skills").addEventListener("click", () => showSettingsPage("skills"));
+document.getElementById("generated-write-toggle").addEventListener("click", toggleGeneratedWrite);
 document.getElementById("skills-reload").addEventListener("click", () => post({ type: "skills", action: "reload" }));
 document.getElementById("skills-import").addEventListener("click", () => post({ type: "skills", action: "import" }));
 document.getElementById("skills-add-source").addEventListener("click", () => post({ type: "skills", action: "addSource" }));

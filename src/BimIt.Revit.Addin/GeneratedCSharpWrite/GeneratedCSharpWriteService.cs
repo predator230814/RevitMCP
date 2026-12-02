@@ -57,11 +57,13 @@ internal sealed class GeneratedCSharpWriteService : IRevitGeneratedCSharpWriteSe
         _audit = audit;
     }
 
+    internal bool IsExecutionEnabled() => _enablement.IsEnabled();
+
     public async Task<PreviewGeneratedCSharpWriteResult> PreviewAsync(
         PreviewGeneratedCSharpWriteRequest request,
         CancellationToken cancellationToken)
     {
-        if (!_enablement.IsEnabled())
+        if (!IsExecutionEnabled())
         {
             throw new BridgeException("CSHARP_WRITE_DISABLED", "The C# generated C# write is off.");
         }
@@ -190,7 +192,7 @@ internal sealed class GeneratedCSharpWriteService : IRevitGeneratedCSharpWriteSe
         string intentRef,
         object revitApplication)
     {
-        if (!_enablement.IsEnabled())
+        if (!IsExecutionEnabled())
         {
             return GeneratedCSharpWriteApproveApplyResult.Fail(
                 "CSHARP_WRITE_DISABLED",

@@ -50,4 +50,4 @@ Unknown protocol 29 supports nothing.
 
 ## What protocol 28 preserves
 
-Protocol 28 preserves every protocol-27 capability by explicit membership, including CAP-0020 policy v2 `revit.run_csharp_query`. Production `tools/list` becomes 25 (`revit_preview_csharp_write` and `revit_apply_csharp_write` added). Local activation for write remains default-off via `csharp_write_enabled`.
+Protocol 28 preserves every protocol-27 capability by explicit membership, including CAP-0020 policy v2 `revit.run_csharp_query`. Production `tools/list` becomes 25 (`revit_preview_csharp_write` and `revit_apply_csharp_write` added). As of the 2026-12-02 product decision, local write activation is on unless `csharp_write_enabled` is explicitly false. A missing file or a valid schema-1 file that omits the key is enabled. Malformed configuration stays fail-closed. CAP-0020 `csharp_query_enabled` is unchanged and still defaults off. The 2026-12-01 capability acceptance had shipped write default-off.
