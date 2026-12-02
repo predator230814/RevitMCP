@@ -261,7 +261,7 @@ internal static class GeneratedCSharpWriteAttemptTrace
             var detail = string.IsNullOrEmpty(developer)
                 ? ""
                 : "----- developer -----" + Environment.NewLine + developer + Environment.NewLine;
-            var body = source.Length <= CompilerProtocol.MaxSourceCharacters ? source : source[..CompilerProtocol.MaxSourceCharacters];
+            var body = source.Length <= CompilerProtocol.MaxGeneratedWriteSourceCharacters ? source : source[..CompilerProtocol.MaxGeneratedWriteSourceCharacters];
             File.AppendAllText(
                 Path.Combine(directory, "generated-csharp-write-attempt.log"),
                 DateTimeOffset.Now.ToString("o", CultureInfo.InvariantCulture)

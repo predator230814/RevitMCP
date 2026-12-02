@@ -170,7 +170,9 @@ public sealed class AssistantTurnDiagnosticsTests
         Assert.Contains("at most five repair previews", skill, StringComparison.Ordinal);
         var tools = File.ReadAllText(Path.Combine(RepoRoot(), "src", "BimIt.Revit.Server", "GeneratedCSharpWriteMcp.cs"));
         Assert.Contains("Pass only intent_ref", tools, StringComparison.Ordinal);
-        Assert.Contains("Nothing is persisted", tools, StringComparison.Ordinal);
+        Assert.Contains("The Revit model is unchanged until the person approves.", tools, StringComparison.Ordinal);
+        Assert.DoesNotContain("Nothing is persisted", tools, StringComparison.Ordinal);
+        Assert.DoesNotContain("rolls every preview", tools, StringComparison.Ordinal);
         Assert.Contains("measures the actual Revit impact", tools, StringComparison.Ordinal);
     }
 

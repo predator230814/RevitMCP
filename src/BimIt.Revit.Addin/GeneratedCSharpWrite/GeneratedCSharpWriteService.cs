@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text.Json;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using BimIt.Revit.Addin.Apply;
@@ -62,6 +64,22 @@ internal sealed class GeneratedCSharpWriteService : IRevitGeneratedCSharpWriteSe
         if (!_enablement.IsEnabled())
         {
             throw new BridgeException("CSHARP_WRITE_DISABLED", "The C# generated C# write is off.");
+        }
+
+        if (request?.Source is { } tooLong && tooLong.Length > CompilerProtocol.MaxGeneratedWriteSourceCharacters)
+        {
+            throw new BridgeException(
+                "CSHARP_WRITE_SOURCE_TOO_LARGE",
+                "The generated C# write source has "
+                    + tooLong.Length.ToString(CultureInfo.InvariantCulture)
+                    + " characters. The maximum is "
+                    + CompilerProtocol.MaxGeneratedWriteSourceCharacters.ToString(CultureInfo.InvariantCulture)
+                    + ". Condense the implementation and call the preview again.",
+                JsonSerializer.SerializeToElement(new Dictionary<string, int>
+                {
+                    ["actual_characters"] = tooLong.Length,
+                    ["max_characters"] = CompilerProtocol.MaxGeneratedWriteSourceCharacters
+                }));
         }
 
         if (!TrySource(request?.DocumentId, request?.Source, out var documentId, out var source))
@@ -793,7 +811,7 @@ internal sealed class GeneratedCSharpWriteService : IRevitGeneratedCSharpWriteSe
         body = source ?? "";
         return !string.IsNullOrWhiteSpace(document)
             && !string.IsNullOrWhiteSpace(body)
-            && body.Length <= CompilerProtocol.MaxSourceCharacters;
+            && body.Length <= CompilerProtocol.MaxGeneratedWriteSourceCharacters;
     }
 
     private readonly record struct PreviewWork(

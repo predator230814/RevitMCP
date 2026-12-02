@@ -189,7 +189,7 @@ public sealed class CSharpQueryExecutionTests
     public void Cap0020_keeps_its_10000_loop_budget_and_the_generated_csharp_write_has_its_own_1000000_budget()
     {
         Assert.Equal(10_000, CSharpQueryLimits.LoopCharges);
-        Assert.Equal(1_000_000, BimIt.Revit.Addin.GeneratedCSharpWrite.GeneratedCSharpWriteLimits.LoopCharges);
+        Assert.Equal(5_000_000, BimIt.Revit.Addin.GeneratedCSharpWrite.GeneratedCSharpWriteLimits.LoopCharges);
 
         var root = RepoRoot();
         var kernel = File.ReadAllText(Path.Combine(root, "src", "BimIt.Revit.Addin", "CSharpQuery", "CSharpQueryExecutionKernel.cs"));
@@ -227,13 +227,13 @@ public sealed class CSharpQueryExecutionTests
         Assert.True(admitted.Result.Success);
         Assert.Equal("50000", admitted.Result.ResultJson);
         Assert.Equal(50_000, write.LoopCharges);
-        Assert.Equal(1_000_000, write.LoopBudget);
+        Assert.Equal(5_000_000, write.LoopBudget);
         Assert.False(write.LoopBudgetExceeded);
         Assert.True(write.EntryReturned);
     }
 
     [Fact]
-    public void A_loop_above_1000000_stops_cleanly_with_the_generated_csharp_write_limit()
+    public void A_loop_above_1000000_runs_under_the_generated_csharp_write_budget()
     {
         var observer = new CSharpQueryExecutionObserver();
         var evidence = CSharpQueryExecutionKernel.Execute(
@@ -242,14 +242,32 @@ public sealed class CSharpQueryExecutionTests
             static _ => CSharpQueryElementRef.NullElement,
             BimIt.Revit.Addin.GeneratedCSharpWrite.GeneratedCSharpWriteLimits.LoopCharges,
             observer);
+        Assert.True(evidence.Result.Success);
+        Assert.Equal("2000000", evidence.Result.ResultJson);
+        Assert.False(observer.LoopBudgetExceeded);
+        Assert.Equal(5_000_000, observer.LoopBudget);
+        Assert.Equal(2_000_000, observer.LoopCharges);
+        Assert.True(observer.EntryReturned);
+    }
+
+    [Fact]
+    public void A_loop_above_5000000_stops_cleanly_with_the_generated_csharp_write_limit()
+    {
+        var observer = new CSharpQueryExecutionObserver();
+        var evidence = CSharpQueryExecutionKernel.Execute(
+            GeneratedWriteLoopFixtures.AboveFiveMillion(),
+            null,
+            static _ => CSharpQueryElementRef.NullElement,
+            BimIt.Revit.Addin.GeneratedCSharpWrite.GeneratedCSharpWriteLimits.LoopCharges,
+            observer);
         Assert.False(evidence.Result.Success);
         Assert.Equal(CSharpQueryCodes.BudgetExceeded, evidence.Result.Code);
         Assert.Null(evidence.Result.ResultJson);
         Assert.True(observer.LoopBudgetExceeded);
-        Assert.Equal(1_000_000, observer.LoopBudget);
-        Assert.Equal(1_000_001, observer.LoopCharges);
+        Assert.Equal(5_000_000, observer.LoopBudget);
+        Assert.Equal(5_000_001, observer.LoopCharges);
         Assert.False(observer.EntryReturned);
-        Assert.Equal("The generated code exceeded the loop budget of 1000000 iterations.", observer.Exception!.Message);
+        Assert.Equal("The generated code exceeded the loop budget of 5000000 iterations.", observer.Exception!.Message);
     }
 
     [Fact]

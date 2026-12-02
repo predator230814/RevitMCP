@@ -325,6 +325,44 @@ public sealed class CompilerHostSliceTests
     }
 
     [Fact]
+    public void Read_source_accepts_8000_characters_and_rejects_one_more()
+    {
+        var accepted = CSharpCompilationPipeline.Compile(SampleRequest(new string('a', CompilerProtocol.MaxReadSourceCharacters)));
+        Assert.DoesNotContain(accepted.Diagnostics, item => item.Message.Contains("size bound", StringComparison.Ordinal));
+
+        var rejected = CSharpCompilationPipeline.Compile(SampleRequest(new string('a', CompilerProtocol.MaxReadSourceCharacters + 1)));
+        Assert.Equal(CompilerOutcomes.InvalidRequest, rejected.Outcome);
+        Assert.Contains("size bound", rejected.Diagnostics[0].Message, StringComparison.Ordinal);
+        Assert.Equal(8_000, CompilerProtocol.MaxReadSourceCharacters);
+        Assert.Equal(CompilerProtocol.MaxReadSourceCharacters, CompilerProtocol.MaxSourceCharacters);
+    }
+
+    [Fact]
+    public void Generated_write_source_accepts_32000_characters_and_rejects_one_more()
+    {
+        var accepted = CSharpCompilationPipeline.CompileGeneratedCSharpWrite(WriteRequest(new string('a', CompilerProtocol.MaxGeneratedWriteSourceCharacters)));
+        Assert.DoesNotContain(accepted.Diagnostics, item => item.Message.Contains("size bound", StringComparison.Ordinal));
+
+        var rejected = CSharpCompilationPipeline.CompileGeneratedCSharpWrite(WriteRequest(new string('a', CompilerProtocol.MaxGeneratedWriteSourceCharacters + 1)));
+        Assert.Equal(CompilerOutcomes.InvalidRequest, rejected.Outcome);
+        Assert.Contains("size bound", rejected.Diagnostics[0].Message, StringComparison.Ordinal);
+        Assert.Equal(32_000, CompilerProtocol.MaxGeneratedWriteSourceCharacters);
+    }
+
+    [Fact]
+    public void Compiler_request_wire_stays_bounded_at_256_kib()
+    {
+        Assert.Equal(256 * 1024, CompilerProtocol.MaxRequestBytes);
+        var write = WriteRequest(new string('a', CompilerProtocol.MaxGeneratedWriteSourceCharacters));
+        var read = SampleRequest(new string('a', CompilerProtocol.MaxReadSourceCharacters));
+        Assert.InRange(CompilerWire.SerializeRequest(write).Length, 1, CompilerProtocol.MaxRequestBytes);
+        Assert.InRange(CompilerWire.SerializeRequest(read).Length, 1, CompilerProtocol.MaxRequestBytes);
+
+        var over = SampleRequest(new string('b', CompilerProtocol.MaxRequestBytes));
+        Assert.True(CompilerWire.SerializeRequest(over).Length > CompilerProtocol.MaxRequestBytes);
+    }
+
+    [Fact]
     public void Oversized_request_fails_before_launch()
     {
         var exe = CopyStub("once");
@@ -579,6 +617,18 @@ public sealed class CompilerHostSliceTests
     private static RevitApiIdentity ReferenceIdentity()
     {
         return RevitApiIdentity.FromFile(ReferenceApi);
+    }
+
+    private static CompilerRequest WriteRequest(string source)
+    {
+        return new CompilerRequest
+        {
+            ContractVersion = CompilerProtocol.ContractVersion,
+            PolicyVersion = CompilerProtocol.GeneratedCSharpWritePolicyVersion,
+            Source = source,
+            RevitApiPath = @"C:\unique\RevitAPI.dll",
+            RevitApi = new RevitApiIdentity("RevitAPI", "26.5.0.0", "abc", 10)
+        };
     }
 
     private static CompilerRequest SampleRequest(string source)

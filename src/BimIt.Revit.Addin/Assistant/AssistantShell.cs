@@ -172,6 +172,24 @@ internal sealed class AssistantShell : IApprovalPresentationTarget
         PostSnapshot();
     }
 
+    private void DismissTerminalGeneratedWriteCard()
+    {
+        if (_approvalReview is not { } approval
+            || !approval.TryGetProperty("type", out var type)
+            || type.GetString() != "generatedCSharpWritePhase")
+        {
+            return;
+        }
+
+        var phase = approval.TryGetProperty("phase", out var phaseNode) ? phaseNode.GetString() : null;
+        if (phase == "applying")
+        {
+            return;
+        }
+
+        _approvalReview = null;
+    }
+
     internal Task OpenSessionAsync() => EnsureAssistantAsync();
 
     public void ReceivePageMessage(string json)
@@ -194,12 +212,15 @@ internal sealed class AssistantShell : IApprovalPresentationTarget
                 PostSnapshot();
                 break;
             case AssistantPageIntent.RunQuickAction:
+                DismissTerminalGeneratedWriteCard();
                 Sequence(() => RunWorkflowAsync(parsed.Action!, DisplayCommand(parsed.Action!)));
                 break;
             case AssistantPageIntent.SendCommand:
+                DismissTerminalGeneratedWriteCard();
                 Sequence(() => HandleCommandAsync(parsed.Text!));
                 break;
             case AssistantPageIntent.NewConversation:
+                DismissTerminalGeneratedWriteCard();
                 _conversation.Reset();
                 // Chat reset does not approve, reject, or dismiss the Addin-owned review.
                 _attachment = null;

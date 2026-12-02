@@ -65,7 +65,10 @@ public static class CSharpCompilationPipeline
             return Reject(CompilerOutcomes.InvalidRequest, CompilerResultCodes.InvalidSource, hash, cacheKey, identity, "compiler contract is not supported");
         }
 
-        if (string.IsNullOrWhiteSpace(request.Source) || request.Source.Length > CompilerProtocol.MaxSourceCharacters)
+        var maxSource = generatedCSharpWrite
+            ? CompilerProtocol.MaxGeneratedWriteSourceCharacters
+            : CompilerProtocol.MaxReadSourceCharacters;
+        if (string.IsNullOrWhiteSpace(request.Source) || request.Source.Length > maxSource)
         {
             return Reject(CompilerOutcomes.InvalidRequest, CompilerResultCodes.InvalidSource, hash, cacheKey, identity, "source is outside the size bound");
         }

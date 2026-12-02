@@ -98,7 +98,13 @@ Linked-document mutation is **not authorized**. Known unsafe paths (for example 
 
 Production policy version is `GeneratedCSharpWritePolicyVersion = 1` (CompilerHost). It allows transactional host Revit mutations compatible with the analyzer and denies, at minimum: source-owned transactions, filesystem, network, process/shell, reflection, dynamic invocation, arbitrary assembly loading, Revit UI, save/save-as, sync, open/close, import/export, print, link load/unload, family edit/load, and external-resource effects. Linked-document mutation is not authorized under the linked-document policy above.
 
-Loop budget is `1_000_000` cooperative charges for preview and apply. CAP-0020 remains `10_000`. The model cannot configure either limit.
+Loop budget is `5_000_000` cooperative charges for preview and apply. CAP-0020 remains `10_000`. The model cannot configure either limit.
+
+Generated-write source is limited to `32_000` characters. CAP-0020 read source remains `8_000`. The compiler request wire bound is 256 KiB and does not raise the read ceiling. A source past the write ceiling is `CSHARP_WRITE_SOURCE_TOO_LARGE` with `actual_characters` and `max_characters`.
+
+One generated-write preview or apply uses a 120 second server timeout. CAP-0020 stays at 40 seconds. The 360 second Assistant timeout is the whole turn, not one write call.
+
+These are different bounds. Execution safety bounds are the source ceilings, loop charges, per-call timeouts, and the compiler wire bound. Assistant repair budgets are the 360 second turn, six preview attempts, and eight exact symbol reads during repair. Supported API identity is `RevitAPI` 26.5.0.0 and is not a size or time budget.
 
 ## Assistant orchestration
 
@@ -113,7 +119,9 @@ BIM-IT Assistant exposes the generic **preview** tool to the model when enabled.
 
 The Assistant discovery budget for generated-write repair (bounded symbol reads after compile failure, at most six previews) engages only after the first `revit_preview_csharp_write` call. Pure read-only turns are not limited by that budget: CAP-0020 and `revit_api.symbols` remain available normally.
 
-The production Assistant provider turn timeout is **360 seconds**. That value is intentional for generated-write preview/repair wall-clock, not an experimental leftover. A successful abort after turn timeout leaves the provider Ready; Unavailable is only for failed abort-and-recreate recovery.
+The production Assistant provider turn timeout is **360 seconds**. That value is the whole turn, not one write call. One preview or apply call is capped at 120 seconds. A successful abort after turn timeout leaves the provider Ready; Unavailable is only for failed abort-and-recreate recovery.
+
+BIM-IT Assistant projects a successful preview to `status = preview_ready`, `approval_required = true`, and a human summary. That projection is Assistant-specific. The server contract still returns `rolled_back`, `transaction_status`, and the other fields an external MCP client needs to follow preview, approval, and apply. The person is told to examine the proposal in the BIM-IT approval pane. The pane says that no change has been applied yet.
 
 ## What is not accepted
 

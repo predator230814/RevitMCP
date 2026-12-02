@@ -7,6 +7,19 @@ namespace BimIt.Revit.Server.Tests;
 public sealed class GeneratedCSharpWriteModelResultTests
 {
     [Fact]
+    public void A_successful_preview_keeps_the_external_client_contract()
+    {
+        var result = Failure("previewed", "complete");
+        var json = GeneratedCSharpWriteModelResult.Json(result);
+        using var document = JsonDocument.Parse(json);
+        Assert.True(document.RootElement.GetProperty("rolled_back").GetBoolean());
+        Assert.Equal("not_started", document.RootElement.GetProperty("transaction_status").GetString());
+        Assert.True(document.RootElement.TryGetProperty("intent_ref", out _));
+        Assert.True(document.RootElement.TryGetProperty("source_sha256", out _));
+        Assert.True(document.RootElement.TryGetProperty("lines", out _));
+    }
+
+    [Fact]
     public void Compile_failure_keeps_the_diagnostic_and_drops_transport_noise()
     {
         var result = Failure("compile_failed", "compile");
@@ -119,12 +132,12 @@ public sealed class GeneratedCSharpWriteModelResultTests
             Status = "loop_budget_exceeded",
             Phase = "execute",
             TransactionStarted = true,
-            Runtime = new GeneratedCSharpWriteRuntimeDiagnostic { LoopBudget = 1_000_000, LoopCharges = 1_000_001, Message = "exceeded" }
+            Runtime = new GeneratedCSharpWriteRuntimeDiagnostic { LoopBudget = 5_000_000, LoopCharges = 5_000_001, Message = "exceeded" }
         });
         using var budget = JsonDocument.Parse(exceeded);
         Assert.Equal("loop_budget_exceeded", budget.RootElement.GetProperty("status").GetString());
-        Assert.Equal(1_000_000, budget.RootElement.GetProperty("loop_budget").GetInt32());
-        Assert.Equal(1_000_001, budget.RootElement.GetProperty("loop_charges").GetInt32());
+        Assert.Equal(5_000_000, budget.RootElement.GetProperty("loop_budget").GetInt32());
+        Assert.Equal(5_000_001, budget.RootElement.GetProperty("loop_charges").GetInt32());
         Assert.False(budget.RootElement.GetProperty("repair_allowed").GetBoolean());
         Assert.False(budget.RootElement.TryGetProperty("external_effect_observed", out _));
 

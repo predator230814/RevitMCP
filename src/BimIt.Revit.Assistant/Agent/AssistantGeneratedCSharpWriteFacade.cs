@@ -163,6 +163,8 @@ internal sealed class AssistantGeneratedCSharpWriteFacade
                 var repair = outcome == PreviewOutcome.Repairable && (_budget?.CanRepair ?? true);
                 return WithNext(result, repair ? NextRepair : NextStop);
             }
+
+            return ProjectPreviewForAssistant(result);
         }
 
         return result;
@@ -264,7 +266,9 @@ internal sealed class AssistantGeneratedCSharpWriteFacade
             var code = result.TryGetValue("code", out var codeValue) ? codeValue as string ?? "" : "";
             var message = result.TryGetValue("message", out var messageValue) ? messageValue as string ?? "" : "";
             failure = (code + " " + message).Trim();
-            return code is "argument_not_allowed" or "invalid_arguments" ? PreviewOutcome.Repairable : PreviewOutcome.Terminal;
+            return code is "argument_not_allowed" or "invalid_arguments" or "CSHARP_WRITE_SOURCE_TOO_LARGE"
+                ? PreviewOutcome.Repairable
+                : PreviewOutcome.Terminal;
         }
 
         if (!result.TryGetValue("result", out var body) || body is not JsonObject node)
@@ -354,11 +358,48 @@ internal sealed class AssistantGeneratedCSharpWriteFacade
         }
     }
 
+    internal static IReadOnlyDictionary<string, object?> ProjectPreviewForAssistant(IReadOnlyDictionary<string, object?> result)
+    {
+        if (!result.TryGetValue("result", out var body) || body is not JsonObject node)
+        {
+            return result;
+        }
+
+        var lines = node["lines"] as JsonArray;
+        var summary = lines is null
+            ? ""
+            : string.Join("\n", lines.Select(item => Text(item) ?? "").Where(line => line.Length > 0));
+        return new Dictionary<string, object?>
+        {
+            ["ok"] = true,
+            ["result"] = new JsonObject
+            {
+                ["status"] = "preview_ready",
+                ["approval_required"] = true,
+                ["summary"] = summary,
+            },
+        };
+    }
+
     private static IReadOnlyDictionary<string, object?> Fail(AssistantToolCall call)
     {
-        return Fail(
-            string.IsNullOrWhiteSpace(call.ErrorCode) ? "mcp_error" : call.ErrorCode,
-            string.IsNullOrWhiteSpace(call.ErrorMessage) ? "The MCP tool returned an error." : call.ErrorMessage);
+        var code = string.IsNullOrWhiteSpace(call.ErrorCode) ? "mcp_error" : call.ErrorCode;
+        var message = string.IsNullOrWhiteSpace(call.ErrorMessage) ? "The MCP tool returned an error." : call.ErrorMessage;
+        var failed = new Dictionary<string, object?>(Fail(code, message), StringComparer.Ordinal);
+        if (call.Details is { ValueKind: JsonValueKind.Object } details)
+        {
+            if (details.TryGetProperty("actual_characters", out var actual) && actual.TryGetInt32(out var actualCharacters))
+            {
+                failed["actual_characters"] = actualCharacters;
+            }
+
+            if (details.TryGetProperty("max_characters", out var max) && max.TryGetInt32(out var maxCharacters))
+            {
+                failed["max_characters"] = maxCharacters;
+            }
+        }
+
+        return failed;
     }
 
     private static IReadOnlyDictionary<string, object?> Fail(string code, string message)

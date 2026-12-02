@@ -55,6 +55,100 @@ public sealed class GeneratedCSharpWriteMcpBoundaryTests
     }
 
     [Fact]
+    public void Preview_schema_uses_the_write_source_ceiling_and_cap_0020_keeps_8000()
+    {
+        var preview = CreatePreview().ProtocolTool.InputSchema;
+        var writeMax = preview.GetProperty("properties").GetProperty("source").GetProperty("maxLength").GetInt32();
+        Assert.Equal(GeneratedCSharpWriteSourceLimit.MaxCharacters, writeMax);
+        Assert.Equal(32_000, writeMax);
+
+        var read = RunCSharpQueryJsonSchemas.Input;
+        var readMax = read.GetProperty("properties").GetProperty("source").GetProperty("maxLength").GetInt32();
+        Assert.Equal(8_000, readMax);
+
+        var protocol = File.ReadAllText(Path.Combine(RepoRoot(), "src", "BimIt.Revit.Compiler", "CompilerProtocol.cs"));
+        Assert.Contains("MaxReadSourceCharacters = 8_000", protocol, StringComparison.Ordinal);
+        Assert.Contains("MaxGeneratedWriteSourceCharacters = 32_000", protocol, StringComparison.Ordinal);
+        Assert.Contains("MaxRequestBytes = 256 * 1024", protocol, StringComparison.Ordinal);
+        Assert.Contains("MaxSourceCharacters = MaxReadSourceCharacters", protocol, StringComparison.Ordinal);
+    }
+
+    private static string RepoRoot()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "BimIt.Revit.sln")))
+        {
+            directory = directory.Parent;
+        }
+
+        return directory?.FullName ?? throw new InvalidOperationException("Repository root was not found.");
+    }
+
+    [Fact]
+    public async Task A_source_above_32000_characters_is_a_structured_too_large_error()
+    {
+        var source = new string('a', GeneratedCSharpWriteSourceLimit.MaxCharacters + 1);
+        var tool = CreatePreview();
+        var result = await McpToolInvoke.InvokeAsync(tool, new Dictionary<string, JsonElement>
+        {
+            ["document_id"] = Json("doc"),
+            ["source"] = Json(source)
+        });
+
+        Assert.True(result.IsError);
+        using var body = JsonDocument.Parse(result.Content.OfType<ModelContextProtocol.Protocol.TextContentBlock>().Single().Text!);
+        Assert.Equal("CSHARP_WRITE_SOURCE_TOO_LARGE", body.RootElement.GetProperty("code").GetString());
+        Assert.DoesNotContain("unexpected properties", body.RootElement.GetProperty("message").GetString(), StringComparison.OrdinalIgnoreCase);
+        var details = body.RootElement.GetProperty("details");
+        Assert.Equal(source.Length, details.GetProperty("actual_characters").GetInt32());
+        Assert.Equal(GeneratedCSharpWriteSourceLimit.MaxCharacters, details.GetProperty("max_characters").GetInt32());
+
+        var application = new GeneratedCSharpWriteApplicationService(new FakeDiscovery(), new RecordingBridgeClientFactory(), new ServerTimeouts());
+        var direct = await application.PreviewAsync(null, new PreviewGeneratedCSharpWriteRequest { DocumentId = "doc", Source = source }, CancellationToken.None);
+        Assert.Equal("CSHARP_WRITE_SOURCE_TOO_LARGE", direct.ErrorCode);
+        Assert.Equal(source.Length, direct.Details!.Value.GetProperty("actual_characters").GetInt32());
+    }
+
+    [Fact]
+    public async Task Generated_write_calls_use_120_seconds_and_cap_0020_stays_at_40()
+    {
+        var discovery = new FakeDiscovery();
+        discovery.Instances.Add(TestSupport.Ready("host-28", "pipe-28", protocolVersion: 28));
+        var clients = new List<RecordingBridgeClient>();
+        var factory = new RecordingBridgeClientFactory
+        {
+            Connect = (pipe, _, _) =>
+            {
+                var registration = TestSupport.CreateRegistration("host-28", pipe);
+                var created = new RecordingBridgeClient
+                {
+                    Handshake = (_, _) => Task.FromResult(TestSupport.CreateHandshake(registration, 28)),
+                    PreviewGeneratedCSharpWrite = (_, _, _) => Task.FromException<PreviewGeneratedCSharpWriteResult>(new BridgeException("CSHARP_WRITE_DISABLED", "off")),
+                    ApplyGeneratedCSharpWrite = (_, _, _) => Task.FromException<ApplyGeneratedCSharpWriteResult>(new BridgeException("CSHARP_WRITE_DISABLED", "off"))
+                };
+                clients.Add(created);
+                return Task.FromResult(created);
+            }
+        };
+        var application = new GeneratedCSharpWriteApplicationService(discovery, factory, new ServerTimeouts());
+        var preview = await application.PreviewAsync("host-28", new PreviewGeneratedCSharpWriteRequest { DocumentId = "doc", Source = "return 1;" }, CancellationToken.None);
+        var apply = await application.ApplyAsync("host-28", new ApplyGeneratedCSharpWriteRequest { DocumentId = "doc", IntentRef = "intent-1" }, CancellationToken.None);
+
+        Assert.Equal("CSHARP_WRITE_DISABLED", preview.ErrorCode);
+        Assert.Equal("CSHARP_WRITE_DISABLED", apply.ErrorCode);
+        Assert.Equal(TimeSpan.FromSeconds(120), clients[0].LastPreviewGeneratedCSharpWriteTimeout);
+        Assert.Equal(TimeSpan.FromSeconds(120), clients[1].LastApplyGeneratedCSharpWriteTimeout);
+        Assert.Equal(TimeSpan.FromSeconds(40), new ServerTimeouts().RunCSharpQueryTimeout);
+        Assert.NotEqual(new ServerTimeouts().RunCSharpQueryTimeout, new ServerTimeouts().GeneratedCSharpWriteTimeout);
+    }
+
+    private static JsonElement Json(string text)
+    {
+        using var document = JsonDocument.Parse(JsonSerializer.Serialize(text));
+        return document.RootElement.Clone();
+    }
+
+    [Fact]
     public async Task Protocol_27_still_supports_cap_0020_query()
     {
         var discovery = new FakeDiscovery();

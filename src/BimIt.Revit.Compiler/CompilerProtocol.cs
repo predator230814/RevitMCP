@@ -17,13 +17,30 @@ public static class CompilerProtocol
 
     public const string SupportedApiVersion = "26.5.0.0";
 
-    public const int MaxSourceCharacters = 8_000;
+    /// <summary>
+    /// CAP-0020 read source ceiling. Generated write uses <see cref="MaxGeneratedWriteSourceCharacters"/>.
+    /// </summary>
+    public const int MaxReadSourceCharacters = 8_000;
+
+    /// <summary>
+    /// CAP-0021 generated-write source ceiling. The model cannot raise it.
+    /// </summary>
+    public const int MaxGeneratedWriteSourceCharacters = 32_000;
+
+    /// <summary>
+    /// Read-source ceiling. Kept so existing CAP-0020 call sites stay on 8_000.
+    /// Generated write must use <see cref="MaxGeneratedWriteSourceCharacters"/>.
+    /// </summary>
+    public const int MaxSourceCharacters = MaxReadSourceCharacters;
 
     public const int MaxDiagnostics = 8;
 
     public const int MaxDiagnosticMessageCharacters = 180;
 
-    public const int MaxRequestBytes = 32_768;
+    /// <summary>
+    /// Hard bound on one compiler-process request. Raising it does not raise the read source ceiling.
+    /// </summary>
+    public const int MaxRequestBytes = 256 * 1024;
 
     public const int MaxResponseBytes = 262_144;
 

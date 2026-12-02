@@ -251,7 +251,7 @@ public sealed class AssistantDiscoveryBudgetTests
             CompileFailed,
             """{"status":"policy_rejected","phase":"policy","source_sha256":"abc","repair_allowed":true,"violations":[{"rule":"dynamic","line":2,"column":1,"message":"dynamic is outside the read-only query policy."}]}""",
             Runtime(),
-            Runtime("\"status\":\"loop_budget_exceeded\",\"message\":\"The generated code exceeded the generated C# write loop budget of 1000000 iterations.\","),
+            Runtime("\"status\":\"loop_budget_exceeded\",\"message\":\"The generated code exceeded the generated C# write loop budget of 5000000 iterations.\","),
             CompileFailed,
             Runtime(),
         };
@@ -296,7 +296,7 @@ public sealed class AssistantDiscoveryBudgetTests
             ["source_sha256"] = "\"abc\"",
             ["exception_type"] = "\"System.ArgumentException\"",
             ["message"] = "\"Enum underlying type and the object must be same type or object must be a String. Type passed in was 'System.Int32'; the enum underlying type was 'System.Int64'.\"",
-            ["loop_budget"] = "1000000",
+            ["loop_budget"] = "5000000",
             ["loop_charges"] = "522608",
             ["transaction_group_started"] = "true",
             ["transaction_started"] = "true",

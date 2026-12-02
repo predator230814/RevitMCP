@@ -110,7 +110,7 @@ internal sealed class CSharpQueryCompilationService : ICSharpQueryCompiler
     internal CSharpQueryCompilation Compile(string source, LoadedRevitApi api, string productAssemblyLocation, int timeoutMilliseconds)
     {
         ArgumentNullException.ThrowIfNull(api);
-        if (string.IsNullOrWhiteSpace(source) || source.Length > CompilerProtocol.MaxSourceCharacters)
+        if (string.IsNullOrWhiteSpace(source) || source.Length > CompilerProtocol.MaxReadSourceCharacters)
         {
             return CSharpQueryCompilation.Failed(CompilerResultCodes.InvalidSource, source ?? "", api.Identity);
         }
@@ -145,7 +145,7 @@ internal sealed class CSharpQueryCompilationService : ICSharpQueryCompiler
     internal CSharpQueryCompilation CompileGeneratedCSharpWrite(string source, LoadedRevitApi api, string productAssemblyLocation)
     {
         ArgumentNullException.ThrowIfNull(api);
-        if (string.IsNullOrWhiteSpace(source) || source.Length > CompilerProtocol.MaxSourceCharacters)
+        if (string.IsNullOrWhiteSpace(source) || source.Length > CompilerProtocol.MaxGeneratedWriteSourceCharacters)
         {
             return CSharpQueryCompilation.Failed(CompilerResultCodes.InvalidSource, source ?? "", api.Identity);
         }

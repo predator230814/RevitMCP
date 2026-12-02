@@ -84,7 +84,7 @@ internal sealed class RevitRunCSharpQueryService : IRevitRunCSharpQueryService
             return false;
         }
 
-        if (request.Source.Length > CompilerProtocol.MaxSourceCharacters)
+        if (request.Source.Length > CompilerProtocol.MaxReadSourceCharacters)
         {
             return false;
         }

@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Globalization;
 using System.Text.Json;
 using BimIt.Revit.Bridge;
 using BimIt.Revit.Contracts;
@@ -19,7 +20,7 @@ internal static class GeneratedCSharpWriteToolMetadata
     public const string ApplyTitle = "Apply an approved generated C# write";
 
     public const string PreviewDescription =
-        "Executes one self-contained generated C# method body in the host document. The body may read the host document and loaded linked documents, then perform the requested host mutation. BIM-IT measures the actual Revit impact, rolls every preview change back, stores one intent, and presents a human review. Nothing is persisted. Call this early. Do not establish the model facts with separate reads first. If compilation fails, the tool returns status compile_failed and diagnostics. If the write policy rejects the source, it returns status policy_rejected and violations. Change the implementation to an allowed equivalent and call the preview again. Those are results, not transport errors. No Revit transaction is opened for either. A runtime failure returns its status and phase with exception_type, message, and the observed transaction state. Every failure carries repair_allowed. Send a corrected source only when it is true. When it is false, report the failure and stop. The body already receives Document doc and Func<Element, string> elementRef. Return one object with optional title, summary, linked_source, warnings, and details. details is a list of objects with label and value, written for a person. Do not return source code, hashes, API names, or element ids. Do not create a Transaction, SubTransaction, or TransactionGroup. Do not save, export, synchronize, or modify a linked document. A linked document may be read. You cannot approve the review.";
+        "Executes one self-contained generated C# method body in the host document. The body may read the host document and loaded linked documents, then perform the requested host mutation. BIM-IT measures the actual Revit impact, stores one intent, and presents it in the BIM-IT approval pane. The Revit model is unchanged until the person approves. Call this early. Do not establish the model facts with separate reads first. If compilation fails, the tool returns status compile_failed and diagnostics. If the write policy rejects the source, it returns status policy_rejected and violations. Change the implementation to an allowed equivalent and call the preview again. Those are results, not transport errors. No Revit transaction is opened for either. A runtime failure returns its status and phase with exception_type, message, and the observed transaction state. Every failure carries repair_allowed. Send a corrected source only when it is true. When it is false, report the failure and stop. The body already receives Document doc and Func<Element, string> elementRef. Return one object with optional title, summary, linked_source, warnings, and details. details is a list of objects with label and value, written for a person. Do not return source code, hashes, API names, or element ids. Do not create a Transaction, SubTransaction, or TransactionGroup. Do not save, export, synchronize, or modify a linked document. A linked document may be read. You cannot approve the review.";
 
     public const string ApplyDescription =
         "Applies one previously previewed generated C# write after the person approves it in Revit. Pass only intent_ref. Do not send new source. One Undo. The intent can be applied once.";
@@ -36,7 +37,7 @@ internal static class GeneratedCSharpWriteJsonSchemas
           "properties": {
             "instance_id": { "type": ["string", "null"], "minLength": 1 },
             "document_id": { "type": "string", "minLength": 1 },
-            "source": { "type": "string", "minLength": 1, "maxLength": 8000 }
+            "source": { "type": "string", "minLength": 1, "maxLength": 32000 }
           }
         }
         """);
@@ -147,7 +148,7 @@ internal static class GeneratedCSharpWriteToolRegistration
                 destructive: false,
                 services));
         tool.ProtocolTool.InputSchema = GeneratedCSharpWriteJsonSchemas.PreviewInput;
-        return StrictInputMcpServerTool.Wrap(tool);
+        return GeneratedCSharpWriteSourceGuard.Wrap(StrictInputMcpServerTool.Wrap(tool));
     }
 
     public static McpServerTool CreateApply(IServiceProvider services)
@@ -192,6 +193,7 @@ internal sealed class GeneratedCSharpWriteApplicationService
 {
     private static readonly HashSet<string> Accepted = new(StringComparer.Ordinal)
     {
+        "CSHARP_WRITE_SOURCE_TOO_LARGE",
         "CSHARP_WRITE_DISABLED",
         "CSHARP_WRITE_INVALID",
         "CSHARP_WRITE_ROLLBACK_FAILED",
@@ -233,12 +235,17 @@ internal sealed class GeneratedCSharpWriteApplicationService
 
     public Task<GeneratedCSharpWriteOutcome> PreviewAsync(string? instanceId, PreviewGeneratedCSharpWriteRequest request, CancellationToken cancellationToken)
     {
-        return ExecuteAsync(instanceId, cancellationToken, (client, token) => client.PreviewGeneratedCSharpWriteAsync(request, _timeouts.RunCSharpQueryTimeout, token));
+        if (GeneratedCSharpWriteSourceLimit.TryReject(request.Source, out var rejected))
+        {
+            return Task.FromResult(rejected);
+        }
+
+        return ExecuteAsync(instanceId, cancellationToken, (client, token) => client.PreviewGeneratedCSharpWriteAsync(request, _timeouts.GeneratedCSharpWriteTimeout, token));
     }
 
     public Task<GeneratedCSharpWriteOutcome> ApplyAsync(string? instanceId, ApplyGeneratedCSharpWriteRequest request, CancellationToken cancellationToken)
     {
-        return ExecuteAsync(instanceId, cancellationToken, (client, token) => client.ApplyGeneratedCSharpWriteAsync(request, _timeouts.RunCSharpQueryTimeout, token));
+        return ExecuteAsync(instanceId, cancellationToken, (client, token) => client.ApplyGeneratedCSharpWriteAsync(request, _timeouts.GeneratedCSharpWriteTimeout, token));
     }
 
     private async Task<GeneratedCSharpWriteOutcome> ExecuteAsync<T>(
@@ -319,4 +326,77 @@ internal sealed class GeneratedCSharpWriteOutcome
 
     public static GeneratedCSharpWriteOutcome Failure(string code, string message, JsonElement? details = null)
         => new(false, null, code, message, details);
+}
+
+internal static class GeneratedCSharpWriteSourceLimit
+{
+    public const string Code = "CSHARP_WRITE_SOURCE_TOO_LARGE";
+
+    public const int MaxCharacters = 32_000;
+
+    public static bool TryReject(string? source, out GeneratedCSharpWriteOutcome rejected)
+    {
+        if (source is null || source.Length <= MaxCharacters)
+        {
+            rejected = null!;
+            return false;
+        }
+
+        rejected = GeneratedCSharpWriteOutcome.Failure(Code, Message(source.Length), Details(source.Length));
+        return true;
+    }
+
+    public static string Message(int actual)
+    {
+        return "The generated C# write source has "
+            + actual.ToString(CultureInfo.InvariantCulture)
+            + " characters. The maximum is "
+            + MaxCharacters.ToString(CultureInfo.InvariantCulture)
+            + ". Condense the implementation and call the preview again.";
+    }
+
+    public static JsonElement Details(int actual)
+    {
+        return JsonSerializer.SerializeToElement(new Dictionary<string, int>
+        {
+            ["actual_characters"] = actual,
+            ["max_characters"] = MaxCharacters
+        });
+    }
+}
+
+internal sealed class GeneratedCSharpWriteSourceGuard : DelegatingMcpServerTool
+{
+    private GeneratedCSharpWriteSourceGuard(McpServerTool innerTool)
+        : base(innerTool)
+    {
+    }
+
+    public static McpServerTool Wrap(McpServerTool innerTool)
+    {
+        ArgumentNullException.ThrowIfNull(innerTool);
+        return new GeneratedCSharpWriteSourceGuard(innerTool);
+    }
+
+    public override ValueTask<CallToolResult> InvokeAsync(
+        RequestContext<CallToolRequestParams> request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (request.Params?.Arguments is { } arguments
+            && arguments.TryGetValue("source", out var source)
+            && source.ValueKind == JsonValueKind.String)
+        {
+            var text = source.GetString() ?? "";
+            if (text.Length > GeneratedCSharpWriteSourceLimit.MaxCharacters)
+            {
+                return ValueTask.FromResult(McpCallResultFactory.Error(
+                    GeneratedCSharpWriteSourceLimit.Code,
+                    GeneratedCSharpWriteSourceLimit.Message(text.Length),
+                    details: GeneratedCSharpWriteSourceLimit.Details(text.Length)));
+            }
+        }
+
+        return base.InvokeAsync(request, cancellationToken);
+    }
 }

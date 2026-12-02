@@ -142,8 +142,7 @@ internal static class GeneratedWritePreviewBuilder
 {
     public const string TitleText = "Modification proposée";
 
-    public const string RollbackText =
-        "Aucune modification n'est actuellement appliquée.\nLe preview a été annulé avec succès.";
+    public const string RollbackText = "Aucun changement n'a encore été appliqué.";
 
     public const string NotAppliedYet = "Aucun changement n'est encore appliqué.";
 

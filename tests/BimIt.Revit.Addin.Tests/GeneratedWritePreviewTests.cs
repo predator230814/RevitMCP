@@ -121,7 +121,7 @@ public sealed class GeneratedWritePreviewTests
                 order.Add("execute");
                 var observer = new CSharpQueryExecutionObserver();
                 var execution = CSharpQueryExecutionKernel.Execute(
-                    Fixture("loop-2000000.dll"),
+                    GeneratedWriteLoopFixtures.AboveFiveMillion(),
                     null,
                     static _ => CSharpQueryElementRef.NullElement,
                     GeneratedCSharpWriteLimits.LoopCharges,
@@ -136,9 +136,9 @@ public sealed class GeneratedWritePreviewTests
             var model = GeneratedCSharpWriteRuntimeReport.ToResult(new string('a', 64), GeneratedCSharpWriteRuntimeReport.FromSession(result));
             Assert.Equal("loop_budget_exceeded", model.Status);
             Assert.Equal("execute", model.Phase);
-            Assert.Equal(1_000_000, model.Runtime!.LoopBudget);
-            Assert.Equal(1_000_001, model.Runtime.LoopCharges);
-            Assert.Contains("loop budget of 1000000 iterations", model.Runtime.Message, StringComparison.Ordinal);
+            Assert.Equal(5_000_000, model.Runtime!.LoopBudget);
+            Assert.Equal(5_000_001, model.Runtime.LoopCharges);
+            Assert.Contains("loop budget of 5000000 iterations", model.Runtime.Message, StringComparison.Ordinal);
             Assert.Contains("Restructure the source", model.Runtime.Message, StringComparison.Ordinal);
             Assert.False(model.Runtime.ExternalEffectObserved);
             Assert.True(model.RepairAllowed);

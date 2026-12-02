@@ -935,26 +935,40 @@ internal sealed class RecordingBridgeClient : IRevitBridgeClient
             : RunCSharpQuery(request, timeout, cancellationToken);
     }
 
+    public int PreviewGeneratedCSharpWriteCalls { get; private set; }
+
+    public TimeSpan? LastPreviewGeneratedCSharpWriteTimeout { get; private set; }
+
+    public Func<PreviewGeneratedCSharpWriteRequest, TimeSpan, CancellationToken, Task<PreviewGeneratedCSharpWriteResult>>? PreviewGeneratedCSharpWrite { get; set; }
+
     public Task<PreviewGeneratedCSharpWriteResult> PreviewGeneratedCSharpWriteAsync(
         PreviewGeneratedCSharpWriteRequest request,
         TimeSpan timeout,
         CancellationToken cancellationToken)
     {
-        _ = request;
-        _ = timeout;
-        _ = cancellationToken;
-        throw new NotSupportedException("This recording client does not implement revit.preview_csharp_write.");
+        PreviewGeneratedCSharpWriteCalls++;
+        LastPreviewGeneratedCSharpWriteTimeout = timeout;
+        return PreviewGeneratedCSharpWrite is null
+            ? throw new NotSupportedException("This recording client does not implement revit.preview_csharp_write.")
+            : PreviewGeneratedCSharpWrite(request, timeout, cancellationToken);
     }
+
+    public int ApplyGeneratedCSharpWriteCalls { get; private set; }
+
+    public TimeSpan? LastApplyGeneratedCSharpWriteTimeout { get; private set; }
+
+    public Func<ApplyGeneratedCSharpWriteRequest, TimeSpan, CancellationToken, Task<ApplyGeneratedCSharpWriteResult>>? ApplyGeneratedCSharpWrite { get; set; }
 
     public Task<ApplyGeneratedCSharpWriteResult> ApplyGeneratedCSharpWriteAsync(
         ApplyGeneratedCSharpWriteRequest request,
         TimeSpan timeout,
         CancellationToken cancellationToken)
     {
-        _ = request;
-        _ = timeout;
-        _ = cancellationToken;
-        throw new NotSupportedException("This recording client does not implement revit.apply_csharp_write.");
+        ApplyGeneratedCSharpWriteCalls++;
+        LastApplyGeneratedCSharpWriteTimeout = timeout;
+        return ApplyGeneratedCSharpWrite is null
+            ? throw new NotSupportedException("This recording client does not implement revit.apply_csharp_write.")
+            : ApplyGeneratedCSharpWrite(request, timeout, cancellationToken);
     }
 
     public int GetMepDeviceTypesCalls { get; private set; }

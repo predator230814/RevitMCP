@@ -185,8 +185,8 @@ internal sealed class McpAssistantToolSession :
         }
 
         var text = result.Content.OfType<TextContentBlock>().FirstOrDefault()?.Text;
-        TryReadError(text, out var code, out var message);
-        return new AssistantToolCall(true, code, message ?? text, null);
+        TryReadError(text, out var code, out var message, out var details);
+        return new AssistantToolCall(true, code, message ?? text, null, details);
     }
 
     public async ValueTask DisposeAsync()
@@ -198,10 +198,11 @@ internal sealed class McpAssistantToolSession :
         }
     }
 
-    private static void TryReadError(string? json, out string? code, out string? message)
+    private static void TryReadError(string? json, out string? code, out string? message, out JsonElement? details)
     {
         code = null;
         message = null;
+        details = null;
         if (string.IsNullOrWhiteSpace(json))
         {
             return;
@@ -218,6 +219,11 @@ internal sealed class McpAssistantToolSession :
             if (document.RootElement.TryGetProperty("message", out var messageProperty))
             {
                 message = messageProperty.GetString();
+            }
+
+            if (document.RootElement.TryGetProperty("details", out var detailsProperty))
+            {
+                details = detailsProperty.Clone();
             }
         }
         catch (JsonException)

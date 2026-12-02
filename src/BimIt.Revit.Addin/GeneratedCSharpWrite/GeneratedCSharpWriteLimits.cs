@@ -6,5 +6,5 @@ namespace BimIt.Revit.Addin.GeneratedCSharpWrite;
 /// </summary>
 internal static class GeneratedCSharpWriteLimits
 {
-    public const int LoopCharges = 1_000_000;
+    public const int LoopCharges = 5_000_000;
 }

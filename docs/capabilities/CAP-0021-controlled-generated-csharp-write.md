@@ -52,9 +52,25 @@ This is not an OS sandbox. Residual risk remains for unexpected Revit side effec
 
 ## Execution limits
 
-Loop budget: `1_000_000` cooperative charges for preview and apply. Separate from CAP-0020's `10_000`. The model cannot configure the limit.
+These limits are not one budget. Execution safety bounds, Assistant repair budgets, and the supported API identity are separate.
 
-Structured diagnostics cover compile failure, policy rejection, runtime failure, loop budget exceeded, and transaction/rollback failure. Model-facing diagnostics are bounded and sanitized.
+Execution safety bounds are fixed in the product. The model and MCP arguments cannot set them.
+
+- CAP-0020 read source stays `8_000` characters. Its loop budget stays `10_000`. Its server call timeout stays 40 seconds.
+- CAP-0021 generated-write source is `32_000` characters. Loop budget is `5_000_000` cooperative charges for preview and apply, the same value on both. One `revit_preview_csharp_write` or `revit_apply_csharp_write` call uses a 120 second server timeout.
+- The compiler request wire bound is 256 KiB. It is still a hard bound. Raising it does not let CAP-0020 send more than 8_000 characters of source.
+
+Assistant repair budgets apply to one BIM-IT Assistant turn. They are not execution safety bounds.
+
+- 360 seconds is the whole Assistant turn.
+- At most six preview attempts.
+- At most eight exact `revit_api.symbols` reads during repair after the write workflow is engaged.
+
+Supported API identity is `RevitAPI` 26.5.0.0. That is the compiler identity, not a size or time budget.
+
+A generated-write source longer than 32_000 characters returns `CSHARP_WRITE_SOURCE_TOO_LARGE` with `actual_characters` and `max_characters`. It is not reported as unexpected properties. The Assistant may condense and preview again. Those counts stay off the end-user explanation unless that repair fails.
+
+Structured diagnostics cover compile failure, policy rejection, runtime failure, loop budget exceeded, and transaction failure. Model-facing diagnostics are bounded and sanitized. A successful BIM-IT Assistant preview is projected to `preview_ready` with `approval_required` and a human summary. External MCP clients still receive the full preview contract, including `rolled_back` and `transaction_status`. The approval pane says that no change has been applied yet.
 
 ## Preview and apply
 
@@ -88,7 +104,7 @@ generate -> preview compile -> compiler diagnostic -> targeted repair -> retry
 
 `revit_api.symbols` is used only when a precise signature is missing during generated-write repair. CAP-0020 remains available for read-only questions, exceptional orientation, and independent post-apply verification. Pure read-only Assistant turns are not limited by the generated-write discovery budget. That budget engages only after the first preview. It is not required before a self-contained generated write.
 
-Assistant production turn timeout is 360 seconds (documented production value for generated-write wall-clock).
+Assistant production turn timeout is 360 seconds for the whole turn. One generated-write preview or apply call is capped at 120 seconds. CAP-0020 remains 40 seconds.
 
 ## Non-goals
 

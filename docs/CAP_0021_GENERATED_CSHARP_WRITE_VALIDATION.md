@@ -54,7 +54,7 @@ These checks belong to the historical spike run above. They are not the producti
 
 ## Production protocol-28 live gate
 
-Executed 2026-12-01 on the rebuilt Release add-in with `csharp_write_enabled: true`. The same natural request was used. The first preview was rejected before Revit because the generated source was 8208 characters and the tool limit is 8000. The following attempt is the recorded gate.
+Executed 2026-12-01 on the rebuilt Release add-in with `csharp_write_enabled: true`. The same natural request was used. The first preview was rejected before Revit because the generated source was 8208 characters and the shared source ceiling was then 8000. That ceiling is historical for this gate. Read source stays 8_000. Generated-write source is now 32_000, with `CSHARP_WRITE_SOURCE_TOO_LARGE` when it is exceeded. This production gate was not re-executed after that split. The following attempt is the recorded gate.
 
 | Check | Result |
 | --- | --- |

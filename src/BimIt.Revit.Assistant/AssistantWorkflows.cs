@@ -31,7 +31,7 @@ public sealed record AssistantMcpToolDescriptor(
     bool? DestructiveHint,
     bool? OpenWorldHint);
 
-public sealed record AssistantToolCall(bool IsError, string? ErrorCode, string? ErrorMessage, JsonElement? Structured);
+public sealed record AssistantToolCall(bool IsError, string? ErrorCode, string? ErrorMessage, JsonElement? Structured, JsonElement? Details = null);
 
 public sealed record AssistantWorkflowResult(string Title, string Body, bool IsError, string? ErrorCode);
 
