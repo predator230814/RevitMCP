@@ -5,7 +5,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self' data:" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>BIM-IT Assistant</title>
-  <link rel="stylesheet" href="app.css" />
+  <link rel="stylesheet" href="app.css?rev=2026-12-02.1" />
 </head>
 <body>
   <header class="top">
@@ -16,7 +16,7 @@
     <div class="header-actions">
       <button id="retry" type="button" hidden>Retry</button>
       <button id="diagnostics" type="button">Diagnostics</button>
-      <button id="settings-open" type="button">Settings</button>
+      <button id="settings-open" class="icon-button" type="button" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.757.426 1.757 2.924 0 3.35a1.724 1.724 0 0 0-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 0 0-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 0 0-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 0 0-1.065-2.572c-1.757-.426-1.757-2.924 0-3.35a1.724 1.724 0 0 0 1.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"/></svg></button>
       <button id="new-chat" type="button">New chat</button>
     </div>
   </header>
@@ -33,9 +33,23 @@
       <button id="settings-close" type="button">Back to chat</button>
     </div>
     <nav class="settings-nav" aria-label="Settings pages">
-      <button type="button" class="active" aria-current="page">Skills</button>
+      <button id="settings-tab-general" type="button" class="active" aria-current="page">General</button>
+      <button id="settings-tab-skills" type="button">Skills</button>
     </nav>
-    <div class="skills-page">
+    <div class="settings-page" id="settings-general">
+      <article class="settings-card">
+        <div class="settings-card-copy">
+          <h3 id="generated-write-label">Generated model changes</h3>
+          <p>Allow BIM-IT Assistant to prepare controlled changes to the Revit model. You will still review and approve each change in Revit before it is applied.</p>
+          <p class="settings-inline-error" id="generated-write-message" hidden></p>
+        </div>
+        <button id="generated-write-toggle" class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="generated-write-label">
+          <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+          <span class="switch-text">OFF</span>
+        </button>
+      </article>
+    </div>
+    <div class="skills-page" id="settings-skills" hidden>
       <p class="sub">Skills are reusable guidance folders with a SKILL.md. The Assistant sees only each Skill's name and description until it loads one. Skills never grant Revit write or approval authority.</p>
       <div class="skills-actions">
         <button id="skills-reload" type="button">Reload</button>
@@ -54,7 +68,7 @@
   <main id="main">
     <section class="welcome" id="welcome">
       <h2>This Revit session.</h2>
-      <p>Ask about this model, or run a read workflow. Answers use the current BIM-IT Revit MCP session.</p>
+      <p>Ask about this model or request a change. BIM-IT previews model changes before anything is applied.</p>
       <div class="cards">
         <button type="button" data-action="context"><strong>Model context</strong><span>Active document, view, and selection count.</span></button>
         <button type="button" data-action="warnings"><strong>Analyze warnings</strong><span>Counts, definitions, and returned warnings.</span></button>
@@ -76,7 +90,7 @@
       <button type="submit">Send</button>
     </form>
   </div>
-  <script src="assistant-markdown.js"></script>
-  <script src="app.js"></script>
+  <script src="assistant-markdown.js?rev=2026-12-02.1"></script>
+  <script src="app.js?rev=2026-12-02.1"></script>
 </body>
 </html>

@@ -22,6 +22,7 @@ internal enum AssistantPageIntent
     SearchPatternTypes,
     Skills,
     SelectProvider,
+    SetGeneratedWriteEnabled,
 }
 
 internal readonly record struct AssistantPageParse(bool Accepted, AssistantPageIntent Intent, string? Action, string? Text, string Reason)
@@ -67,6 +68,11 @@ internal static class AssistantPageMessages
                 return AssistantPageParse.Reject("missing-type");
             }
 
+            if (message.Enabled is not null && message.Type != "setGeneratedWriteEnabled")
+            {
+                return AssistantPageParse.Reject("generated-write");
+            }
+
             return message.Type switch
             {
                 "pageReady" => AssistantPageParse.Accept(AssistantPageIntent.PageReady),
@@ -96,6 +102,7 @@ internal static class AssistantPageMessages
                 "searchPatternTypes" => ParseTypeSearch(message),
                 "skills" => ParseSkills(message),
                 "selectProvider" => ParseProvider(message.Action),
+                "setGeneratedWriteEnabled" => ParseGeneratedWrite(message),
                 _ => AssistantPageParse.Reject("unknown"),
             };
         }
@@ -196,6 +203,21 @@ internal static class AssistantPageMessages
             : AssistantPageParse.Reject("skills");
     }
 
+    /// <summary>
+    /// Settings → General. Exactly one boolean. No path, key, or other field.
+    /// </summary>
+    private static AssistantPageParse ParseGeneratedWrite(Envelope message)
+    {
+        if (message.Action is not null || message.Text is not null || message.Enabled is null)
+        {
+            return AssistantPageParse.Reject("generated-write");
+        }
+
+        return AssistantPageParse.Accept(
+            AssistantPageIntent.SetGeneratedWriteEnabled,
+            text: message.Enabled.Value ? "true" : "false");
+    }
+
     public static readonly string[] SkillPageActions =
         ["list", "reload", "detail", "enable", "disable", "openCustomFolder", "addSource", "removeSource", "import"];
 
@@ -216,5 +238,7 @@ internal static class AssistantPageMessages
         public string? Action { get; set; }
 
         public string? Text { get; set; }
+
+        public bool? Enabled { get; set; }
     }
 }

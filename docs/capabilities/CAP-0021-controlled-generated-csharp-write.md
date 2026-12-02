@@ -16,7 +16,19 @@ Execute one host-document mutating C# method body when no existing controlled-wr
 
 The model supplies source text for preview only. The Addin is the execution and transaction authority. The Server cannot compile, cannot supply IL, cannot approve, and cannot skip the compiler policy. Roslyn runs only in the CompilerHost child process, as for CAP-0020.
 
-Local enablement is `%LOCALAPPDATA%\RevitMCP\capabilities.json` property `csharp_write_enabled` (schema version 1). Default off. Shared file with CAP-0020's `csharp_query_enabled`.
+Local enablement is `%LOCALAPPDATA%\RevitMCP\capabilities.json` property `csharp_write_enabled` (schema version 1), shared with CAP-0020's `csharp_query_enabled`.
+
+On 2026-12-02 Dave decided this capability is **enabled by default**. That is not autonomous write. Revit-local approval ([ADR-0010](../adr/ADR-0010-revit-local-trusted-approval-authority.md)) remains mandatory. The 2026-12-01 acceptance shipped the same capability default-off; this note records the later product decision and does not rewrite that acceptance.
+
+| Configuration | `csharp_write_enabled` |
+| --- | --- |
+| File absent | enabled |
+| Valid schema 1, key absent | enabled |
+| `"csharp_write_enabled": true` | enabled |
+| `"csharp_write_enabled": false` | disabled |
+| Malformed JSON, wrong schema, invalid property type, or unknown property | fail-closed disabled. The file is not overwritten. |
+
+An explicit false always wins. CAP-0020's `csharp_query_enabled` is unchanged and still defaults off. The trusted Addin reads the file on every preview and apply. BIM-IT Assistant Settings → General can set only this boolean. The model cannot change it. No MCP tool turns the preference on or off. Turning it off closes a pending generated-write review without a decision. `ApplyApprovedLocally` still fail-closes when the current value is disabled.
 
 ## MCP tools
 

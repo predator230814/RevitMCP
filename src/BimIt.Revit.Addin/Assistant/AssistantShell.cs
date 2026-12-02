@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Threading;
 using Autodesk.Revit.UI;
 using BimIt.Revit.Addin.Approval;
+using BimIt.Revit.Addin.GeneratedCSharpWrite;
 using BimIt.Revit.Assistant.Ipc;
 
 namespace BimIt.Revit.Addin.Assistant;
@@ -49,6 +50,8 @@ internal sealed class AssistantShell : IApprovalPresentationTarget
     private readonly Dictionary<string, PatternTypeSearchState> _patternTypes = new(StringComparer.Ordinal);
     private CancellationTokenSource? _providerPoll;
     private Task _sequence = Task.CompletedTask;
+    private readonly GeneratedCSharpWriteEnablementStore _generatedWrite;
+    private string? _generatedWriteError;
 
     public AssistantShell(
         Func<string> instanceId,
@@ -58,7 +61,8 @@ internal sealed class AssistantShell : IApprovalPresentationTarget
         IAssistantLink link,
         AssistantIpcTimeouts? timeouts = null,
         IAssistantDocumentPicker? documentPicker = null,
-        IAssistantFolderPicker? folderPicker = null)
+        IAssistantFolderPicker? folderPicker = null,
+        GeneratedCSharpWriteEnablementStore? generatedWrite = null)
     {
         _instanceId = instanceId;
         _bridgeReady = bridgeReady;
@@ -68,6 +72,7 @@ internal sealed class AssistantShell : IApprovalPresentationTarget
         _timeouts = timeouts ?? AssistantIpcTimeouts.Default;
         _documents = documentPicker ?? new AssistantOpenFilePicker();
         _folders = folderPicker ?? new AssistantOpenFolderPicker();
+        _generatedWrite = generatedWrite ?? new GeneratedCSharpWriteEnablementStore();
     }
 
     public AssistantConversation Conversation => _conversation;
@@ -275,6 +280,9 @@ internal sealed class AssistantShell : IApprovalPresentationTarget
                 break;
             case AssistantPageIntent.Skills:
                 RequestSkills(parsed.Action!, parsed.Text);
+                break;
+            case AssistantPageIntent.SetGeneratedWriteEnabled:
+                ApplyGeneratedWritePreference(parsed.Text == "true");
                 break;
             case AssistantPageIntent.SelectProvider:
                 PostSnapshot();
@@ -1277,7 +1285,38 @@ internal sealed class AssistantShell : IApprovalPresentationTarget
             };
         }
 
+        snapshot["settings"] = SettingsSnapshot();
+
         return JsonSerializer.Serialize(snapshot);
+    }
+
+    private Dictionary<string, object?> SettingsSnapshot()
+    {
+        var state = _generatedWrite.GetState();
+        var error = state.Error ?? _generatedWriteError;
+        var settings = new Dictionary<string, object?>
+        {
+            ["generatedWriteEnabled"] = state.Enabled,
+            ["generatedWriteAvailable"] = state.Available,
+        };
+        if (error is not null)
+        {
+            settings["error"] = error;
+        }
+
+        return settings;
+    }
+
+    private void ApplyGeneratedWritePreference(bool enabled)
+    {
+        var state = _generatedWrite.SetEnabled(enabled);
+        _generatedWriteError = state.Error;
+        if (!state.Enabled)
+        {
+            _approvalRuntime?.DismissPendingGeneratedWrite();
+        }
+
+        PostSnapshot();
     }
 
     private void ApplyPlacement(string? state)
