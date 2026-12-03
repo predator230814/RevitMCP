@@ -243,7 +243,7 @@ function fillCSharpPreview(parent, approval) {
     return;
   }
 
-  addPreviewBullets(parent, approval.verifiedLines);
+  addPreviewBullets(parent, approval.impactLines);
 }
 
 function fillApprovalDetails(details, approval) {
@@ -251,23 +251,15 @@ function fillApprovalDetails(details, approval) {
   if (approval.reviewKind === "csharp_write") {
     addPreviewRows(details, approval.proposedRows);
     addPreviewRows(details, approval.verifiedRows);
-    if (Array.isArray(approval.intentionalImpact) && approval.intentionalImpact.length) {
-      addPreviewHeading(details, "Impact ciblé observé");
-      addPreviewLines(details, approval.intentionalImpact);
+    if (Array.isArray(approval.impactLines) && approval.impactLines.length) {
+      addPreviewHeading(details, "Impact observé");
+      addPreviewLines(details, approval.impactLines);
     }
     addTargetList(details, approval);
     addPreviewLines(details, approval.warnings);
     addPreviewBlock(details, approval.linkedLine);
     addPreviewBlock(details, approval.contextLine);
     addPreviewBlock(details, approval.rollbackLine);
-    if (Array.isArray(approval.indirectImpact) && approval.indirectImpact.length) {
-      const indirect = document.createElement("details");
-      const summary = document.createElement("summary");
-      summary.textContent = "Impact Revit indirect observé";
-      indirect.appendChild(summary);
-      addPreviewLines(indirect, approval.indirectImpact);
-      details.appendChild(indirect);
-    }
     return;
   }
   if (approval.reviewKind === "mep_device_placements") {

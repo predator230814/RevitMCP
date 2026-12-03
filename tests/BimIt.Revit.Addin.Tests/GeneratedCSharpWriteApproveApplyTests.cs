@@ -324,8 +324,10 @@ public sealed class GeneratedCSharpWriteApproveApplyTests
     }
 
     [Fact]
-    public void Primary_preview_hides_indirect_revit_impact()
+    public void Primary_preview_reports_every_observed_element_including_ordinary_modifications()
     {
+        // UI-1 regression: an ordinary modified element (here, a text note) must appear in the
+        // primary summary exactly like a filter or a view template, not disappear from it.
         var preview = GeneratedWritePreviewBuilder.Build(
             [new ObservedWriteObject { Kind = ObservedWriteKind.ParameterFilter, Name = "Filtre" }],
             [
@@ -338,10 +340,11 @@ public sealed class GeneratedCSharpWriteApproveApplyTests
 
         Assert.Contains(preview.PrimaryLines, line => line.Contains("Créer 1 filtre", StringComparison.Ordinal));
         Assert.Contains(preview.PrimaryLines, line => line.Contains("Modifier 1 gabarit", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(preview.PrimaryLines, line => line.Contains("Notes textuelles", StringComparison.Ordinal));
         Assert.DoesNotContain(preview.PrimaryLines, line => line.Contains("18", StringComparison.Ordinal));
-        Assert.DoesNotContain(preview.PrimaryLines, line => line.Contains("Notes textuelles", StringComparison.Ordinal));
         Assert.DoesNotContain(preview.PrimaryLines, line => line.Contains("encore appliqué", StringComparison.Ordinal));
-        Assert.Contains(preview.IndirectImpact, line => line.Contains("Notes textuelles", StringComparison.Ordinal));
+        Assert.DoesNotContain(preview.PrimaryLines, line => line.Contains("Aucun élément créé", StringComparison.Ordinal));
+        Assert.Contains(preview.ImpactLines, line => line.Contains("Notes textuelles", StringComparison.Ordinal));
         Assert.Contains(preview.ProposedRows, row => row.Value.Contains("18", StringComparison.Ordinal));
     }
 

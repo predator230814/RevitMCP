@@ -613,7 +613,10 @@ internal sealed class GeneratedCSharpWriteService : IRevitGeneratedCSharpWriteSe
                 execution.ResultJson,
                 otherDocumentsUnchanged: outcome.Scope.OtherDocumentEvents == 0,
                 analysisMilliseconds: analysisMilliseconds,
-                contextLine: GeneratedWritePreviewBuilder.ContextLine(context.SelectedCount, context.ActiveViewName));
+                contextLine: GeneratedWritePreviewBuilder.ContextLine(context.SelectedCount, context.ActiveViewName),
+                totalCreated: outcome.Scope.Added.Total,
+                totalModified: outcome.Scope.Modified.Total,
+                totalDeleted: outcome.Scope.Deleted.Total);
             lines = preview.ToLines();
         }
         catch (Exception ex)

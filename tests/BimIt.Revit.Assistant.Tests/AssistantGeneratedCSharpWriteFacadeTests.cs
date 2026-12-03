@@ -124,6 +124,33 @@ public sealed class AssistantGeneratedCSharpWriteFacadeTests
         Assert.Contains("Voici la modification proposée. Examinez-la dans le volet d'approbation BIM-IT avant de l'appliquer.", GitHubCopilotSessionBlueprint.SystemPrompt, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// UI-1 regression, Assistant side. The projection must pass every observed-impact line
+    /// through verbatim: it must never re-derive its own "nothing changed" headline from a subset
+    /// of the Addin's lines, so an ordinary element change (not only a filter or a view template)
+    /// reaches the person exactly as BIM-IT reported it.
+    /// </summary>
+    [Fact]
+    public async Task An_ordinary_element_impact_line_reaches_the_assistant_summary_unaltered()
+    {
+        var session = new ScriptedSession
+        {
+            PreviewJson = """
+                {"status":"previewed","rolled_back":true,"transaction_status":"RolledBack","lines":["Modifier 3 Luminaires","Impact observé","3 Luminaires modifiés"],"intent_ref":"intent-1"}
+                """
+        };
+        var writes = new AssistantGeneratedCSharpWriteFacade(session, InstanceId, ServerToolMetadata.Descriptors);
+        var result = await writes.InvokeAsync(
+            "revit_preview_csharp_write",
+            new Dictionary<string, object?> { ["source"] = "return 0;" },
+            CancellationToken.None);
+
+        var projected = Assert.IsType<JsonObject>(result["result"]);
+        var summary = projected["summary"]!.GetValue<string>();
+        Assert.Contains("Luminaires", summary, StringComparison.Ordinal);
+        Assert.DoesNotContain("Aucun élément créé", summary, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void A_source_that_is_too_long_stays_repairable_for_the_assistant()
     {

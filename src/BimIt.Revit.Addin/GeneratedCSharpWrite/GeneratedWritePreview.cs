@@ -23,9 +23,15 @@ internal sealed class ObservedWriteObject
 internal sealed record GeneratedWriteRow(string Label, string Value);
 
 /// <summary>
-/// Human preview of one generated write. Primary lines are the intentional ask.
-/// Intentional impact is what BIM-IT observed on the direct targets. Indirect impact
-/// is Revit follow-on and stays out of the first pane view.
+/// Human preview of one generated write. Every observed created, modified, and deleted
+/// element is represented here: <see cref="PrimaryLines"/>, <see cref="Summary"/>, and
+/// <see cref="ImpactLines"/> are all built from the same unfiltered host observation
+/// (<c>RevitGeneratedWritePreviewHost.Created</c>/<c>Modified</c>/<c>Deleted</c>). No element
+/// kind or selection membership is used to decide what counts as impact: the previous
+/// filter/view-template-only split caused ordinary element changes (and created tags) to be
+/// reported as if nothing had happened. There is no "intentional vs indirect" distinction
+/// because the host cannot reliably attribute a later Revit regeneration to the generated
+/// source; everything the host saw is shown.
 /// </summary>
 internal sealed class GeneratedWritePreview
 {
@@ -35,11 +41,12 @@ internal sealed class GeneratedWritePreview
 
     public required IReadOnlyList<string> PrimaryLines { get; init; }
 
-    public required IReadOnlyList<string> IntentionalImpact { get; init; }
-
-    public required IReadOnlyList<string> IndirectImpact { get; init; }
-
-    public required IReadOnlyList<string> VerifiedLines { get; init; }
+    /// <summary>
+    /// Phrase-style bullets ("N éléments modifiés") for every observed created, modified, and
+    /// deleted element. Shown under "Impact observé" in both approval UIs and included in the
+    /// MCP preview <c>lines</c> and the Assistant summary.
+    /// </summary>
+    public required IReadOnlyList<string> ImpactLines { get; init; }
 
     public required IReadOnlyList<GeneratedWriteRow> ProposedRows { get; init; }
 
@@ -64,7 +71,7 @@ internal sealed class GeneratedWritePreview
 
     public IReadOnlyList<string> AppliedSummaryLines(long? applyMilliseconds = null)
     {
-        var lines = new List<string>(IntentionalImpact);
+        var lines = new List<string>(ImpactLines);
         if (lines.Count == 0)
         {
             lines.AddRange(PrimaryLines.Where(line => !string.Equals(line, GeneratedWritePreviewBuilder.NotAppliedYet, StringComparison.Ordinal)));
@@ -110,16 +117,10 @@ internal sealed class GeneratedWritePreview
             lines.Add(row.Label + ": " + row.Value);
         }
 
-        if (IntentionalImpact.Count > 0)
+        if (ImpactLines.Count > 0)
         {
-            lines.Add("Impact ciblé observé");
-            lines.AddRange(IntentionalImpact);
-        }
-
-        if (IndirectImpact.Count > 0)
-        {
-            lines.Add("Impact Revit indirect observé");
-            lines.AddRange(IndirectImpact);
+            lines.Add("Impact observé");
+            lines.AddRange(ImpactLines);
         }
 
         foreach (var row in VerifiedRows)
@@ -154,6 +155,18 @@ internal static class GeneratedWritePreviewBuilder
 
     public const string NotAppliedYet = "Aucun changement n'est encore appliqué.";
 
+    /// <param name="created">Every element the host observed created, from <c>RevitGeneratedWritePreviewHost.Created</c>.</param>
+    /// <param name="modified">Every element the host observed modified. Not filtered by kind: an ordinary
+    /// element the generated source changed and a Revit-regenerated side effect are not reliably
+    /// distinguishable from this observation alone, so both are reported.</param>
+    /// <param name="deleted">Every element the host observed deleted.</param>
+    /// <param name="totalCreated">
+    /// The true created count from <c>DocumentChangeProbe.Scope.Added.Total</c>, when known. <paramref name="created"/>
+    /// is a bounded sample (<c>DocumentChangeProbe.IdSample</c> caps stored ids); when the total exceeds the
+    /// sample, a note is added so the grouped counts are never presented as the complete total.
+    /// </param>
+    /// <param name="totalModified">The true modified count, see <paramref name="totalCreated"/>.</param>
+    /// <param name="totalDeleted">The true deleted count, see <paramref name="totalCreated"/>.</param>
     public static GeneratedWritePreview Build(
         IReadOnlyList<ObservedWriteObject> created,
         IReadOnlyList<ObservedWriteObject> modified,
@@ -161,47 +174,46 @@ internal static class GeneratedWritePreviewBuilder
         string? proposalJson,
         bool otherDocumentsUnchanged,
         long? analysisMilliseconds = null,
-        string? contextLine = null)
+        string? contextLine = null,
+        int? totalCreated = null,
+        int? totalModified = null,
+        int? totalDeleted = null)
     {
         var proposal = GeneratedWriteProposalParser.Parse(proposalJson);
-        var intentionalCreated = created.Where(IsIntentional).ToList();
-        var intentionalModified = modified.Where(IsIntentional).ToList();
-        var intentionalDeleted = deleted.Where(IsIntentional).ToList();
-        var indirectModified = modified.Where(item => !IsIntentional(item)).ToList();
-        var intentionalCreatedGroups = Group(intentionalCreated);
-        var intentionalModifiedGroups = Group(intentionalModified);
-        var intentionalDeletedGroups = Group(intentionalDeleted);
-        var indirectGroups = Group(indirectModified);
+        var createdGroups = Group(created);
+        var modifiedGroups = Group(modified);
+        var deletedGroups = Group(deleted);
         var summaryParts = new List<string>();
-        foreach (var group in intentionalCreatedGroups)
+        foreach (var group in createdGroups)
         {
             summaryParts.Add(Clause("créer", group.Key, group.Value));
         }
 
-        foreach (var group in intentionalModifiedGroups)
+        foreach (var group in modifiedGroups)
         {
             summaryParts.Add(Clause("modifier", group.Key, group.Value));
         }
 
-        foreach (var group in intentionalDeletedGroups)
+        foreach (var group in deletedGroups)
         {
             summaryParts.Add(Clause("supprimer", group.Key, group.Value));
         }
 
-        var intentionalImpact = new List<string>();
-        intentionalImpact.AddRange(Phrases(intentionalCreatedGroups, "créé"));
-        intentionalImpact.AddRange(Phrases(intentionalModifiedGroups, "modifié"));
-        intentionalImpact.AddRange(Phrases(intentionalDeletedGroups, "supprimé"));
-        if (intentionalDeletedGroups.Count == 0)
+        var impact = new List<string>();
+        impact.AddRange(Phrases(createdGroups, "créé"));
+        impact.AddRange(Phrases(modifiedGroups, "modifié"));
+        impact.AddRange(Phrases(deletedGroups, "supprimé"));
+        if (deletedGroups.Count == 0)
         {
-            intentionalImpact.Add("0 élément supprimé");
+            impact.Add("0 élément supprimé");
         }
 
-        var indirectImpact = Phrases(indirectGroups, "modifié").ToList();
-        var verified = intentionalImpact.Concat(indirectImpact).ToList();
+        AddTruncationNote(impact, "créés", created.Count, totalCreated);
+        AddTruncationNote(impact, "modifiés", modified.Count, totalModified);
+        AddTruncationNote(impact, "supprimés", deleted.Count, totalDeleted);
 
         var verifiedRows = new List<GeneratedWriteRow>();
-        foreach (var item in intentionalCreated)
+        foreach (var item in created)
         {
             if (verifiedRows.Count >= 8 || !TryHumanName(item.Name, out var name))
             {
@@ -211,24 +223,22 @@ internal static class GeneratedWritePreviewBuilder
             verifiedRows.Add(new GeneratedWriteRow(RowLabel(item), name));
         }
 
-        var templateTotal = intentionalCreated.Count(item => item.Kind == ObservedWriteKind.ViewTemplate)
-            + intentionalModified.Count(item => item.Kind == ObservedWriteKind.ViewTemplate);
+        var templateTotal = created.Count(item => item.Kind == ObservedWriteKind.ViewTemplate)
+            + modified.Count(item => item.Kind == ObservedWriteKind.ViewTemplate);
         var targets = new List<string>();
-        CollectTargets(intentionalCreated, targets);
-        CollectTargets(intentionalModified, targets);
+        CollectTargets(created, targets);
+        CollectTargets(modified, targets);
         string? targetsLabel = templateTotal > 1
             ? templateTotal.ToString(CultureInfo.InvariantCulture) + " gabarits — afficher la liste"
             : null;
 
-        var primary = BuildPrimary(intentionalCreatedGroups, intentionalModifiedGroups, intentionalDeletedGroups);
+        var primary = BuildPrimary(createdGroups, modifiedGroups, deletedGroups);
         return new GeneratedWritePreview
         {
             Title = TitleText,
             Summary = Sentence(summaryParts),
             PrimaryLines = primary,
-            IntentionalImpact = intentionalImpact,
-            IndirectImpact = indirectImpact,
-            VerifiedLines = verified,
+            ImpactLines = impact,
             ProposedRows = proposal.Rows,
             VerifiedRows = verifiedRows,
             Targets = targets,
@@ -240,6 +250,28 @@ internal static class GeneratedWritePreviewBuilder
             RolledBack = true,
             AnalysisMilliseconds = analysisMilliseconds is > 0 ? analysisMilliseconds : null,
         };
+    }
+
+    /// <summary>
+    /// <see cref="DocumentChangeProbe.IdSample"/> stores at most <c>StoreLimit</c> ids even when more were
+    /// observed. When the sample is incomplete, state that plainly instead of presenting the grouped counts
+    /// (built only from the sample) as the whole observed impact.
+    /// </summary>
+    private static void AddTruncationNote(List<string> impact, string pluralParticiple, int sampleCount, int? total)
+    {
+        if (total is not int observedTotal || observedTotal <= sampleCount)
+        {
+            return;
+        }
+
+        impact.Add(
+            "Liste tronquée : "
+            + sampleCount.ToString(CultureInfo.InvariantCulture)
+            + " éléments "
+            + pluralParticiple
+            + " affichés sur "
+            + observedTotal.ToString(CultureInfo.InvariantCulture)
+            + " observés au total.");
     }
 
     /// <summary>
@@ -260,14 +292,11 @@ internal static class GeneratedWritePreviewBuilder
         return "Contexte figé au preview : " + selection + ", " + view + ".";
     }
 
-    private static bool IsIntentional(ObservedWriteObject item)
-    {
-        return item.Kind is ObservedWriteKind.ParameterFilter or ObservedWriteKind.ViewTemplate;
-    }
-
     /// <summary>
-    /// First pane view: only create / modify / delete bullets. Criteria, appearance,
-    /// linked-model notes, and rollback status stay under View details.
+    /// First pane view: every observed create / modify / delete bullet, for every element kind.
+    /// Criteria, appearance, linked-model notes, and rollback status stay under View details.
+    /// This must only read "Aucun élément créé, modifié ou supprimé." when the three group lists
+    /// are genuinely all empty.
     /// </summary>
     private static IReadOnlyList<string> BuildPrimary(
         List<KeyValuePair<string, int>> created,
