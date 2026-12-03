@@ -71,7 +71,7 @@ public sealed class RunCSharpQueryMcpBoundaryTests
         Assert.False(result.EnumerateObject().Any());
         Assert.Equal("^[0-9a-f]{64}$", output.GetProperty("properties").GetProperty("source_sha256").GetProperty("pattern").GetString());
         Assert.Equal("^[0-9a-f]{64}$", output.GetProperty("properties").GetProperty("cache_key").GetProperty("pattern").GetString());
-        Assert.Equal(2, output.GetProperty("properties").GetProperty("policy_version").GetProperty("const").GetInt32());
+        Assert.Equal(3, output.GetProperty("properties").GetProperty("policy_version").GetProperty("const").GetInt32());
         Assert.Equal("success", output.GetProperty("properties").GetProperty("compile_outcome").GetProperty("const").GetString());
         Assert.Equal(0, output.GetProperty("properties").GetProperty("duration_ms").GetProperty("minimum").GetInt32());
         Assert.Equal(0, output.GetProperty("properties").GetProperty("result_characters").GetProperty("minimum").GetInt32());
@@ -79,7 +79,7 @@ public sealed class RunCSharpQueryMcpBoundaryTests
         var api = output.GetProperty("properties").GetProperty("revit_api");
         Assert.False(api.GetProperty("additionalProperties").GetBoolean());
         Assert.Equal("RevitAPI", api.GetProperty("properties").GetProperty("name").GetProperty("const").GetString());
-        Assert.Equal("26.5.0.0", api.GetProperty("properties").GetProperty("version").GetProperty("const").GetString());
+        Assert.Equal(new[] { "26.5.0.0", "26.5.10.0" }, api.GetProperty("properties").GetProperty("version").GetProperty("enum").EnumerateArray().Select(item => item.GetString()).ToArray());
     }
 
     [Theory]
@@ -89,7 +89,7 @@ public sealed class RunCSharpQueryMcpBoundaryTests
     [InlineData("compiler_path", "\"C:\\\\secret\"")]
     public async Task Unknown_input_field_is_invalid_before_routing(string property, string json)
     {
-        var client = Client(V26, P26, 27);
+        var client = Client(V26, P26, 29);
         var arguments = Arguments();
         arguments[property] = Json(json);
         var result = await Invoke(client, arguments);
@@ -100,19 +100,19 @@ public sealed class RunCSharpQueryMcpBoundaryTests
     [Fact]
     public async Task Missing_document_id_source_and_oversized_source_are_invalid_before_routing()
     {
-        var missingDocument = Client(V26, P26, 27);
+        var missingDocument = Client(V26, P26, 29);
         var withoutDocument = Arguments();
         withoutDocument.Remove("document_id");
         AssertInvalidRequest(await Invoke(missingDocument, withoutDocument));
         Assert.Equal(0, missingDocument.RunCSharpQueryCalls);
 
-        var missingSource = Client(V26, P26, 27);
+        var missingSource = Client(V26, P26, 29);
         var withoutSource = Arguments();
         withoutSource.Remove("source");
         AssertInvalidRequest(await Invoke(missingSource, withoutSource));
         Assert.Equal(0, missingSource.RunCSharpQueryCalls);
 
-        var oversized = Client(V26, P26, 27);
+        var oversized = Client(V26, P26, 29);
         var tooLong = Arguments();
         tooLong["source"] = Json("\"" + new string('a', 8001) + "\"");
         AssertInvalidRequest(await Invoke(oversized, tooLong));
@@ -120,16 +120,16 @@ public sealed class RunCSharpQueryMcpBoundaryTests
     }
 
     [Fact]
-    public async Task One_protocol_27_host_is_selected_and_a_protocol_25_host_is_not()
+    public async Task One_protocol_29_host_is_selected_and_a_protocol_25_host_is_not()
     {
-        var v26 = Client(V26, P26, 27);
+        var v26 = Client(V26, P26, 29);
         var v25 = Client(V25, P25, 25);
         var factory = Factory(new Dictionary<string, RecordingBridgeClient>(StringComparer.Ordinal)
         {
             [P26] = v26,
             [P25] = v25
         });
-        var outcome = await Service(factory, (V26, P26, 27), (V25, P25, 25)).ExecuteAsync(null, Request(), CancellationToken.None);
+        var outcome = await Service(factory, (V26, P26, 29), (V25, P25, 25)).ExecuteAsync(null, Request(), CancellationToken.None);
 
         Assert.True(outcome.IsSuccess);
         Assert.Equal([P26], factory.RequestedPipes);
@@ -142,19 +142,19 @@ public sealed class RunCSharpQueryMcpBoundaryTests
     }
 
     [Fact]
-    public async Task Two_protocol_27_hosts_require_an_instance_id()
+    public async Task Two_protocol_29_hosts_require_an_instance_id()
     {
-        var outcome = await Service(new RecordingBridgeClientFactory(), ("id-a", "pipe-a", 27), ("id-b", "pipe-b", 27))
+        var outcome = await Service(new RecordingBridgeClientFactory(), ("id-a", "pipe-a", 29), ("id-b", "pipe-b", 29))
             .ExecuteAsync(null, Request(), CancellationToken.None);
         Assert.Equal(McpToolErrorCodes.InstanceRequired, outcome.ErrorCode);
         Assert.Equal(["id-a", "id-b"], outcome.Candidates!.Select(candidate => candidate.InstanceId).ToArray());
     }
 
     [Fact]
-    public async Task Explicit_protocol_27_host_succeeds_and_forwards_only_document_and_source()
+    public async Task Explicit_protocol_29_host_succeeds_and_forwards_only_document_and_source()
     {
-        var client = Client(V26, P26, 27);
-        var outcome = await Service(client, V26, P26, 27).ExecuteAsync(V26, Request(), CancellationToken.None);
+        var client = Client(V26, P26, 29);
+        var outcome = await Service(client, V26, P26, 29).ExecuteAsync(V26, Request(), CancellationToken.None);
         Assert.True(outcome.IsSuccess);
         Assert.Equal(1, client.RunCSharpQueryCalls);
         Assert.Equal("doc", client.LastRunCSharpQueryRequest!.DocumentId);
@@ -167,14 +167,14 @@ public sealed class RunCSharpQueryMcpBoundaryTests
     [Fact]
     public async Task Explicit_protocol_25_host_reaches_handshake_and_is_protocol_incompatible()
     {
-        var v26 = Client(V26, P26, 27);
+        var v26 = Client(V26, P26, 29);
         var v25 = Client(V25, P25, 25);
         var factory = Factory(new Dictionary<string, RecordingBridgeClient>(StringComparer.Ordinal)
         {
             [P26] = v26,
             [P25] = v25
         });
-        var outcome = await Service(factory, (V26, P26, 27), (V25, P25, 25)).ExecuteAsync(V25, Request(), CancellationToken.None);
+        var outcome = await Service(factory, (V26, P26, 29), (V25, P25, 25)).ExecuteAsync(V25, Request(), CancellationToken.None);
 
         Assert.Equal(BridgeErrorCodes.ProtocolIncompatible, outcome.ErrorCode);
         Assert.Equal([P25], factory.RequestedPipes);
@@ -222,7 +222,7 @@ public sealed class RunCSharpQueryMcpBoundaryTests
     [Fact]
     public async Task Missing_explicit_instance_is_not_found()
     {
-        var outcome = await Service(Client(V26, P26, 27), V26, P26, 27).ExecuteAsync("missing", Request(), CancellationToken.None);
+        var outcome = await Service(Client(V26, P26, 29), V26, P26, 29).ExecuteAsync("missing", Request(), CancellationToken.None);
         Assert.Equal(McpToolErrorCodes.InstanceNotFound, outcome.ErrorCode);
     }
 
@@ -230,14 +230,14 @@ public sealed class RunCSharpQueryMcpBoundaryTests
     public async Task Handshake_identity_mismatch_is_unavailable_and_does_not_call_the_query()
     {
         var discovery = new FakeDiscovery();
-        discovery.Instances.Add(TestSupport.Ready(V26, P26, protocolVersion: 27));
+        discovery.Instances.Add(TestSupport.Ready(V26, P26, protocolVersion: 29));
         var factory = new RecordingBridgeClientFactory
         {
             Connect = (_, _, _) => Task.FromResult(new RecordingBridgeClient
             {
                 Handshake = (_, _) => Task.FromResult(TestSupport.CreateHandshake(
                     TestSupport.CreateRegistration("other", P26),
-                    selectedProtocolVersion: 27))
+                    selectedProtocolVersion: 29))
             })
         };
 
@@ -260,7 +260,7 @@ public sealed class RunCSharpQueryMcpBoundaryTests
             string text => text,
             _ => "null"
         };
-        var client = Client(V26, P26, 27, Json(json));
+        var client = Client(V26, P26, 29, Json(json));
         var arguments = Arguments();
         arguments["instance_id"] = Json($"\"{V26}\"");
         var result = await Invoke(client, arguments);
@@ -271,7 +271,7 @@ public sealed class RunCSharpQueryMcpBoundaryTests
         Assert.Equal(json, structured.GetProperty("result").GetRawText());
         Assert.Equal(Hash, structured.GetProperty("source_sha256").GetString());
         Assert.Equal(Cache, structured.GetProperty("cache_key").GetString());
-        Assert.Equal(2, structured.GetProperty("policy_version").GetInt32());
+        Assert.Equal(3, structured.GetProperty("policy_version").GetInt32());
         Assert.Equal("RevitAPI", structured.GetProperty("revit_api").GetProperty("name").GetString());
         Assert.Equal("26.5.0.0", structured.GetProperty("revit_api").GetProperty("version").GetString());
         Assert.Equal("success", structured.GetProperty("compile_outcome").GetString());
@@ -298,9 +298,9 @@ public sealed class RunCSharpQueryMcpBoundaryTests
     [InlineData(CapabilityErrorCodes.ExecutionTimeout)]
     public async Task Accepted_capability_errors_pass_through_the_application_service(string code)
     {
-        var client = Client(V26, P26, 27);
+        var client = Client(V26, P26, 29);
         client.RunCSharpQuery = (_, _, _) => throw new BridgeException(code, "The C# query could not be completed.");
-        var outcome = await Service(client, V26, P26, 27).ExecuteAsync(null, Request(), CancellationToken.None);
+        var outcome = await Service(client, V26, P26, 29).ExecuteAsync(null, Request(), CancellationToken.None);
         Assert.Equal(code, outcome.ErrorCode);
         Assert.Equal("The C# query could not be completed.", outcome.ErrorMessage);
         Assert.Null(outcome.Details);
@@ -318,7 +318,7 @@ public sealed class RunCSharpQueryMcpBoundaryTests
               "stack_trace": "at GeneratedQuery.Execute",
               "unexpected": "leak",
               "source_sha256": "ca37dfdba83278d4cd4babaefd2c7a52ef7c9ad5606339fcae2cd3e97c5f3fde",
-              "policy_version": 2,
+              "policy_version": 3,
               "revit_api": { "name": "RevitAPI", "version": "26.5.0.0", "path": "C:\\secret\\RevitAPI.dll" },
               "diagnostics": [
                 { "code": "CSHARP_QUERY_POLICY_REJECTED", "line": 1, "column": 8, "message": "Environment is outside the read-only query policy.", "source": "return Environment.TickCount;" },
@@ -327,7 +327,7 @@ public sealed class RunCSharpQueryMcpBoundaryTests
               "compile_outcome": "policy_rejected"
             }
             """);
-        var client = Client(V26, P26, 27);
+        var client = Client(V26, P26, 29);
         client.RunCSharpQuery = (_, _, _) => throw new BridgeException(
             "CSHARP_QUERY_POLICY_REJECTED",
             "The C# query could not be completed.",
@@ -338,7 +338,7 @@ public sealed class RunCSharpQueryMcpBoundaryTests
         Assert.Equal("The C# query could not be completed.", payload.GetProperty("message").GetString());
         var sanitized = payload.GetProperty("details");
         Assert.Equal("policy_rejected", sanitized.GetProperty("compile_outcome").GetString());
-        Assert.Equal(2, sanitized.GetProperty("policy_version").GetInt32());
+        Assert.Equal(3, sanitized.GetProperty("policy_version").GetInt32());
         Assert.Equal("RevitAPI", sanitized.GetProperty("revit_api").GetProperty("name").GetString());
         Assert.Equal("26.5.0.0", sanitized.GetProperty("revit_api").GetProperty("version").GetString());
         Assert.False(sanitized.GetProperty("revit_api").TryGetProperty("path", out _));
@@ -356,7 +356,7 @@ public sealed class RunCSharpQueryMcpBoundaryTests
     [Fact]
     public async Task Malformed_or_only_forbidden_details_are_omitted()
     {
-        var client = Client(V26, P26, 27);
+        var client = Client(V26, P26, 29);
         client.RunCSharpQuery = (_, _, _) => throw new BridgeException(
             "CSHARP_QUERY_DISABLED",
             "The C# query could not be completed.",
@@ -381,13 +381,13 @@ public sealed class RunCSharpQueryMcpBoundaryTests
     [Fact]
     public async Task Outer_timeout_uses_the_dedicated_budget_and_passes_the_bridge_timeout_code()
     {
-        var client = Client(V26, P26, 27);
+        var client = Client(V26, P26, 29);
         client.RunCSharpQuery = (_, timeout, _) =>
         {
             Assert.Equal(TimeSpan.FromSeconds(40), timeout);
             throw new BridgeException(CapabilityErrorCodes.ExecutionTimeout, "The Revit C# query request timed out.");
         };
-        var outcome = await Service(client, V26, P26, 27).ExecuteAsync(null, Request(), CancellationToken.None);
+        var outcome = await Service(client, V26, P26, 29).ExecuteAsync(null, Request(), CancellationToken.None);
         Assert.Equal(CapabilityErrorCodes.ExecutionTimeout, outcome.ErrorCode);
         Assert.Equal(TimeSpan.FromSeconds(40), client.LastRunCSharpQueryTimeout);
     }
@@ -395,9 +395,9 @@ public sealed class RunCSharpQueryMcpBoundaryTests
     [Fact]
     public async Task Unexpected_transport_failure_stays_unavailable()
     {
-        var client = Client(V26, P26, 27);
+        var client = Client(V26, P26, 29);
         client.RunCSharpQuery = (_, _, _) => throw new IOException("C:\\secret\\pipe");
-        var outcome = await Service(client, V26, P26, 27).ExecuteAsync(null, Request(), CancellationToken.None);
+        var outcome = await Service(client, V26, P26, 29).ExecuteAsync(null, Request(), CancellationToken.None);
         Assert.Equal(McpToolErrorCodes.InstanceUnavailable, outcome.ErrorCode);
         Assert.DoesNotContain("secret", outcome.ErrorMessage, StringComparison.Ordinal);
     }
@@ -421,7 +421,7 @@ public sealed class RunCSharpQueryMcpBoundaryTests
         Assert.Contains(".WithRunCSharpQueryTool()", serverHost, StringComparison.Ordinal);
         Assert.Contains(".WithPreviewGeneratedCSharpWriteTool()", serverHost, StringComparison.Ordinal);
         Assert.Contains(".WithApplyGeneratedCSharpWriteTool()", serverHost, StringComparison.Ordinal);
-        Assert.Equal(28, BridgeProtocol.CurrentVersion);
+        Assert.Equal(29, BridgeProtocol.CurrentVersion);
 
         var server = string.Join('\n', Directory.GetFiles(Path.Combine(root, "src", "BimIt.Revit.Server"), "*.cs").Select(File.ReadAllText));
         var project = File.ReadAllText(Path.Combine(root, "src", "BimIt.Revit.Server", "BimIt.Revit.Server.csproj"));
@@ -445,9 +445,9 @@ public sealed class RunCSharpQueryMcpBoundaryTests
 
     private static async Task AssertDetail(string code, string details, string property, string expected)
     {
-        var client = Client(V26, P26, 27);
+        var client = Client(V26, P26, 29);
         client.RunCSharpQuery = (_, _, _) => throw new BridgeException(code, "The C# query could not be completed.", Json(details));
-        var outcome = await Service(client, V26, P26, 27).ExecuteAsync(null, Request(), CancellationToken.None);
+        var outcome = await Service(client, V26, P26, 29).ExecuteAsync(null, Request(), CancellationToken.None);
         Assert.Equal(code, outcome.ErrorCode);
         Assert.NotNull(outcome.Details);
         Assert.Equal(expected, outcome.Details.Value.GetProperty(property).GetString());
@@ -491,13 +491,13 @@ public sealed class RunCSharpQueryMcpBoundaryTests
 
     private static async Task<CallToolResult> Invoke(RecordingBridgeClient client, IDictionary<string, JsonElement> arguments)
     {
-        var tool = RunCSharpQueryToolRegistration.Create(new RunCSharpQueryMcpTools(Service(client, V26, P26, 27)));
+        var tool = RunCSharpQueryToolRegistration.Create(new RunCSharpQueryMcpTools(Service(client, V26, P26, 29)));
         return await McpToolInvoke.InvokeAsync(tool, arguments);
     }
 
     private static ModelContextProtocol.Server.McpServerTool Tool()
     {
-        return RunCSharpQueryToolRegistration.Create(new RunCSharpQueryMcpTools(Service(Client(V26, P26, 27), V26, P26, 27)));
+        return RunCSharpQueryToolRegistration.Create(new RunCSharpQueryMcpTools(Service(Client(V26, P26, 29), V26, P26, 29)));
     }
 
     private static RunCSharpQueryApplicationService Service(RecordingBridgeClient client, string instanceId, string pipe, int protocol)
@@ -544,7 +544,7 @@ public sealed class RunCSharpQueryMcpBoundaryTests
             Result = result,
             SourceSha256 = Hash,
             CacheKey = Cache,
-            PolicyVersion = 2,
+            PolicyVersion = 3,
             RevitApi = new RunCSharpQueryApiIdentity { Name = "RevitAPI", Version = "26.5.0.0" },
             CompileOutcome = "success",
             DurationMs = 27,

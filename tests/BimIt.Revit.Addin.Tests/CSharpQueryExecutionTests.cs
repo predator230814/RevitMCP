@@ -334,7 +334,7 @@ public sealed class CSharpQueryExecutionTests
             Assert.DoesNotContain("PackageReference Include=\"Microsoft.CodeAnalysis", text, StringComparison.Ordinal);
         }
 
-        Assert.Equal(28, BridgeProtocol.CurrentVersion);
+        Assert.Equal(29, BridgeProtocol.CurrentVersion);
         var server = File.ReadAllText(Path.Combine(root, "src", "BimIt.Revit.Server", "ServerHost.cs"));
         Assert.Equal(25, Regex.Matches(server, @"\.With\w+Tool\(\)").Count);
         Assert.Contains(".WithRunCSharpQueryTool()", server, StringComparison.Ordinal);

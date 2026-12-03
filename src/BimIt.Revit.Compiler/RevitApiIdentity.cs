@@ -7,7 +7,7 @@ public sealed record RevitApiIdentity(string Name, string Version, string Public
 {
     public bool IsSupportedApiIdentity =>
         string.Equals(Name, CompilerProtocol.SupportedApiName, StringComparison.Ordinal)
-        && string.Equals(Version, CompilerProtocol.SupportedApiVersion, StringComparison.Ordinal);
+        && CompilerProtocol.SupportedApiVersions.Contains(Version, StringComparer.Ordinal);
 
     public bool Matches(RevitApiIdentity other)
     {

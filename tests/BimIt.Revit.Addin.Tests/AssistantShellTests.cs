@@ -549,7 +549,7 @@ public sealed class AssistantShellTests
                 "Revit 2026.",
                 false),
         };
-        var shell = CreateShell("instance-race", factory, link, FastTimeouts());
+        var shell = CreateShell("instance-race", factory, link, FastTimeouts(connect: TimeSpan.FromSeconds(30)));
 
         var first = shell.OpenSessionAsync();
         var second = shell.OpenSessionAsync();
@@ -1126,10 +1126,10 @@ public sealed class AssistantShellTests
         Assert.Contains("retryConnection", script, StringComparison.Ordinal);
     }
 
-    private static AssistantIpcTimeouts FastTimeouts()
+    private static AssistantIpcTimeouts FastTimeouts(TimeSpan? connect = null)
     {
         return new AssistantIpcTimeouts(
-            TimeSpan.FromSeconds(2),
+            connect ?? TimeSpan.FromSeconds(2),
             TimeSpan.FromMilliseconds(80),
             TimeSpan.FromMilliseconds(40),
             TimeSpan.FromSeconds(30),

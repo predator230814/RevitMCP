@@ -6,18 +6,42 @@ public static class CompilerProtocol
 {
     public const int ContractVersion = 1;
 
-    public const int PolicyVersion = 2;
+    /// <summary>
+    /// CAP-0020 read policy. Version 3 (2026-12-03, PR #144) adds the ParameterUtils Download* denials and the reviewed
+    /// RevitAPI identity set. Version 2 was the policy through protocol 27 and 28.
+    /// </summary>
+    public const int PolicyVersion = 3;
+
+    /// <summary>Historical CAP-0020 policy (BRIDGE-0023, protocol 27). Current binaries do not compile it.</summary>
+    public const int HistoricalReadPolicyVersion2 = 2;
 
     /// <summary>
     /// Production generated C# write policy. Must not be accepted by the read-only CAP-0020 compiler path.
+    /// Version 4 (2026-12-03, PR #144) adds the ParameterUtils Download* denials and the reviewed RevitAPI identity set.
+    /// Policy numbers 1 (historical write) and 2 (historical read) are reserved and never reused: the CompilerHost
+    /// dispatches on the number alone, and a historical request must fail closed rather than match a current mode.
     /// </summary>
-    public const int GeneratedCSharpWritePolicyVersion = 1;
+    public const int GeneratedCSharpWritePolicyVersion = 4;
+
+    /// <summary>Historical CAP-0021 write policy (ADR-0029, protocol 28). Current binaries do not compile it.</summary>
+    public const int HistoricalWritePolicyVersion1 = 1;
+
+    /// <summary>Numbers that belonged to earlier policies. A current CompilerHost rejects them for both modes.</summary>
+    public static readonly IReadOnlyList<int> ReservedPolicyVersions = [HistoricalWritePolicyVersion1, HistoricalReadPolicyVersion2];
 
     public const string ContractName = "revit.run_csharp_query";
 
     public const string SupportedApiName = "RevitAPI";
 
-    public const string SupportedApiVersion = "26.5.0.0";
+    /// <summary>
+    /// Reviewed RevitAPI assembly versions. A loaded API is accepted only when its name and exact version
+    /// are listed here. The Addin and CompilerHost still require exact identity equality (name, version,
+    /// public key token, length) between the loaded assembly and the compiler reference, so listing a
+    /// version never lets a different build of it through.
+    /// 26.5.10.0 (file version 26.5.10.38) was reviewed on 2026-12-03 against the 26.4.10 reference: four
+    /// additive ParameterUtils members, the Download* ones are denied by policy as external-resource effects.
+    /// </summary>
+    public static readonly IReadOnlyList<string> SupportedApiVersions = ["26.5.0.0", "26.5.10.0"];
 
     /// <summary>
     /// CAP-0020 read source ceiling. Generated write uses <see cref="MaxGeneratedWriteSourceCharacters"/>.

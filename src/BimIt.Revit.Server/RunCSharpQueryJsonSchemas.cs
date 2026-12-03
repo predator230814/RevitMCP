@@ -28,14 +28,14 @@ internal static class RunCSharpQueryJsonSchemas
             "result": {},
             "source_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
             "cache_key": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
-            "policy_version": { "type": "integer", "const": 2 },
+            "policy_version": { "type": "integer", "const": 3 },
             "revit_api": {
               "type": "object",
               "additionalProperties": false,
               "required": ["name", "version"],
               "properties": {
                 "name": { "type": "string", "const": "RevitAPI" },
-                "version": { "type": "string", "const": "26.5.0.0" }
+                "version": { "type": "string", "enum": ["26.5.0.0", "26.5.10.0"] }
               }
             },
             "compile_outcome": { "type": "string", "const": "success" },

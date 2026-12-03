@@ -137,7 +137,9 @@ public sealed class AssistantMarkdownTests
             "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self' data:",
             page,
             StringComparison.Ordinal);
-        Assert.Contains("<script src=\"assistant-markdown.js\"></script>", page, StringComparison.Ordinal);
+        // PR #142 added a cache-busting query (assistant-markdown.js?rev=...). The renderer must still be
+        // one local, same-origin script under the CSP above.
+        Assert.Single(Regex.Matches(page, "<script src=\"assistant-markdown\\.js(\\?rev=[A-Za-z0-9.\\-]+)?\"></script>"));
         Assert.DoesNotContain("assistant-markdown.js", approval, StringComparison.Ordinal);
         Assert.Contains("public const bool HostObjectsAllowed = false;", policy, StringComparison.Ordinal);
         Assert.Contains("public const bool DevToolsEnabled = false;", policy, StringComparison.Ordinal);

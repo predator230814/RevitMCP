@@ -27,6 +27,25 @@ switch (mode)
     case "mismatch":
         Write(Success(ReadRequest(), corrupt: true));
         return 0;
+    case "historical-read-policy":
+    case "historical-write-policy":
+    {
+        // A CompilerHost from before this change. It knows policy 2 (read) or 1 (write) and answers with it.
+        var request = ReadRequest();
+        var historical = mode == "historical-read-policy" ? 2 : 1;
+        Write(new CompilerResponse
+        {
+            ContractVersion = request.ContractVersion,
+            Outcome = CompilerOutcomes.Success,
+            PolicyVersion = historical,
+            SourceSha256 = CompilerHashes.SourceSha256(request.Source),
+            CacheKey = CompilerHashes.CacheKey(request.Source, request.RevitApi, historical),
+            RevitApi = request.RevitApi,
+            Diagnostics = [],
+            Pe = Success(request, corrupt: false).Pe
+        });
+        return 0;
+    }
     default:
         Write(Success(ReadRequest(), corrupt: false));
         return 0;

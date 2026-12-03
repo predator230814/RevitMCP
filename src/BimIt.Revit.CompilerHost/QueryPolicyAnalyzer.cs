@@ -52,6 +52,21 @@ internal static class QueryPolicyAnalyzer
         "WorksharingUtils"
     };
 
+    /// <summary>
+    /// Members that reach a cloud service and can create a shared parameter in the host. Matched on the resolved
+    /// member symbol (declaring type and name, every overload), so a direct call, a method group, and a delegate
+    /// conversion are all denied. Denied for CAP-0020 and CAP-0021. The same names on another type are not affected.
+    /// </summary>
+    private static readonly Dictionary<string, HashSet<string>> ForbiddenNetworkMembers = new(StringComparer.Ordinal)
+    {
+        ["Autodesk.Revit.DB.ParameterUtils"] = new(StringComparer.Ordinal)
+        {
+            "DownloadParameter",
+            "DownloadParameterOptions",
+            "DownloadCompanyName"
+        }
+    };
+
     private static readonly Dictionary<string, HashSet<string>> ForbiddenDeclaredMembers = new(StringComparer.Ordinal)
     {
         ["Autodesk.Revit.DB.Electrical.ElectricalSystem"] = new(StringComparer.Ordinal)
@@ -357,6 +372,12 @@ internal static class QueryPolicyAnalyzer
             && symbol.Name is "Reload" or "Unload" or "Load" or "LoadFrom")
         {
             Add(found, seen, location, symbol.Name + " is outside the read-only query policy.");
+        }
+
+        if (ForbiddenNetworkMembers.TryGetValue(owner.OriginalDefinition.ToDisplayString(), out var networkMembers)
+            && networkMembers.Contains(symbol.Name))
+        {
+            Add(found, seen, location, owner.Name + "." + symbol.Name + " reaches a cloud service and is outside the read-only query policy.");
         }
 
         var declaredName = owner.OriginalDefinition.ToDisplayString();
