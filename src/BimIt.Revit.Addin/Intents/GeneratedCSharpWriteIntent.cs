@@ -17,6 +17,12 @@ internal sealed class GeneratedCSharpWriteIntent
 
     public required int ChangeGeneration { get; init; }
 
+    /// <summary>
+    /// ADR-0030 trusted execution context frozen at preview: identities only. Bound into the intent
+    /// fingerprint. Apply resolves fresh objects from it and never recaptures the live selection or view.
+    /// </summary>
+    public required GeneratedWriteContextSnapshot Context { get; init; }
+
     /// <summary>Host DocumentChanged added count captured during preview (authoritative for apply verify).</summary>
     public required int ExpectedAdded { get; init; }
 

@@ -1,12 +1,14 @@
 # BIM-IT Revit MCP Current State
 
-_Last updated: 2026-12-02_
+_Last updated: 2026-12-03_
 
-## Read this first (2026-12-02)
+## Read this first (2026-12-03)
+
+**Trusted Revit execution context (ADR-0030, PR #143, Proposed).** Generated write also receives native `IReadOnlyList<Element> selectedElements` and `View activeView`, captured by the Addin immediately before preview, frozen as identities (document id, active view ref, CAP-0010-ordered selected refs, digest), bound into the intent fingerprint (schema 2), and resolved fresh for apply without recapture. Linked or subelement selections fail closed (`context_unavailable`); missing identities fail closed (`CSHARP_WRITE_CONTEXT_STALE`). Write policy **5** rejects `doc.ActiveView` in favor of `activeView`. Bridge protocol **30** ([BRIDGE-0026](bridge/BRIDGE-0026-generated-csharp-write-context-protocol.md)); a full host advertises `[30, 29, 25, …, 1]`. Generated write is 30 only; CAP-0020 read policy 3 runs on 29 and 30. Policy numbers 1, 2 and 4 are reserved. MCP request schemas and the 25-tool count are unchanged. Live validation: [CAP_0021_TRUSTED_EXECUTION_CONTEXT_VALIDATION.md](CAP_0021_TRUSTED_EXECUTION_CONTEXT_VALIDATION.md).
 
 **Supported Revit API (2026-12-03).** Generated C# (CAP-0020 read and CAP-0021 write) accepts loaded `RevitAPI` 26.5.0.0 and 26.5.10.0. Versions: CAP-0020 read policy **3**, CAP-0021 write policy **4**, Bridge protocol **29** advertised as `[29, 25, ..., 1]` ([BRIDGE-0025](bridge/BRIDGE-0025-csharp-policy-v3-protocol.md)). 27 and 28 are historical, so a mixed old/new Server and Addin share only 25 and run no generated C#. Every overload of `ParameterUtils.DownloadParameter`, `DownloadParameterOptions` and `DownloadCompanyName` is denied on all supported identities. The Revit 2026.5 update to 26.5.10.0 had made every generated C# call return `CSHARP_QUERY_API_UNSUPPORTED`. Exact identity matching and the gate are unchanged; see [CAP-0020](capabilities/CAP-0020-bounded-generated-csharp-read.md) "Supported API identities". Live READ/WRITE validation on 26.5.10.0 is recorded in [CAP_0020_0021_REVIT_API_26_5_10_VALIDATION.md](CAP_0020_0021_REVIT_API_26_5_10_VALIDATION.md).
 
-Production `tools/list` is **25**. Current binaries advertise Bridge protocol **28** when the generated-C# write service is composed with the full prefix ([BRIDGE-0024](bridge/BRIDGE-0024-generated-csharp-write-protocol.md)): `[28, 27, 25, …, 1]`. Protocol 26 remains historical and is not advertised.
+Production `tools/list` is **25**. The paragraphs below in this section were written for protocol 28 (2026-12-02); current numbers are above. Protocols 26, 27 and 28 are historical and not advertised.
 
 [CAP-0020](capabilities/CAP-0020-bounded-generated-csharp-read.md) remains the **read** long tail (`revit_run_csharp_query`, policy v2, loop budget 10_000). It is available on negotiated 27 and 28. The Assistant does not expose that tool to the model as a first-class write path.
 

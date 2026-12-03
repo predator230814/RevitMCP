@@ -132,6 +132,12 @@
       linked.textContent = message.linkedLine;
       details.appendChild(linked);
     }
+    if (typeof message.contextLine === "string" && message.contextLine) {
+      var context = document.createElement("p");
+      context.style.whiteSpace = "pre-line";
+      context.textContent = message.contextLine;
+      details.appendChild(context);
+    }
     if (typeof message.rollbackLine === "string" && message.rollbackLine) {
       var rollback = document.createElement("p");
       rollback.style.whiteSpace = "pre-line";

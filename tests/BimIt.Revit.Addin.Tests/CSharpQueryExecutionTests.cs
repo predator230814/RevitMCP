@@ -206,7 +206,8 @@ public sealed class CSharpQueryExecutionTests
         Assert.Contains("GeneratedCSharpWriteLimits.LoopCharges", preview, StringComparison.Ordinal);
         Assert.Contains("GeneratedCSharpWriteLimits.LoopCharges", apply, StringComparison.Ordinal);
         Assert.DoesNotContain("CSharpQueryLimits", generatedWrite, StringComparison.Ordinal);
-        Assert.Equal(2, generatedWrite.Split("CSharpQueryExecutionKernel.Execute(").Length - 1);
+        Assert.Equal(2, generatedWrite.Split("CSharpQueryExecutionKernel.ExecuteWrite(").Length - 1);
+        Assert.Equal(0, generatedWrite.Split("CSharpQueryExecutionKernel.Execute(").Length - 1);
     }
 
     [Fact]
@@ -334,7 +335,7 @@ public sealed class CSharpQueryExecutionTests
             Assert.DoesNotContain("PackageReference Include=\"Microsoft.CodeAnalysis", text, StringComparison.Ordinal);
         }
 
-        Assert.Equal(29, BridgeProtocol.CurrentVersion);
+        Assert.Equal(30, BridgeProtocol.CurrentVersion);
         var server = File.ReadAllText(Path.Combine(root, "src", "BimIt.Revit.Server", "ServerHost.cs"));
         Assert.Equal(25, Regex.Matches(server, @"\.With\w+Tool\(\)").Count);
         Assert.Contains(".WithRunCSharpQueryTool()", server, StringComparison.Ordinal);

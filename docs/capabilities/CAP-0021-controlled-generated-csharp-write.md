@@ -4,7 +4,8 @@
 - Operation class: Controlled write
 - Date: 2026-12-01
 - Architecture: [ADR-0029](../adr/ADR-0029-controlled-generated-csharp-write-executor.md). Complements [ADR-0028](../adr/ADR-0028-bounded-generated-csharp-read-executor.md) / [CAP-0020](CAP-0020-bounded-generated-csharp-read.md) (read long tail). Admission order remains [ADR-0027](../adr/ADR-0027-layered-revit-capability-admission.md).
-- Bridge: `revit.preview_csharp_write` and `revit.apply_csharp_write` on protocol 28 ([BRIDGE-0024](../bridge/BRIDGE-0024-generated-csharp-write-protocol.md)).
+- Bridge: `revit.preview_csharp_write` and `revit.apply_csharp_write` on protocol 30 ([BRIDGE-0026](../bridge/BRIDGE-0026-generated-csharp-write-context-protocol.md), trusted execution context). Protocol 29 ([BRIDGE-0025](../bridge/BRIDGE-0025-csharp-policy-v3-protocol.md), write policy 4) is no longer valid for generated write. Accepted on protocol 28 ([BRIDGE-0024](../bridge/BRIDGE-0024-generated-csharp-write-protocol.md)), now historical and not advertised.
+- Extension: [ADR-0030](../adr/ADR-0030-trusted-revit-execution-context-for-generated-write.md) (Proposed, 2026-12-03) adds `selectedElements` and `activeView`.
 - MCP: `revit_preview_csharp_write` and `revit_apply_csharp_write`. Production `tools/list` is 25. BIM-IT Assistant exposes preview only; apply is not model-controlled.
 - Evidence: [CAP_0021_GENERATED_CSHARP_WRITE_VALIDATION.md](../CAP_0021_GENERATED_CSHARP_WRITE_VALIDATION.md). Historical spike notes remain under `spikes/csharp-write-spike/`.
 
@@ -42,7 +43,7 @@ Arguments:
 | `source` | yes | C# method body. No class, no project, no using directives. |
 | `instance_id` | no | Same routing rule as other Revit tools. |
 
-Host-visible names inside `source`: `doc`, `elementRef`, and cooperative `charge`. No `UIDocument`. Fixed host usings match the write compiler contract.
+Host-visible names inside `source`: `doc`, `elementRef`, `selectedElements`, `activeView`, and cooperative `charge`. No `UIDocument`. Fixed host usings match the write compiler contract. `selectedElements` and `activeView` were added on 2026-12-03 by [ADR-0030](../adr/ADR-0030-trusted-revit-execution-context-for-generated-write.md); see "Trusted execution context" below. The protocol-28 contract had only `doc`, `elementRef`, and `charge`.
 
 BIM-IT Assistant may expose this tool when the session allows controlled writes.
 
@@ -50,9 +51,50 @@ BIM-IT Assistant may expose this tool when the session allows controlled writes.
 
 Applies an already-approved intent by `intent_ref` only. External MCP clients cannot fabricate approval. In BIM-IT Assistant interactive flow, Approve in Revit applies the exact approved artefact immediately; the model does not call apply. If auto-apply already consumed the approval, a later apply call fails closed (approval consumed / no replay).
 
+## Trusted execution context
+
+Added 2026-12-03 by [ADR-0030](../adr/ADR-0030-trusted-revit-execution-context-for-generated-write.md) (Product Owner decision B2). Bridge protocol 30 ([BRIDGE-0026](../bridge/BRIDGE-0026-generated-csharp-write-context-protocol.md)). Live validation is pending: [CAP_0021_TRUSTED_EXECUTION_CONTEXT_VALIDATION.md](../CAP_0021_TRUSTED_EXECUTION_CONTEXT_VALIDATION.md).
+
+Generated write entry contract (write policy 5):
+
+```csharp
+object Execute(Document doc, Func<Element, string> elementRef,
+               IReadOnlyList<Element> selectedElements, View activeView, Action charge)
+```
+
+| Input | Source | Semantics |
+| --- | --- | --- |
+| `selectedElements` | `UIDocument.Selection.GetElementIds()` in the host, captured by the Addin immediately before preview | Native host `Element` objects, unique, ordered by ADR-0006 `element_ref` (ordinal, as CAP-0010). Read-only list. Full selection, no 100-element limit, no truncation. Empty is valid and is not a document-wide fallback. |
+| `activeView` | `UIDocument.ActiveView`, captured at the same time | Native `View`. Missing, invalid, or template view fails closed. |
+
+Rules:
+
+- The intent stores identities only: document id, active view ref, sorted selected refs, and a SHA-256 digest. The digest is part of the intent fingerprint (schema 2), so approval binds the context.
+- Preview and apply execute against fresh objects resolved from those identities with `Document.GetElement(element_ref)`. Apply never reads the live selection or the live active view. Changing either after preview does not redirect the approved operation.
+- Existing document freshness checks run first and are unchanged. An identity that no longer resolves fails closed with `CSHARP_WRITE_CONTEXT_STALE` before approval is consumed and again before the apply transaction opens.
+- A selection with a linked-model element or a subelement/face/edge reference (from `Selection.GetReferences()`) fails closed at preview with status `context_unavailable` (`CSHARP_WRITE_CONTEXT_UNAVAILABLE`, `repair_allowed = false`). A linked child selection is never reinterpreted as the link instance.
+- Write source must use `activeView`. `Document.ActiveView` is rejected by write policy 5 with a diagnostic naming `activeView`. CAP-0020 read still allows it.
+- The selection is context, not an authorization boundary. The source keeps its existing host-document capabilities.
+- The preview result adds `selected_count` and `active_view_ref`. Its lines and the approval pane state the frozen context ("Contexte figé au preview : …").
+
+Example:
+
+```csharp
+int count = 0;
+foreach (var element in selectedElements)
+{
+    if (element.Pinned)
+    {
+        element.Pinned = false;
+        count++;
+    }
+}
+return new { unpinned = count };
+```
+
 ## Policy
 
-`GeneratedCSharpWritePolicyVersion = 1`.
+`GeneratedCSharpWritePolicyVersion = 5` ([ADR-0030](../adr/ADR-0030-trusted-revit-execution-context-for-generated-write.md), protocol 30): write policy 4 (PR #144: policy 1 below plus the `ParameterUtils.Download*` denials) plus the trusted execution context entry contract and the `Document.ActiveView` denial. Numbers 1, 2 and 4 are reserved because the CompilerHost dispatches on the number alone; 3 is the read policy. Accepted on 2026-12-01 as `GeneratedCSharpWritePolicyVersion = 1`.
 
 Generally allowed: host-document transactional mutations compatible with preview/rollback (create/modify/delete Revit objects, parameters, views/templates, filters, graphic overrides, and similar host-model work).
 
@@ -78,7 +120,7 @@ Assistant repair budgets apply to one BIM-IT Assistant turn. They are not execut
 - At most six preview attempts.
 - At most eight exact `revit_api.symbols` reads during repair after the write workflow is engaged.
 
-Generated-write policy is **4** since 2026-12-03 (PR #144, Bridge protocol 29, [BRIDGE-0025](../bridge/BRIDGE-0025-csharp-policy-v3-protocol.md)): policy 1 plus the `ParameterUtils.Download*` denials. Protocol 28 and policy 1 are historical.
+Generated-write policy was **4** from PR #144 until ADR-0030 (now **5**, protocol 30) (PR #144, Bridge protocol 29, [BRIDGE-0025](../bridge/BRIDGE-0025-csharp-policy-v3-protocol.md)): policy 1 plus the `ParameterUtils.Download*` denials. Protocol 28 and policy 1 are historical.
 
 Supported API identity is `RevitAPI` 26.5.0.0 or 26.5.10.0 (since 2026-12-03, see [CAP-0020](CAP-0020-bounded-generated-csharp-read.md) "Supported API identities"). An intent is bound to the exact identity it was compiled and previewed on, and apply refuses it if the loaded API no longer matches. That is the compiler identity, not a size or time budget.
 

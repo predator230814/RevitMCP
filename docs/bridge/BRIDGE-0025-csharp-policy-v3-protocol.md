@@ -50,4 +50,4 @@ A Revit session that composes the C# query service advertises `[29, 25, …]` wh
 
 ## Interaction with PR #143
 
-PR #143 (trusted execution context, ADR-0030) currently proposes write policy 3 and protocol 29. Once this change merges those numbers are taken (3 is the read policy, 4 is write policy 4, 29 is this protocol). On rebase, #143 needs: write policy **5**, protocol **30**, `SupportsGeneratedCSharpWrite = {30}`, `SupportsRunCSharpQuery = {29, 30}`, advertisement `[30, 25, …]`, its BRIDGE document renumbered **BRIDGE-0026**, and ADR-0030 text updated to say write policy 5. Policy numbers 1 and 2 stay reserved. #143 has not been modified. #143 has not been modified.
+Implemented by PR #143 as [BRIDGE-0026](BRIDGE-0026-generated-csharp-write-context-protocol.md): write policy 5, protocol 30, `SupportsGeneratedCSharpWrite = {30}`, `SupportsRunCSharpQuery = {29, 30}`, advertisement `[30, 29, 25, …]`. Policy numbers 1, 2 and 4 are reserved. From then on, generated write on protocol 29 (write policy 4) is historical; CAP-0020 on 29 is unchanged.

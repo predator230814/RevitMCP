@@ -380,6 +380,11 @@ internal static class QueryPolicyAnalyzer
             Add(found, seen, location, owner.Name + "." + symbol.Name + " reaches a cloud service and is outside the read-only query policy.");
         }
 
+        if (_allowHostMutation && IsLiveActiveView(symbol, owner))
+        {
+            Add(found, seen, location, LiveActiveViewMessage);
+        }
+
         var declaredName = owner.OriginalDefinition.ToDisplayString();
         if (!_allowHostMutation
             && ForbiddenDeclaredMembers.TryGetValue(declaredName, out var declaredMembers)
@@ -394,6 +399,21 @@ internal static class QueryPolicyAnalyzer
         {
             Add(found, seen, location, "event subscription is outside the read-only query policy.");
         }
+    }
+
+    internal const string LiveActiveViewMessage =
+        "Document.ActiveView is outside the generated C# write policy. Use the injected activeView variable, which is the view captured when the preview started.";
+
+    /// <summary>
+    /// ADR-0030: generated write receives the active view frozen at preview. Reading the live
+    /// <c>Document.ActiveView</c> would let apply act on whichever view has focus at approval time.
+    /// CAP-0020 read keeps its policy and still allows the property.
+    /// </summary>
+    private static bool IsLiveActiveView(ISymbol symbol, INamedTypeSymbol owner)
+    {
+        return symbol is IPropertySymbol { Name: "ActiveView" }
+            && owner.Name == "Document"
+            && owner.ContainingNamespace?.ToDisplayString() == "Autodesk.Revit.DB";
     }
 
     private static void RejectRevitPropertyWrite(

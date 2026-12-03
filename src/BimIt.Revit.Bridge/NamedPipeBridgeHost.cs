@@ -432,9 +432,14 @@ public sealed class NamedPipeBridgeHost : IAsyncDisposable
             && queryFamilyTypes is not null
             && queryParameterBindings is not null
             && readOperations is not null;
-        if (fullPrefix && runCSharpQuery is not null)
+        if (fullPrefix && runCSharpQuery is not null && generatedCSharpWrite is not null)
         {
             versions = BridgeProtocol.SupportedVersions;
+        }
+        else if (fullPrefix && runCSharpQuery is not null)
+        {
+            // Read policy 3 only: never advertise the execution-context write contract without the write service.
+            versions = BridgeProtocol.CSharpPolicyV3Versions;
         }
         else if (fullPrefix)
         {

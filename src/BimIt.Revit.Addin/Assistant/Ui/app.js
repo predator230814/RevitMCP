@@ -258,6 +258,7 @@ function fillApprovalDetails(details, approval) {
     addTargetList(details, approval);
     addPreviewLines(details, approval.warnings);
     addPreviewBlock(details, approval.linkedLine);
+    addPreviewBlock(details, approval.contextLine);
     addPreviewBlock(details, approval.rollbackLine);
     if (Array.isArray(approval.indirectImpact) && approval.indirectImpact.length) {
       const indirect = document.createElement("details");

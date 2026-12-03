@@ -775,6 +775,7 @@ public sealed class GeneratedWritePreviewTests
             PolicyVersion = CompilerProtocol.GeneratedCSharpWritePolicyVersion,
             Api = new RevitApiIdentity("RevitAPI", "26.5.0.0", "none", 1),
             ChangeGeneration = 0,
+            Context = GeneratedWriteContextFixtures.Snapshot(),
             ExpectedAdded = 0,
             ExpectedDeleted = 0,
             ScriptResult = "{}",

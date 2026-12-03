@@ -53,6 +53,9 @@ internal sealed class GeneratedWritePreview
 
     public required string LinkedLine { get; init; }
 
+    /// <summary>ADR-0030 frozen execution context, stated for the person who approves.</summary>
+    public string? ContextLine { get; init; }
+
     public required string RollbackLine { get; init; }
 
     public required bool RolledBack { get; init; }
@@ -129,6 +132,11 @@ internal sealed class GeneratedWritePreview
             lines.Add(TargetsLabel);
         }
 
+        if (!string.IsNullOrEmpty(ContextLine))
+        {
+            lines.Add(ContextLine);
+        }
+
         foreach (var warning in Warnings)
         {
             lines.Add(warning);
@@ -152,7 +160,8 @@ internal static class GeneratedWritePreviewBuilder
         IReadOnlyList<ObservedWriteObject> deleted,
         string? proposalJson,
         bool otherDocumentsUnchanged,
-        long? analysisMilliseconds = null)
+        long? analysisMilliseconds = null,
+        string? contextLine = null)
     {
         var proposal = GeneratedWriteProposalParser.Parse(proposalJson);
         var intentionalCreated = created.Where(IsIntentional).ToList();
@@ -226,10 +235,29 @@ internal static class GeneratedWritePreviewBuilder
             TargetsLabel = targetsLabel,
             Warnings = proposal.Warnings,
             LinkedLine = Linked(proposal.LinkedSource, otherDocumentsUnchanged),
+            ContextLine = contextLine,
             RollbackLine = RollbackText,
             RolledBack = true,
             AnalysisMilliseconds = analysisMilliseconds is > 0 ? analysisMilliseconds : null,
         };
+    }
+
+    /// <summary>
+    /// States the ADR-0030 frozen context: apply uses this selection and view even if the person
+    /// changes them in Revit before approving.
+    /// </summary>
+    public static string ContextLine(int selectedCount, string? activeViewName)
+    {
+        var selection = selectedCount switch
+        {
+            0 => "aucun élément sélectionné",
+            1 => "1 élément sélectionné",
+            _ => selectedCount.ToString(CultureInfo.InvariantCulture) + " éléments sélectionnés",
+        };
+        var view = string.IsNullOrWhiteSpace(activeViewName)
+            ? "vue active capturée"
+            : "vue active « " + activeViewName.Trim() + " »";
+        return "Contexte figé au preview : " + selection + ", " + view + ".";
     }
 
     private static bool IsIntentional(ObservedWriteObject item)

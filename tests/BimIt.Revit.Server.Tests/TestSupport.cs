@@ -47,7 +47,8 @@ internal static class TestSupport
             AddinVersion = registration.AddinVersion,
             SupportedProtocolVersions = selectedProtocolVersion switch
             {
-                BridgeProtocol.CSharpPolicyV3Version => BridgeProtocol.SupportedVersions,
+                BridgeProtocol.GeneratedCSharpWriteContextVersion => BridgeProtocol.SupportedVersions,
+                BridgeProtocol.CSharpPolicyV3Version => BridgeProtocol.CSharpPolicyV3Versions,
                 BridgeProtocol.GeneratedCSharpWriteVersion => BridgeProtocol.GeneratedCSharpWriteVersions,
                 BridgeProtocol.RunCSharpQueryPolicyV2Version => BridgeProtocol.RunCSharpQueryPolicyV2Versions,
                 BridgeProtocol.RunCSharpQueryVersion => BridgeProtocol.RunCSharpQueryVersions,

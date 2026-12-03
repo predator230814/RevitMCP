@@ -34,7 +34,8 @@ public sealed class BridgeProtocolTests
     [InlineData(27, true)]
     [InlineData(28, true)]
     [InlineData(29, true)]
-    [InlineData(30, false)]
+    [InlineData(30, true)]
+    [InlineData(31, false)]
     public void Get_context_support_is_an_explicit_set(int version, bool expected)
     {
         Assert.Equal(expected, BridgeProtocol.SupportsGetContext(version));
@@ -70,7 +71,8 @@ public sealed class BridgeProtocolTests
     [InlineData(27, true)]
     [InlineData(28, true)]
     [InlineData(29, true)]
-    [InlineData(30, false)]
+    [InlineData(30, true)]
+    [InlineData(31, false)]
     public void Query_elements_support_is_an_explicit_set(int version, bool expected)
     {
         Assert.Equal(expected, BridgeProtocol.SupportsQueryElements(version));
@@ -106,7 +108,8 @@ public sealed class BridgeProtocolTests
     [InlineData(27, true)]
     [InlineData(28, true)]
     [InlineData(29, true)]
-    [InlineData(30, false)]
+    [InlineData(30, true)]
+    [InlineData(31, false)]
     public void Get_elements_support_is_an_explicit_set(int version, bool expected)
     {
         Assert.Equal(expected, BridgeProtocol.SupportsGetElements(version));
@@ -142,7 +145,8 @@ public sealed class BridgeProtocolTests
     [InlineData(27, true)]
     [InlineData(28, true)]
     [InlineData(29, true)]
-    [InlineData(30, false)]
+    [InlineData(30, true)]
+    [InlineData(31, false)]
     public void Describe_parameters_support_is_an_explicit_set(int version, bool expected)
     {
         Assert.Equal(expected, BridgeProtocol.SupportsDescribeParameters(version));
@@ -178,7 +182,8 @@ public sealed class BridgeProtocolTests
     [InlineData(27, true)]
     [InlineData(28, true)]
     [InlineData(29, true)]
-    [InlineData(30, false)]
+    [InlineData(30, true)]
+    [InlineData(31, false)]
     public void Get_parameter_values_support_is_an_explicit_set(int version, bool expected)
     {
         Assert.Equal(expected, BridgeProtocol.SupportsGetParameterValues(version));
@@ -187,7 +192,7 @@ public sealed class BridgeProtocolTests
     [Fact]
     public void Current_supported_versions_are_explicit_and_ordered()
     {
-        Assert.Equal(29, BridgeProtocol.CurrentVersion);
+        Assert.Equal(30, BridgeProtocol.CurrentVersion);
         Assert.Equal(new[] { 1 }, BridgeProtocol.HandshakeOnlyVersions);
         Assert.Equal(new[] { 2, 1 }, BridgeProtocol.GetContextVersions);
         Assert.Equal(new[] { 3, 2, 1 }, BridgeProtocol.QueryElementsVersions);
@@ -213,7 +218,9 @@ public sealed class BridgeProtocolTests
         Assert.Equal(new[] { 24, 23, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1 }, BridgeProtocol.ReadOperationsVersions);
         Assert.Equal(new[] { 25, 24, 23, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1 }, BridgeProtocol.QueryElementPredicatesVersions);
         Assert.Equal(new[] { 26, 25, 24, 23, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1 }, BridgeProtocol.RunCSharpQueryVersions);
-        Assert.Equal(new[] { 29 }.Concat(BridgeProtocol.QueryElementPredicatesVersions), BridgeProtocol.SupportedVersions);
+        Assert.Equal(new[] { 30, 29 }.Concat(BridgeProtocol.QueryElementPredicatesVersions), BridgeProtocol.SupportedVersions);
+        Assert.Equal(new[] { 29 }.Concat(BridgeProtocol.QueryElementPredicatesVersions), BridgeProtocol.CSharpPolicyV3Versions);
+        Assert.Equal(30, BridgeProtocol.GeneratedCSharpWriteContextVersion);
         Assert.Equal(new[] { 28, 27 }.Concat(BridgeProtocol.QueryElementPredicatesVersions), BridgeProtocol.GeneratedCSharpWriteVersions);
         Assert.DoesNotContain(27, BridgeProtocol.SupportedVersions);
         Assert.DoesNotContain(28, BridgeProtocol.SupportedVersions);
@@ -224,7 +231,7 @@ public sealed class BridgeProtocolTests
         Assert.Equal(28, BridgeProtocol.GeneratedCSharpWriteVersion);
         Assert.False(BridgeProtocol.SupportsRunCSharpQuery(26));
         Assert.False(BridgeProtocol.SupportsRunCSharpQuery(25));
-        Assert.False(BridgeProtocol.SupportsRunCSharpQuery(27)); Assert.False(BridgeProtocol.SupportsRunCSharpQuery(28)); Assert.True(BridgeProtocol.SupportsRunCSharpQuery(29)); Assert.False(BridgeProtocol.SupportsRunCSharpQuery(30));
+        Assert.False(BridgeProtocol.SupportsRunCSharpQuery(27)); Assert.False(BridgeProtocol.SupportsRunCSharpQuery(28)); Assert.True(BridgeProtocol.SupportsRunCSharpQuery(29)); Assert.True(BridgeProtocol.SupportsRunCSharpQuery(30)); Assert.False(BridgeProtocol.SupportsRunCSharpQuery(31));
         Assert.True(BridgeProtocol.SupportsQueryElementPredicates(26));
         Assert.True(BridgeProtocol.SupportsReadOperations(26));
         Assert.Equal(24, BridgeProtocol.ReadOperationsVersion);
@@ -232,28 +239,28 @@ public sealed class BridgeProtocolTests
         Assert.True(BridgeProtocol.SupportsReadOperations(24));
         Assert.True(BridgeProtocol.SupportsReadOperations(25));
         Assert.False(BridgeProtocol.SupportsReadOperations(23));
-        Assert.True(BridgeProtocol.SupportsReadOperations(27)); Assert.True(BridgeProtocol.SupportsReadOperations(28)); Assert.True(BridgeProtocol.SupportsReadOperations(29)); Assert.False(BridgeProtocol.SupportsReadOperations(30));
+        Assert.True(BridgeProtocol.SupportsReadOperations(27)); Assert.True(BridgeProtocol.SupportsReadOperations(28)); Assert.True(BridgeProtocol.SupportsReadOperations(29)); Assert.True(BridgeProtocol.SupportsReadOperations(30)); Assert.False(BridgeProtocol.SupportsReadOperations(31));
         Assert.True(BridgeProtocol.SupportsQueryElementPredicates(25));
         Assert.False(BridgeProtocol.SupportsQueryElementPredicates(24));
-        Assert.True(BridgeProtocol.SupportsQueryElementPredicates(27)); Assert.True(BridgeProtocol.SupportsQueryElementPredicates(28)); Assert.True(BridgeProtocol.SupportsQueryElementPredicates(29)); Assert.False(BridgeProtocol.SupportsQueryElementPredicates(30));
+        Assert.True(BridgeProtocol.SupportsQueryElementPredicates(27)); Assert.True(BridgeProtocol.SupportsQueryElementPredicates(28)); Assert.True(BridgeProtocol.SupportsQueryElementPredicates(29)); Assert.True(BridgeProtocol.SupportsQueryElementPredicates(30)); Assert.False(BridgeProtocol.SupportsQueryElementPredicates(31));
         Assert.Equal(new[] { BridgeProtocol.ReadOperationsVersion }.Concat(BridgeProtocol.QueryParameterBindingsVersions), BridgeProtocol.ReadOperationsVersions);
         Assert.Equal(new[] { BridgeProtocol.QueryParameterBindingsVersion }.Concat(BridgeProtocol.QueryFamilyTypesVersions), BridgeProtocol.QueryParameterBindingsVersions);
         Assert.True(BridgeProtocol.SupportsQueryFamilyTypes(22));
         Assert.False(BridgeProtocol.SupportsQueryFamilyTypes(21));
-        Assert.True(BridgeProtocol.SupportsQueryFamilyTypes(23)); Assert.True(BridgeProtocol.SupportsQueryFamilyTypes(24)); Assert.True(BridgeProtocol.SupportsQueryFamilyTypes(25)); Assert.True(BridgeProtocol.SupportsQueryFamilyTypes(27)); Assert.True(BridgeProtocol.SupportsQueryFamilyTypes(28)); Assert.True(BridgeProtocol.SupportsQueryFamilyTypes(29)); Assert.False(BridgeProtocol.SupportsQueryFamilyTypes(30));
+        Assert.True(BridgeProtocol.SupportsQueryFamilyTypes(23)); Assert.True(BridgeProtocol.SupportsQueryFamilyTypes(24)); Assert.True(BridgeProtocol.SupportsQueryFamilyTypes(25)); Assert.True(BridgeProtocol.SupportsQueryFamilyTypes(27)); Assert.True(BridgeProtocol.SupportsQueryFamilyTypes(28)); Assert.True(BridgeProtocol.SupportsQueryFamilyTypes(29)); Assert.True(BridgeProtocol.SupportsQueryFamilyTypes(30)); Assert.False(BridgeProtocol.SupportsQueryFamilyTypes(31));
         Assert.True(BridgeProtocol.SupportsLinkedRoomPatternPreview(21));
         Assert.True(BridgeProtocol.SupportsLinkedRoomPatternPreview(22));
         Assert.False(BridgeProtocol.SupportsLinkedRoomPatternPreview(20));
         Assert.False(BridgeProtocol.SupportsLinkedRoomPatternPreview(19));
-        Assert.True(BridgeProtocol.SupportsLinkedRoomPatternPreview(23)); Assert.True(BridgeProtocol.SupportsLinkedRoomPatternPreview(24)); Assert.True(BridgeProtocol.SupportsLinkedRoomPatternPreview(25)); Assert.True(BridgeProtocol.SupportsLinkedRoomPatternPreview(27)); Assert.True(BridgeProtocol.SupportsLinkedRoomPatternPreview(28)); Assert.True(BridgeProtocol.SupportsLinkedRoomPatternPreview(29)); Assert.False(BridgeProtocol.SupportsLinkedRoomPatternPreview(30));
+        Assert.True(BridgeProtocol.SupportsLinkedRoomPatternPreview(23)); Assert.True(BridgeProtocol.SupportsLinkedRoomPatternPreview(24)); Assert.True(BridgeProtocol.SupportsLinkedRoomPatternPreview(25)); Assert.True(BridgeProtocol.SupportsLinkedRoomPatternPreview(27)); Assert.True(BridgeProtocol.SupportsLinkedRoomPatternPreview(28)); Assert.True(BridgeProtocol.SupportsLinkedRoomPatternPreview(29)); Assert.True(BridgeProtocol.SupportsLinkedRoomPatternPreview(30)); Assert.False(BridgeProtocol.SupportsLinkedRoomPatternPreview(31));
         Assert.True(BridgeProtocol.SupportsPreviewRoomPatternPlacements(21));
         Assert.True(BridgeProtocol.SupportsPreviewRoomPatternPlacements(22));
-        Assert.True(BridgeProtocol.SupportsPreviewRoomPatternPlacements(23)); Assert.True(BridgeProtocol.SupportsPreviewRoomPatternPlacements(24)); Assert.True(BridgeProtocol.SupportsPreviewRoomPatternPlacements(25)); Assert.True(BridgeProtocol.SupportsPreviewRoomPatternPlacements(27)); Assert.True(BridgeProtocol.SupportsPreviewRoomPatternPlacements(28)); Assert.True(BridgeProtocol.SupportsPreviewRoomPatternPlacements(29)); Assert.False(BridgeProtocol.SupportsPreviewRoomPatternPlacements(30));
+        Assert.True(BridgeProtocol.SupportsPreviewRoomPatternPlacements(23)); Assert.True(BridgeProtocol.SupportsPreviewRoomPatternPlacements(24)); Assert.True(BridgeProtocol.SupportsPreviewRoomPatternPlacements(25)); Assert.True(BridgeProtocol.SupportsPreviewRoomPatternPlacements(27)); Assert.True(BridgeProtocol.SupportsPreviewRoomPatternPlacements(28)); Assert.True(BridgeProtocol.SupportsPreviewRoomPatternPlacements(29)); Assert.True(BridgeProtocol.SupportsPreviewRoomPatternPlacements(30)); Assert.False(BridgeProtocol.SupportsPreviewRoomPatternPlacements(31));
         Assert.True(BridgeProtocol.SupportsReadSpatialRooms(20));
         Assert.False(BridgeProtocol.SupportsReadSpatialRooms(19));
         Assert.True(BridgeProtocol.SupportsReadSpatialRooms(21));
         Assert.True(BridgeProtocol.SupportsReadSpatialRooms(22));
-        Assert.True(BridgeProtocol.SupportsReadSpatialRooms(23)); Assert.True(BridgeProtocol.SupportsReadSpatialRooms(24)); Assert.True(BridgeProtocol.SupportsReadSpatialRooms(25)); Assert.True(BridgeProtocol.SupportsReadSpatialRooms(27)); Assert.True(BridgeProtocol.SupportsReadSpatialRooms(28)); Assert.True(BridgeProtocol.SupportsReadSpatialRooms(29)); Assert.False(BridgeProtocol.SupportsReadSpatialRooms(30));
+        Assert.True(BridgeProtocol.SupportsReadSpatialRooms(23)); Assert.True(BridgeProtocol.SupportsReadSpatialRooms(24)); Assert.True(BridgeProtocol.SupportsReadSpatialRooms(25)); Assert.True(BridgeProtocol.SupportsReadSpatialRooms(27)); Assert.True(BridgeProtocol.SupportsReadSpatialRooms(28)); Assert.True(BridgeProtocol.SupportsReadSpatialRooms(29)); Assert.True(BridgeProtocol.SupportsReadSpatialRooms(30)); Assert.False(BridgeProtocol.SupportsReadSpatialRooms(31));
         Assert.False(BridgeProtocol.SupportsPreviewMepDevicePlacements(13));
         Assert.True(BridgeProtocol.SupportsPreviewMepDevicePlacements(14));
         Assert.False(BridgeProtocol.SupportsRequestMepDevicePlacementReview(14));
@@ -266,7 +273,7 @@ public sealed class BridgeProtocolTests
         Assert.True(BridgeProtocol.SupportsGetRoomLayouts(18));
         Assert.True(BridgeProtocol.SupportsGetRoomLayouts(19));
         Assert.False(BridgeProtocol.SupportsGetRoomLayouts(16));
-        Assert.True(BridgeProtocol.SupportsGetRoomLayouts(20)); Assert.True(BridgeProtocol.SupportsGetRoomLayouts(21)); Assert.True(BridgeProtocol.SupportsGetRoomLayouts(22)); Assert.True(BridgeProtocol.SupportsGetRoomLayouts(23)); Assert.True(BridgeProtocol.SupportsGetRoomLayouts(24)); Assert.True(BridgeProtocol.SupportsGetRoomLayouts(25)); Assert.True(BridgeProtocol.SupportsGetRoomLayouts(27)); Assert.True(BridgeProtocol.SupportsGetRoomLayouts(28)); Assert.True(BridgeProtocol.SupportsGetRoomLayouts(29)); Assert.False(BridgeProtocol.SupportsGetRoomLayouts(30));
+        Assert.True(BridgeProtocol.SupportsGetRoomLayouts(20)); Assert.True(BridgeProtocol.SupportsGetRoomLayouts(21)); Assert.True(BridgeProtocol.SupportsGetRoomLayouts(22)); Assert.True(BridgeProtocol.SupportsGetRoomLayouts(23)); Assert.True(BridgeProtocol.SupportsGetRoomLayouts(24)); Assert.True(BridgeProtocol.SupportsGetRoomLayouts(25)); Assert.True(BridgeProtocol.SupportsGetRoomLayouts(27)); Assert.True(BridgeProtocol.SupportsGetRoomLayouts(28)); Assert.True(BridgeProtocol.SupportsGetRoomLayouts(29)); Assert.True(BridgeProtocol.SupportsGetRoomLayouts(30)); Assert.False(BridgeProtocol.SupportsGetRoomLayouts(31));
         Assert.False(BridgeProtocol.SupportsGetMepDeviceTypes(17));
         Assert.True(BridgeProtocol.SupportsGetMepDeviceTypes(18));
         Assert.True(BridgeProtocol.SupportsGetMepDeviceTypes(19));
@@ -274,7 +281,7 @@ public sealed class BridgeProtocolTests
         Assert.True(BridgeProtocol.SupportsPreviewRoomPatternPlacements(19));
         Assert.True(BridgeProtocol.SupportsGetContext(18));
         Assert.True(BridgeProtocol.SupportsGetContext(19));
-        Assert.True(BridgeProtocol.SupportsGetContext(20)); Assert.True(BridgeProtocol.SupportsGetContext(21)); Assert.True(BridgeProtocol.SupportsGetContext(22)); Assert.True(BridgeProtocol.SupportsGetContext(23)); Assert.True(BridgeProtocol.SupportsGetContext(24)); Assert.True(BridgeProtocol.SupportsGetContext(25)); Assert.True(BridgeProtocol.SupportsGetContext(27)); Assert.True(BridgeProtocol.SupportsGetContext(28)); Assert.True(BridgeProtocol.SupportsGetContext(29)); Assert.False(BridgeProtocol.SupportsGetContext(30));
+        Assert.True(BridgeProtocol.SupportsGetContext(20)); Assert.True(BridgeProtocol.SupportsGetContext(21)); Assert.True(BridgeProtocol.SupportsGetContext(22)); Assert.True(BridgeProtocol.SupportsGetContext(23)); Assert.True(BridgeProtocol.SupportsGetContext(24)); Assert.True(BridgeProtocol.SupportsGetContext(25)); Assert.True(BridgeProtocol.SupportsGetContext(27)); Assert.True(BridgeProtocol.SupportsGetContext(28)); Assert.True(BridgeProtocol.SupportsGetContext(29)); Assert.True(BridgeProtocol.SupportsGetContext(30)); Assert.False(BridgeProtocol.SupportsGetContext(31));
     }
 
     [Theory]
@@ -307,7 +314,8 @@ public sealed class BridgeProtocolTests
     [InlineData(27, true)]
     [InlineData(28, true)]
     [InlineData(29, true)]
-    [InlineData(30, false)]
+    [InlineData(30, true)]
+    [InlineData(31, false)]
     public void Get_mep_topology_support_includes_v7_through_v11(int version, bool expected)
     {
         Assert.Equal(expected, BridgeProtocol.SupportsGetMepTopology(version));
@@ -338,7 +346,8 @@ public sealed class BridgeProtocolTests
     [InlineData(27, true)]
     [InlineData(28, true)]
     [InlineData(29, true)]
-    [InlineData(30, false)]
+    [InlineData(30, true)]
+    [InlineData(31, false)]
     public void Preview_parameter_updates_support_includes_v8_through_v11(int version, bool expected)
     {
         Assert.Equal(expected, BridgeProtocol.SupportsPreviewParameterUpdates(version));
@@ -374,7 +383,8 @@ public sealed class BridgeProtocolTests
     [InlineData(27, true)]
     [InlineData(28, true)]
     [InlineData(29, true)]
-    [InlineData(30, false)]
+    [InlineData(30, true)]
+    [InlineData(31, false)]
     public void Request_parameter_update_review_support_is_protocol_v9_through_v11(int version, bool expected)
     {
         Assert.Equal(expected, BridgeProtocol.SupportsRequestParameterUpdateReview(version));
@@ -401,7 +411,8 @@ public sealed class BridgeProtocolTests
     [InlineData(27, true)]
     [InlineData(28, true)]
     [InlineData(29, true)]
-    [InlineData(30, false)]
+    [InlineData(30, true)]
+    [InlineData(31, false)]
     public void Get_warnings_support_is_protocol_v11_and_v12(int version, bool expected)
     {
         Assert.Equal(expected, BridgeProtocol.SupportsGetWarnings(version));
@@ -427,7 +438,8 @@ public sealed class BridgeProtocolTests
     [InlineData(27, true)]
     [InlineData(28, true)]
     [InlineData(29, true)]
-    [InlineData(30, false)]
+    [InlineData(30, true)]
+    [InlineData(31, false)]
     public void Context_document_id_is_a_v12_guarantee(int version, bool expected)
     {
         Assert.Equal(expected, BridgeProtocol.SupportsContextDocumentId(version));
@@ -453,7 +465,8 @@ public sealed class BridgeProtocolTests
     [InlineData(27, true)]
     [InlineData(28, true)]
     [InlineData(29, true)]
-    [InlineData(30, false)]
+    [InlineData(30, true)]
+    [InlineData(31, false)]
     public void Active_view_unfiltered_query_is_a_v12_guarantee(int version, bool expected)
     {
         Assert.Equal(expected, BridgeProtocol.SupportsActiveViewUnfilteredQuery(version));
@@ -479,7 +492,8 @@ public sealed class BridgeProtocolTests
     [InlineData(27, true)]
     [InlineData(28, true)]
     [InlineData(29, true)]
-    [InlineData(30, false)]
+    [InlineData(30, true)]
+    [InlineData(31, false)]
     public void Get_selection_support_is_protocol_v13_only(int version, bool expected)
     {
         Assert.Equal(expected, BridgeProtocol.SupportsGetSelection(version));
@@ -496,7 +510,8 @@ public sealed class BridgeProtocolTests
     [InlineData(27, true)]
     [InlineData(28, true)]
     [InlineData(29, true)]
-    [InlineData(30, false)]
+    [InlineData(30, true)]
+    [InlineData(31, false)]
     [InlineData(int.MaxValue, false)]
     public void Query_parameter_bindings_support_is_v23_and_v24(int version, bool expected)
     {
@@ -526,7 +541,8 @@ public sealed class BridgeProtocolTests
                 Assert.False(At(27), method.Name + " must not claim the retired policy-2 contract");
                 Assert.False(At(28), method.Name + " must not claim the retired policy-2 contract");
                 Assert.True(At(29));
-                Assert.False(At(30), method.Name + " must not support unknown 30");
+                Assert.True(At(30), method.Name + " must be preserved on 30");
+                Assert.False(At(31), method.Name + " must not support unknown 31");
                 Assert.False(At(0), method.Name + " must not support 0");
                 continue;
             }
@@ -537,8 +553,9 @@ public sealed class BridgeProtocolTests
                 Assert.False(At(26));
                 Assert.False(At(27));
                 Assert.False(At(28), method.Name + " must not claim the retired write policy 1 contract");
-                Assert.True(At(29));
-                Assert.False(At(30), method.Name + " must not support unknown 30");
+                Assert.False(At(29), method.Name + " must not claim write policy 4 without the execution context");
+                Assert.True(At(30));
+                Assert.False(At(31), method.Name + " must not support unknown 31");
                 Assert.False(At(0), method.Name + " must not support 0");
                 continue;
             }
@@ -571,7 +588,8 @@ public sealed class BridgeProtocolTests
             Assert.True(At(26), method.Name + " must be preserved on 26");
             Assert.True(At(27), method.Name + " must be preserved on 27");
             Assert.True(At(28), method.Name + " must be preserved on 28");
-            Assert.True(At(29), method.Name + " must be preserved on 29"); Assert.False(At(30), method.Name + " must not support unknown 30");
+            Assert.True(At(29), method.Name + " must be preserved on 29");
+            Assert.True(At(30), method.Name + " must be preserved on 30"); Assert.False(At(31), method.Name + " must not support unknown 31");
             Assert.False(At(0), method.Name + " must not support 0");
         }
     }

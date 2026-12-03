@@ -17,17 +17,28 @@ public static class CompilerProtocol
 
     /// <summary>
     /// Production generated C# write policy. Must not be accepted by the read-only CAP-0020 compiler path.
-    /// Version 4 (2026-12-03, PR #144) adds the ParameterUtils Download* denials and the reviewed RevitAPI identity set.
-    /// Policy numbers 1 (historical write) and 2 (historical read) are reserved and never reused: the CompilerHost
-    /// dispatches on the number alone, and a historical request must fail closed rather than match a current mode.
+    /// Version 5 (ADR-0030, BRIDGE-0026) keeps every version 4 rule and adds the trusted execution context entry
+    /// (<see cref="SelectedElementsIdentifier"/>, <see cref="ActiveViewIdentifier"/>) and the live
+    /// <c>Document.ActiveView</c> denial. Policy numbers 1, 2 and 4 belong to earlier policies and are reserved:
+    /// the CompilerHost dispatches on the number alone, so a historical request must fail closed rather than match
+    /// a current mode.
     /// </summary>
-    public const int GeneratedCSharpWritePolicyVersion = 4;
+    public const int GeneratedCSharpWritePolicyVersion = 5;
+
+    /// <summary>Historical CAP-0021 write policy 4 (PR #144, BRIDGE-0025, protocol 29). Entry <c>doc, elementRef</c>.</summary>
+    public const int HistoricalWritePolicyVersion4 = 4;
 
     /// <summary>Historical CAP-0021 write policy (ADR-0029, protocol 28). Current binaries do not compile it.</summary>
     public const int HistoricalWritePolicyVersion1 = 1;
 
     /// <summary>Numbers that belonged to earlier policies. A current CompilerHost rejects them for both modes.</summary>
-    public static readonly IReadOnlyList<int> ReservedPolicyVersions = [HistoricalWritePolicyVersion1, HistoricalReadPolicyVersion2];
+    public static readonly IReadOnlyList<int> ReservedPolicyVersions = [HistoricalWritePolicyVersion1, HistoricalReadPolicyVersion2, HistoricalWritePolicyVersion4];
+
+    /// <summary>Injected write input: the host selection captured when the preview started.</summary>
+    public const string SelectedElementsIdentifier = "selectedElements";
+
+    /// <summary>Injected write input: the host active view captured when the preview started.</summary>
+    public const string ActiveViewIdentifier = "activeView";
 
     public const string ContractName = "revit.run_csharp_query";
 

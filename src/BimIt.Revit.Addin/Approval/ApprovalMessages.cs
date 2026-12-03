@@ -219,6 +219,7 @@ internal static class ApprovalReviewJson
                 ["targetsLabel"] = preview.TargetsLabel,
                 ["warnings"] = preview.Warnings,
                 ["linkedLine"] = preview.LinkedLine,
+                ["contextLine"] = preview.ContextLine,
                 ["rollbackLine"] = preview.RollbackLine,
                 ["rolledBack"] = preview.RolledBack,
             }, Options);
