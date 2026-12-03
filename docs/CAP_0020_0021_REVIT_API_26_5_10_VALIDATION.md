@@ -50,3 +50,22 @@ Read policy 3, write policy 2, Bridge protocol 29. Revit 2026.5 build `26.5.10.3
 Automated: 2,923 tests pass, including 41 symbol-based denial tests, mixed-deployment negotiation, and a compile of every `Download*` overload and delegate form against the installed `RevitAPI.dll`.
 
 Cosmetic: the `rule` field of a write violation is truncated to 40 characters ("… reaches a cloud service and"). The `message` field is complete.
+
+## Final mutation cycle (HEAD 3324aa7, 2026-12-03)
+
+Revit 2026.5 build `26.5.10.38`, `RevitAPI` 26.5.10.0, detached disposable copy. Deployed SHA-256 (first 16 hex): `BimIt.Revit.Addin.dll` da35c3e2307a9975, `BimIt.Revit.CompilerHost.dll` 9ee3ce45f2f73afa, `BimIt.Revit.Server.exe` 0b523a49ff51a230. GitHub Actions run 47162782822 on this commit: success.
+
+| # | Check | Result | Evidence |
+| --- | --- | --- | --- |
+| F1 | Protocol, tool count, policies | PASS | registration `bridge_protocol_version: 29`; `TOOLS_COUNT=25`; READ `policy_version: 3`, `revit_api.version: 26.5.10.0`; WRITE preview `policy_version: 4` |
+| F2 | Preview and rollback | PASS | `rolled_back: true`, `transaction_status: RolledBack`, `modified_count: 4`, trace `TransactionCommitted` then `TransactionGroupRolledBack`, `hostUnchanged=True`, `otherDocumentEvents=0` |
+| F3 | Approve applies the exact preview | PASS | UI "Modification appliquée", apply 328 ms. Trace `approve_apply committed transaction=BIM-IT Generated C# Action status=Committed verified=true sha=23dfd583…` equals the preview `source_sha256` |
+| F4 | Audit | PASS | `Audit/v1/write-20261203-fce3a5bf….jsonl`: `apply_started` (seq 1) and `apply_completed` (seq 2), same `attempt_ref` 715b8d92… and `intent_fingerprint` c9f7d070…, `apply_status: applied`, `transaction_status: committed`, `verification_status: passed`, 17:41:37 UTC |
+| F5 | One Undo restores the change | PASS | Operator-reported: a single Ctrl+Z undid the comment (no screenshot) |
+| F6 | Replay refused | PASS | External `revit_apply_csharp_write` on the applied intent: `CSHARP_WRITE_ALREADY_APPLIED` |
+
+Observations, not changed here:
+
+- The approval card is rendered in the Assistant dockable panel. A review presented while the panel was never opened left the provider `Busy` and hid later cards. Closing it by switching `csharp_write_enabled` off and on (documented behavior) cleared it. Opening the panel before the first preview avoids it.
+- The card text says "Aucun élément créé, modifié ou supprimé" while `modified_count` is 4. Only filters and view templates count as targeted impact; the four modifications are classed as indirect. Existing behavior.
+- The GitHub Copilot provider showed "Unavailable" in the panel. It does not affect the external MCP client path used here.
