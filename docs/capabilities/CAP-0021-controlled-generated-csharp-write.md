@@ -53,7 +53,7 @@ Applies an already-approved intent by `intent_ref` only. External MCP clients ca
 
 ## Trusted execution context
 
-Added 2026-12-03 by [ADR-0030](../adr/ADR-0030-trusted-revit-execution-context-for-generated-write.md) (Product Owner decision B2). Bridge protocol 30 ([BRIDGE-0026](../bridge/BRIDGE-0026-generated-csharp-write-context-protocol.md)). Live validation is pending: [CAP_0021_TRUSTED_EXECUTION_CONTEXT_VALIDATION.md](../CAP_0021_TRUSTED_EXECUTION_CONTEXT_VALIDATION.md).
+Added 2026-12-03 by [ADR-0030](../adr/ADR-0030-trusted-revit-execution-context-for-generated-write.md) (Product Owner decision B2). Bridge protocol 30 ([BRIDGE-0026](../bridge/BRIDGE-0026-generated-csharp-write-context-protocol.md)). Live validation run 2026-12-03, priority rows PASS: [CAP_0021_TRUSTED_EXECUTION_CONTEXT_VALIDATION.md](../CAP_0021_TRUSTED_EXECUTION_CONTEXT_VALIDATION.md).
 
 Generated write entry contract (write policy 5):
 

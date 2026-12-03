@@ -1,6 +1,6 @@
 # CAP-0021 trusted execution context — live validation checklist
 
-- Status: **Not run.** Automated tests pass; no live Revit validation has been performed for this extension.
+- Status: **Run on 2026-12-03, HEAD c32ead0.** Priority rows PASS. B6, B8, D4 and live A2 are NOT RUN. Separate findings UI-1, UI-2, UI-3, NL-1, NL-2 and LIMIT-1 are recorded under Results.
 - Architecture: [ADR-0030](adr/ADR-0030-trusted-revit-execution-context-for-generated-write.md)
 - Contract: [CAP-0021](capabilities/CAP-0021-controlled-generated-csharp-write.md) "Trusted execution context"; [BRIDGE-0026](bridge/BRIDGE-0026-generated-csharp-write-context-protocol.md)
 - Prior evidence for the unchanged mechanism: [CAP_0021_GENERATED_CSHARP_WRITE_VALIDATION.md](CAP_0021_GENERATED_CSHARP_WRITE_VALIDATION.md)
@@ -78,6 +78,81 @@ Record for each run: date, Revit version and build, `RevitAPI` identity, branch 
 | F5 | External MCP client | Same requests as F1 and F3 | Preview then human Approve in Revit; external apply not required. Result includes `selected_count` and `active_view_ref`. |
 | F6 | Either | Run F1 with a linked element selected | Agent reports `context_unavailable` and asks for host elements; no retry loop. |
 
-## Results
+## Results (2026-12-03, HEAD c32ead0)
 
-Not run.
+Environment: Revit 2026.5 build `26.5.10.38`, `RevitAPI` 26.5.10.0, detached disposable copy of a workshared project (`525413_E_EG_dave.otis_détaché`). Branch `feat/cap0021-trusted-execution-context` rebased on main `a4dce25` (PR #144). Release build deployed from `c32ead0`; SHA-256 (first 16 hex): `BimIt.Revit.Addin.dll` 3ea06d81a2f28e64, `BimIt.Revit.CompilerHost.dll` 616a2f419055f844, `BimIt.Revit.Server.exe` f5763a4d27642b19, `BimIt.Revit.Assistant.exe` 5f92512c49d83e73. GitHub Actions run 47172870679: success. External MCP client: `tools/validation/RevitMCP.Cap0021UndoGate`. Actions in Revit and what was seen there are reported by the operator (Product Owner); trace and audit lines were read from `%LOCALAPPDATA%\RevitMCP`.
+
+### A. Protocol and compatibility
+
+| # | Result | Evidence |
+| --- | --- | --- |
+| A1 | PASS | Registration `bridge_protocol_version: 30`; `tools/list` 25; READ `policy_version` 3, `revit_api.version` 26.5.10.0; WRITE `policy_version` 5 |
+| A2 | NOT RUN live | No protocol-29 build deployed. Covered by automated tests: negotiation selects 29, the Addin Bridge gate refuses write on 29, 28 and 25, and the Server refuses before calling |
+| A3 | PASS (automated) | CAP-0020 `doc.ActiveView` still compiles under read policy 3 |
+| A4 | PASS | WRITE `return doc.ActiveView.Name;` returns `policy_rejected`, "Use the injected activeView variable…" |
+
+### B. Capture semantics
+
+| # | Result | Evidence |
+| --- | --- | --- |
+| B1 | PASS | Multi-element selection captured; `selected_count` matches the Revit selection count |
+| B2 | PASS | Empty selection: `previewed`, `selected_count` 0, no document fallback, context line "aucun élément sélectionné" |
+| B3 | PASS | 658 elements captured (Revit count 658), no truncation |
+| B7 | PASS | Whole elements of 9 categories (Luminaires 244, Etiquettes pour luminaires 232, Dispositifs d'éclairage 60, Etiquettes de pièces 44, Etiquettes multicatégories 28, Lignes 24, Etiquettes de dispositifs d'éclairage 21, Tableaux/Baies 3, Notes textuelles 2). No false subelement rejection |
+| B4 | PASS | Linked child selected with Tab: `context_unavailable` "…element inside a linked model…", no TransactionGroup, `repair_allowed` false. Revit `GetElementIds()` reported 0 selected for it |
+| B5 | PASS | Whole RVT link instance: `previewed`, 1 element, "Liens RVT: 1" |
+| B6 | NOT RUN | Face or edge selection not attempted |
+| B8 | NOT RUN | Sheet, 3D or schedule as active view not attempted (a ceiling plan and a drafting view were used) |
+
+### C. Representative writes (external MCP client)
+
+| # | Result | Evidence |
+| --- | --- | --- |
+| C1 Unpin | PASS | 3 selected, the 2 pinned unpinned, third untouched. Apply `Committed verified=true`, sha `949d2f4b…` equals the preview, 106 ms. Audit `apply_started` and `apply_completed`, `intent_fingerprint_schema_version` 2, applied / committed / passed. Replay returns `CSHARP_WRITE_ALREADY_APPLIED`. One Ctrl+Z re-pinned both |
+| C2 Comments | PASS | 3 fixtures, Commentaires = Vérifié checked in Properties, `verified=true`, one Ctrl+Z restored |
+| C3 Tags | PASS | 4 selected (3 fixtures and 1 other element): 3 tagged, 1 ignored, `added_count` 3, created in the captured view, `verified=true`, one Ctrl+Z removed them |
+
+### D. Frozen context after preview
+
+| # | Result | Evidence |
+| --- | --- | --- |
+| D1 Selection change | PASS | Preview on 3 fixtures (digest `ed0741bc…`, identical to C1: capture is deterministic). The operator then selected only a 4th pinned fixture and approved: only the 2 original fixtures were unpinned, the 4th stayed pinned |
+| D2 View change | PASS | Tag preview in ÉCLAIRAGE - NIVEAU 2 - AILE D; the operator opened another view, then approved: tags created in the captured view only |
+| D3 Deleted target | PASS | Preview on 2 fixtures; the operator deleted one, then approved: "Le document Revit a changé après le preview. Aucune modification n'a été appliquée." No apply trace or audit event |
+| D4 | NOT RUN | Switching the active document not attempted |
+| D5 | PASS | Different selections gave different digests; the same selection gave the same digest |
+
+### E. Unchanged guarantees
+
+| # | Result | Evidence |
+| --- | --- | --- |
+| E1 Reject | PASS | Several no-op cards rejected, nothing applied |
+| E2 Cancel | PASS | Card closed, nothing applied |
+| E3 Preview leaves no change | PASS | Every preview `rolled_back: true`, trace `TransactionGroupRolledBack`, `hostUnchanged=True` |
+| E4 Exact assembly | PASS | The apply sha equals the preview `source_sha256` on every apply |
+| E5 One Undo | PASS | One Ctrl+Z restored C1, C2, C3, D1 and F1 to F4 (operator) |
+| E6 Replay | PASS | `CSHARP_WRITE_ALREADY_APPLIED` |
+| E7 Audit | PASS | Started and completed events, fingerprint schema 2 |
+| E8 Prohibitions | PASS | `doc.ActiveView` rejected live; UI, transactions and save covered by automated tests |
+
+### F. Natural-language workflows (BIM-IT Assistant, GitHub Copilot provider Ready)
+
+| # | Prompt | Result | Tool calls before the write preview |
+| --- | --- | --- | --- |
+| F1 | Désépingle les éléments sélectionnés. | PASS: 3 selected, 2 unpinned, applied and undone | `bimit_read_skill` (local guidance) only. No selection read. 15 s |
+| F2 | Inscris « Vérifié » dans le paramètre Commentaires des éléments sélectionnés. | PASS: built-in instance Comments on 3 elements, applied and undone | None. 13 s |
+| F3 | Étiquette les luminaires sélectionnés dans cette vue. | PASS: 4 tags in the captured view after one automatic compile repair (`ElementId.IntegerValue` does not exist in 2026), applied and undone | `bimit_read_skill`. 23 s |
+| F4 | Change le type des éléments sélectionnés pour un autre type compatible. | PASS: asked which type instead of choosing one (0 tool calls). After "Quels types compatibles sont disponibles ?" (a read-only turn using `revit_get_selection`, `revit_query_family_types`, `revit_get_elements`) and "Utilise L2 (TOILETTE CHAMBRE)": a single preview call, 2 fixtures converted, applied and undone | None in the write turn. 10 s |
+| F5 | Analyse la sélection, puis applique la modification demandée. | PASS in a New chat: read the current selection (read-only turn) and asked which change to apply. FAIL in the same long conversation: 0 tool calls, answered from history (see NL-1 and NL-2) | Not applicable |
+| F6 | External MCP client | PASS: all of C and D were driven by an external MCP stdio client, with approvals in Revit | Not applicable |
+
+The Copilot provider showed "Unavailable" in an earlier session. It was not reproduced: the panel showed Ready, and a probe with SDK 1.0.21 and the Assistant's client options outside Revit authenticated via `gh` (Copilot Business seat). Treated as transient.
+
+### Separate findings (not fixed in this PR)
+
+- **UI-1, misleading impact summary (important).** For ordinary selected elements the card headline says "Aucun élément créé, modifié ou supprimé." even when elements are modified (C1, C2, F1 to F4) or created (C3, F3; the created tags are listed nowhere). Only parameter filters and view templates count as targeted impact (`GeneratedWritePreviewBuilder.IsIntentional`); other modifications appear only under "Impact Revit indirect observé". In F3 the Assistant, which receives the same summary, told the user that tag creation was "not confirmed". Needs Tech Lead review.
+- **UI-2, duplicated failure text (minor).** The stale-target failure card repeats its sentence twice.
+- **UI-3, hidden approval card.** A review presented while the Assistant panel had not been opened left the provider `Busy` and hid later cards (seen during PR #144 validation). Switching `csharp_write_enabled` off and on cleared it.
+- **NL-1, approval outcome not reflected in the conversation.** After a Revit-local Approve and an Undo, the Assistant later stated that the preview was still waiting for approval.
+- **NL-2, analysis from history.** In a long conversation, "Analyse la sélection…" was answered from earlier turns with zero tool calls; a New chat behaved correctly.
+- **LIMIT-1, a linked child blocks every generated write (characterized).** While a linked child is selected, even a write that never reads `selectedElements` returns `context_unavailable`. Workaround: Esc, or select host elements.

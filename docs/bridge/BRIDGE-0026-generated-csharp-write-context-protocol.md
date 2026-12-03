@@ -1,6 +1,6 @@
 # BRIDGE-0026: Generated C# write with trusted execution context (protocol 30)
 
-- Status: Implemented in PR #143. Protocol 30 is the current transport for CAP-0021. Live validation in progress: [CAP_0021_TRUSTED_EXECUTION_CONTEXT_VALIDATION.md](../CAP_0021_TRUSTED_EXECUTION_CONTEXT_VALIDATION.md).
+- Status: Implemented in PR #143. Protocol 30 is the current transport for CAP-0021. Live validation run 2026-12-03, priority rows PASS: [CAP_0021_TRUSTED_EXECUTION_CONTEXT_VALIDATION.md](../CAP_0021_TRUSTED_EXECUTION_CONTEXT_VALIDATION.md).
 - Date: 2026-12-03 (renumbered from the draft BRIDGE-0025 / protocol 29 after PR #144 took those numbers)
 - Capability: [CAP-0021](../capabilities/CAP-0021-controlled-generated-csharp-write.md)
 - Architecture: [ADR-0030](../adr/ADR-0030-trusted-revit-execution-context-for-generated-write.md), extending [ADR-0029](../adr/ADR-0029-controlled-generated-csharp-write-executor.md)
