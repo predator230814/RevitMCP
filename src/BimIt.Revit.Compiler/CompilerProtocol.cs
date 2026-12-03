@@ -6,12 +6,24 @@ public static class CompilerProtocol
 {
     public const int ContractVersion = 1;
 
-    public const int PolicyVersion = 2;
+    /// <summary>
+    /// CAP-0020 read policy. Version 3 (2026-12-03, PR #144) adds the ParameterUtils Download* denials and the reviewed
+    /// RevitAPI identity set. Version 2 was the policy through protocol 27 and 28.
+    /// </summary>
+    public const int PolicyVersion = 3;
+
+    /// <summary>Historical CAP-0020 policy (BRIDGE-0023, protocol 27). Current binaries do not compile it.</summary>
+    public const int HistoricalPolicyVersion2 = 2;
 
     /// <summary>
     /// Production generated C# write policy. Must not be accepted by the read-only CAP-0020 compiler path.
+    /// Version 2 (2026-12-03, PR #144) adds the ParameterUtils Download* denials and the reviewed RevitAPI identity set.
+    /// It is not 3 only because 3 is the read policy: the CompilerHost dispatches on this number.
     /// </summary>
-    public const int GeneratedCSharpWritePolicyVersion = 1;
+    public const int GeneratedCSharpWritePolicyVersion = 2;
+
+    /// <summary>Historical CAP-0021 write policy (ADR-0029, protocol 28). Current binaries do not compile it.</summary>
+    public const int HistoricalGeneratedCSharpWritePolicyVersion1 = 1;
 
     public const string ContractName = "revit.run_csharp_query";
 

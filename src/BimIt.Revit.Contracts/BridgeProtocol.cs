@@ -58,7 +58,14 @@ public static class BridgeProtocol
 
     public const int GeneratedCSharpWriteVersion = 28;
 
-    public const int CurrentVersion = GeneratedCSharpWriteVersion;
+    /// <summary>
+    /// Generated C# policy revision (PR #144, BRIDGE-0025): CAP-0020 read policy 3 and CAP-0021 write policy 2,
+    /// reviewed RevitAPI 26.5.0.0 and 26.5.10.0, ParameterUtils Download* denied, Server output schema that accepts both
+    /// identities. 27 and 28 promised the earlier policies and are no longer advertised.
+    /// </summary>
+    public const int CSharpPolicyV3Version = 29;
+
+    public const int CurrentVersion = CSharpPolicyV3Version;
 
     public static IReadOnlyList<int> HandshakeOnlyVersions { get; } = [HandshakeVersion];
 
@@ -277,8 +284,12 @@ public static class BridgeProtocol
     public static IReadOnlyList<int> GeneratedCSharpWriteVersions { get; } =
         [GeneratedCSharpWriteVersion, .. RunCSharpQueryPolicyV2Versions];
 
+    /// <summary>Current advertisement. 29 replaces 27 and 28 the way 27 replaced 26.</summary>
+    public static IReadOnlyList<int> CSharpPolicyV3Versions { get; } =
+        [CSharpPolicyV3Version, .. QueryElementPredicatesVersions];
+
     public static IReadOnlyList<int> SupportedVersions { get; } =
-        GeneratedCSharpWriteVersions;
+        CSharpPolicyV3Versions;
 
     public static bool SupportsGetContext(int version) =>
         version is GetContextVersion
@@ -307,7 +318,8 @@ public static class BridgeProtocol
             or QueryElementPredicatesVersion
             or RunCSharpQueryVersion
             or RunCSharpQueryPolicyV2Version
-            or GeneratedCSharpWriteVersion;
+            or GeneratedCSharpWriteVersion
+            or CSharpPolicyV3Version;
 
     public static bool SupportsQueryElements(int version) =>
         version is QueryElementsVersion
@@ -335,7 +347,8 @@ public static class BridgeProtocol
             or QueryElementPredicatesVersion
             or RunCSharpQueryVersion
             or RunCSharpQueryPolicyV2Version
-            or GeneratedCSharpWriteVersion;
+            or GeneratedCSharpWriteVersion
+            or CSharpPolicyV3Version;
 
     public static bool SupportsGetElements(int version) =>
         version is GetElementsVersion
@@ -362,7 +375,8 @@ public static class BridgeProtocol
             or QueryElementPredicatesVersion
             or RunCSharpQueryVersion
             or RunCSharpQueryPolicyV2Version
-            or GeneratedCSharpWriteVersion;
+            or GeneratedCSharpWriteVersion
+            or CSharpPolicyV3Version;
 
     public static bool SupportsDescribeParameters(int version) =>
         version is DescribeParametersVersion
@@ -388,7 +402,8 @@ public static class BridgeProtocol
             or QueryElementPredicatesVersion
             or RunCSharpQueryVersion
             or RunCSharpQueryPolicyV2Version
-            or GeneratedCSharpWriteVersion;
+            or GeneratedCSharpWriteVersion
+            or CSharpPolicyV3Version;
 
     public static bool SupportsGetParameterValues(int version) =>
         version is GetParameterValuesVersion
@@ -413,7 +428,8 @@ public static class BridgeProtocol
             or QueryElementPredicatesVersion
             or RunCSharpQueryVersion
             or RunCSharpQueryPolicyV2Version
-            or GeneratedCSharpWriteVersion;
+            or GeneratedCSharpWriteVersion
+            or CSharpPolicyV3Version;
 
     public static bool SupportsGetMepTopology(int version) =>
         version is GetMepTopologyVersion
@@ -437,7 +453,8 @@ public static class BridgeProtocol
             or QueryElementPredicatesVersion
             or RunCSharpQueryVersion
             or RunCSharpQueryPolicyV2Version
-            or GeneratedCSharpWriteVersion;
+            or GeneratedCSharpWriteVersion
+            or CSharpPolicyV3Version;
 
     public static bool SupportsPreviewParameterUpdates(int version) =>
         version is PreviewParameterUpdatesVersion
@@ -460,7 +477,8 @@ public static class BridgeProtocol
             or QueryElementPredicatesVersion
             or RunCSharpQueryVersion
             or RunCSharpQueryPolicyV2Version
-            or GeneratedCSharpWriteVersion;
+            or GeneratedCSharpWriteVersion
+            or CSharpPolicyV3Version;
 
     public static bool SupportsRequestParameterUpdateReview(int version) =>
         version is RequestParameterUpdateReviewVersion
@@ -482,7 +500,8 @@ public static class BridgeProtocol
             or QueryElementPredicatesVersion
             or RunCSharpQueryVersion
             or RunCSharpQueryPolicyV2Version
-            or GeneratedCSharpWriteVersion;
+            or GeneratedCSharpWriteVersion
+            or CSharpPolicyV3Version;
 
     public static bool SupportsApplyParameterUpdates(int version) =>
         version is ApplyParameterUpdatesVersion
@@ -503,7 +522,8 @@ public static class BridgeProtocol
             or QueryElementPredicatesVersion
             or RunCSharpQueryVersion
             or RunCSharpQueryPolicyV2Version
-            or GeneratedCSharpWriteVersion;
+            or GeneratedCSharpWriteVersion
+            or CSharpPolicyV3Version;
 
     public static bool SupportsGetWarnings(int version) =>
         version is GetWarningsVersion
@@ -523,7 +543,8 @@ public static class BridgeProtocol
             or QueryElementPredicatesVersion
             or RunCSharpQueryVersion
             or RunCSharpQueryPolicyV2Version
-            or GeneratedCSharpWriteVersion;
+            or GeneratedCSharpWriteVersion
+            or CSharpPolicyV3Version;
 
     public static bool SupportsContextDocumentId(int version) =>
         version is ContextDocumentIdentityVersion
@@ -542,7 +563,8 @@ public static class BridgeProtocol
             or QueryElementPredicatesVersion
             or RunCSharpQueryVersion
             or RunCSharpQueryPolicyV2Version
-            or GeneratedCSharpWriteVersion;
+            or GeneratedCSharpWriteVersion
+            or CSharpPolicyV3Version;
 
     public static bool SupportsActiveViewUnfilteredQuery(int version) =>
         version is ContextDocumentIdentityVersion
@@ -561,7 +583,8 @@ public static class BridgeProtocol
             or QueryElementPredicatesVersion
             or RunCSharpQueryVersion
             or RunCSharpQueryPolicyV2Version
-            or GeneratedCSharpWriteVersion;
+            or GeneratedCSharpWriteVersion
+            or CSharpPolicyV3Version;
 
     public static bool SupportsGetSelection(int version) =>
         version is GetSelectionVersion
@@ -579,7 +602,8 @@ public static class BridgeProtocol
             or QueryElementPredicatesVersion
             or RunCSharpQueryVersion
             or RunCSharpQueryPolicyV2Version
-            or GeneratedCSharpWriteVersion;
+            or GeneratedCSharpWriteVersion
+            or CSharpPolicyV3Version;
 
     public static bool SupportsPreviewMepDevicePlacements(int version) =>
         version is PreviewMepDevicePlacementsVersion
@@ -596,7 +620,8 @@ public static class BridgeProtocol
             or QueryElementPredicatesVersion
             or RunCSharpQueryVersion
             or RunCSharpQueryPolicyV2Version
-            or GeneratedCSharpWriteVersion;
+            or GeneratedCSharpWriteVersion
+            or CSharpPolicyV3Version;
 
     public static bool SupportsRequestMepDevicePlacementReview(int version) =>
         version is RequestMepDevicePlacementReviewVersion
@@ -612,7 +637,8 @@ public static class BridgeProtocol
             or QueryElementPredicatesVersion
             or RunCSharpQueryVersion
             or RunCSharpQueryPolicyV2Version
-            or GeneratedCSharpWriteVersion;
+            or GeneratedCSharpWriteVersion
+            or CSharpPolicyV3Version;
 
     public static bool SupportsApplyMepDevicePlacements(int version) =>
         version is ApplyMepDevicePlacementsVersion
@@ -627,7 +653,8 @@ public static class BridgeProtocol
             or QueryElementPredicatesVersion
             or RunCSharpQueryVersion
             or RunCSharpQueryPolicyV2Version
-            or GeneratedCSharpWriteVersion;
+            or GeneratedCSharpWriteVersion
+            or CSharpPolicyV3Version;
 
     public static bool SupportsGetRoomLayouts(int version) =>
         version is GetRoomLayoutsVersion
@@ -641,7 +668,8 @@ public static class BridgeProtocol
             or QueryElementPredicatesVersion
             or RunCSharpQueryVersion
             or RunCSharpQueryPolicyV2Version
-            or GeneratedCSharpWriteVersion;
+            or GeneratedCSharpWriteVersion
+            or CSharpPolicyV3Version;
 
     public static bool SupportsGetMepDeviceTypes(int version) =>
         version is GetMepDeviceTypesVersion
@@ -654,7 +682,8 @@ public static class BridgeProtocol
             or QueryElementPredicatesVersion
             or RunCSharpQueryVersion
             or RunCSharpQueryPolicyV2Version
-            or GeneratedCSharpWriteVersion;
+            or GeneratedCSharpWriteVersion
+            or CSharpPolicyV3Version;
 
     public static bool SupportsPreviewRoomPatternPlacements(int version) =>
         version is PreviewRoomPatternPlacementsVersion
@@ -666,7 +695,8 @@ public static class BridgeProtocol
             or QueryElementPredicatesVersion
             or RunCSharpQueryVersion
             or RunCSharpQueryPolicyV2Version
-            or GeneratedCSharpWriteVersion;
+            or GeneratedCSharpWriteVersion
+            or CSharpPolicyV3Version;
 
     public static bool SupportsReadSpatialRooms(int version) =>
         version is ReadSpatialRoomsVersion
@@ -677,7 +707,8 @@ public static class BridgeProtocol
             or QueryElementPredicatesVersion
             or RunCSharpQueryVersion
             or RunCSharpQueryPolicyV2Version
-            or GeneratedCSharpWriteVersion;
+            or GeneratedCSharpWriteVersion
+            or CSharpPolicyV3Version;
 
     public static bool SupportsLinkedRoomPatternPreview(int version) =>
         version is LinkedRoomPatternPreviewVersion
@@ -687,7 +718,8 @@ public static class BridgeProtocol
             or QueryElementPredicatesVersion
             or RunCSharpQueryVersion
             or RunCSharpQueryPolicyV2Version
-            or GeneratedCSharpWriteVersion;
+            or GeneratedCSharpWriteVersion
+            or CSharpPolicyV3Version;
 
     public static bool SupportsQueryFamilyTypes(int version) =>
         version is QueryFamilyTypesVersion
@@ -696,7 +728,8 @@ public static class BridgeProtocol
             or QueryElementPredicatesVersion
             or RunCSharpQueryVersion
             or RunCSharpQueryPolicyV2Version
-            or GeneratedCSharpWriteVersion;
+            or GeneratedCSharpWriteVersion
+            or CSharpPolicyV3Version;
 
     public static bool SupportsQueryParameterBindings(int version) =>
         version is QueryParameterBindingsVersion
@@ -704,25 +737,29 @@ public static class BridgeProtocol
             or QueryElementPredicatesVersion
             or RunCSharpQueryVersion
             or RunCSharpQueryPolicyV2Version
-            or GeneratedCSharpWriteVersion;
+            or GeneratedCSharpWriteVersion
+            or CSharpPolicyV3Version;
 
     public static bool SupportsReadOperations(int version) =>
         version is ReadOperationsVersion
             or QueryElementPredicatesVersion
             or RunCSharpQueryVersion
             or RunCSharpQueryPolicyV2Version
-            or GeneratedCSharpWriteVersion;
+            or GeneratedCSharpWriteVersion
+            or CSharpPolicyV3Version;
 
     public static bool SupportsQueryElementPredicates(int version) =>
         version is QueryElementPredicatesVersion
             or RunCSharpQueryVersion
             or RunCSharpQueryPolicyV2Version
-            or GeneratedCSharpWriteVersion;
+            or GeneratedCSharpWriteVersion
+            or CSharpPolicyV3Version;
 
+    /// <summary>True only for 29. Protocols 27 and 28 promised policy 2, which current binaries no longer provide.</summary>
     public static bool SupportsRunCSharpQuery(int version) =>
-        version is RunCSharpQueryPolicyV2Version
-            or GeneratedCSharpWriteVersion;
+        version is CSharpPolicyV3Version;
 
+    /// <summary>True only for 29. Protocol 28 promised write policy 1.</summary>
     public static bool SupportsGeneratedCSharpWrite(int version) =>
-        version is GeneratedCSharpWriteVersion;
+        version is CSharpPolicyV3Version;
 }

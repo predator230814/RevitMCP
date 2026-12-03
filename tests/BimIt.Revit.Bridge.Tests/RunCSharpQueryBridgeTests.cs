@@ -74,19 +74,23 @@ public sealed class RunCSharpQueryBridgeTests
             new UnusedBindings(),
             new UnusedRead(),
             new ScriptedQuery());
-        Assert.Equal(BridgeProtocol.RunCSharpQueryPolicyV2Versions, with.SupportedProtocolVersions);
-        Assert.Equal(27, with.SupportedProtocolVersions[0]);
+        Assert.Equal(BridgeProtocol.CSharpPolicyV3Versions, with.SupportedProtocolVersions);
+        Assert.Equal(29, with.SupportedProtocolVersions[0]);
         Assert.DoesNotContain(26, with.SupportedProtocolVersions);
+        Assert.DoesNotContain(27, with.SupportedProtocolVersions);
         Assert.DoesNotContain(28, with.SupportedProtocolVersions);
         Assert.False(BridgeProtocol.SupportsRunCSharpQuery(25));
         Assert.False(BridgeProtocol.SupportsRunCSharpQuery(26));
-        Assert.True(BridgeProtocol.SupportsRunCSharpQuery(27)); Assert.True(BridgeProtocol.SupportsRunCSharpQuery(28)); Assert.False(BridgeProtocol.SupportsRunCSharpQuery(29));
+        Assert.False(BridgeProtocol.SupportsRunCSharpQuery(27));
+        Assert.False(BridgeProtocol.SupportsRunCSharpQuery(28));
+        Assert.True(BridgeProtocol.SupportsRunCSharpQuery(29));
+        Assert.False(BridgeProtocol.SupportsRunCSharpQuery(30));
         Assert.True(BridgeProtocol.SupportsGetContext(26));
         Assert.True(BridgeProtocol.SupportsQueryElementPredicates(26));
     }
 
     [Fact]
-    public async Task Handshake_27_returns_success_and_preserves_disabled_and_diagnostic_details()
+    public async Task Handshake_29_returns_success_and_preserves_disabled_and_diagnostic_details()
     {
         if (!OperatingSystem.IsWindows())
         {
@@ -95,7 +99,7 @@ public sealed class RunCSharpQueryBridgeTests
 
         var query = new ScriptedQuery();
         await using var context = await StartAsync(query);
-        Assert.Equal(27, context.Host.Metadata.SupportedProtocolVersions[0]);
+        Assert.Equal(29, context.Host.Metadata.SupportedProtocolVersions[0]);
         await using var client = await ConnectAsync(context, BridgeProtocol.SupportedVersions);
         var success = await client.RunCSharpQueryAsync(Request(), TimeSpan.FromSeconds(3), CancellationToken.None);
         Assert.Equal(7, success.Result.GetInt32());
@@ -110,7 +114,7 @@ public sealed class RunCSharpQueryBridgeTests
         var details = JsonSerializer.SerializeToElement(new RunCSharpQueryErrorDetails
         {
             SourceSha256 = "hash",
-            PolicyVersion = 2,
+            PolicyVersion = 3,
             RevitApi = new RunCSharpQueryApiIdentity { Name = "RevitAPI", Version = "26.5.0.0" },
             CompileOutcome = "policy_rejected",
             Diagnostics = [new RunCSharpQueryDiagnostic { Code = "BIMQ001", Line = 1, Column = 2, Message = "forbidden" }]
@@ -184,22 +188,56 @@ public sealed class RunCSharpQueryBridgeTests
         Assert.Equal(25, ProtocolVersionSelector.SelectHighestCommon(
             BridgeProtocol.RunCSharpQueryVersions,
             BridgeProtocol.SupportedVersions));
-        Assert.Equal(28, ProtocolVersionSelector.SelectHighestCommon(
+        Assert.Equal(29, ProtocolVersionSelector.SelectHighestCommon(
             BridgeProtocol.SupportedVersions,
             BridgeProtocol.SupportedVersions));
-        Assert.Equal(27, ProtocolVersionSelector.SelectHighestCommon(
+        // A historical protocol-27 or protocol-28 peer shares only 25 with a current peer, so no generated C# runs
+        // under policy 2 or write policy 1 against a Server or Addin that expects the Download* denials.
+        Assert.Equal(25, ProtocolVersionSelector.SelectHighestCommon(
             BridgeProtocol.SupportedVersions,
             BridgeProtocol.RunCSharpQueryPolicyV2Versions));
+        Assert.Equal(25, ProtocolVersionSelector.SelectHighestCommon(
+            BridgeProtocol.GeneratedCSharpWriteVersions,
+            BridgeProtocol.SupportedVersions));
         Assert.Equal(26, ProtocolVersionSelector.SelectHighestCommon(
             BridgeProtocol.RunCSharpQueryVersions,
             BridgeProtocol.RunCSharpQueryVersions));
         Assert.Null(ProtocolVersionSelector.SelectHighestCommon(
             BridgeProtocol.SupportedVersions,
-            [29]));
+            [30]));
         Assert.False(BridgeProtocol.SupportsRunCSharpQuery(25));
-        Assert.True(BridgeProtocol.SupportsGeneratedCSharpWrite(28));
+        Assert.True(BridgeProtocol.SupportsGeneratedCSharpWrite(29));
+        Assert.False(BridgeProtocol.SupportsGeneratedCSharpWrite(28));
         Assert.False(BridgeProtocol.SupportsGeneratedCSharpWrite(27));
-        Assert.DoesNotContain(29, BridgeProtocol.SupportedVersions);
+        Assert.DoesNotContain(30, BridgeProtocol.SupportedVersions);
+    }
+
+    [Fact]
+    public void Mixed_deployments_never_run_generated_csharp_under_a_different_policy()
+    {
+        IReadOnlyList<int> historical28 = BridgeProtocol.GeneratedCSharpWriteVersions; // 28, 27, 25 ... (policy 2 / write policy 1)
+        IReadOnlyList<int> historical27 = BridgeProtocol.RunCSharpQueryPolicyV2Versions; // 27, 25 ... (policy 2)
+        IReadOnlyList<int> historical26 = BridgeProtocol.RunCSharpQueryVersions; // 26, 25 ... (policy 1)
+        IReadOnlyList<int> current = BridgeProtocol.SupportedVersions; // 29, 25 ...
+
+        foreach (var old in new[] { historical28, historical27, historical26 })
+        {
+            foreach (var selected in new[]
+                     {
+                         ProtocolVersionSelector.SelectHighestCommon(current, old),
+                         ProtocolVersionSelector.SelectHighestCommon(old, current),
+                     })
+            {
+                // Only the non-C# capabilities survive. Neither CAP-0020 nor CAP-0021 is offered.
+                Assert.Equal(25, selected);
+                Assert.False(BridgeProtocol.SupportsRunCSharpQuery(selected!.Value));
+                Assert.False(BridgeProtocol.SupportsGeneratedCSharpWrite(selected.Value));
+                Assert.True(BridgeProtocol.SupportsQueryElementPredicates(selected.Value));
+            }
+        }
+
+        Assert.Equal(28, ProtocolVersionSelector.SelectHighestCommon(historical28, historical28));
+        Assert.Equal(29, ProtocolVersionSelector.SelectHighestCommon(current, current));
     }
 
     [Fact]

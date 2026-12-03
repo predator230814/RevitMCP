@@ -276,7 +276,7 @@ internal sealed class GeneratedCSharpWriteApplicationService
             if (!string.Equals(handshake.InstanceId, registration.InstanceId, StringComparison.Ordinal)
                 || !BridgeProtocol.SupportsGeneratedCSharpWrite(handshake.SelectedProtocolVersion))
             {
-                return GeneratedCSharpWriteOutcome.Failure(BridgeErrorCodes.ProtocolIncompatible, "The generated C# write requires bridge protocol 28.");
+                return GeneratedCSharpWriteOutcome.Failure(BridgeErrorCodes.ProtocolIncompatible, "The generated C# write requires bridge protocol 29.");
             }
 
             var result = await call(client, cancellationToken).ConfigureAwait(false);

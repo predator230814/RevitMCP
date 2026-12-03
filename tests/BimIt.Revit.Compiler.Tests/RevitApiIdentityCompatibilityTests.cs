@@ -141,20 +141,26 @@ public sealed class RevitApiIdentityCompatibilityTests
         var write = Write("var level = new FilteredElementCollector(doc).OfClass(typeof(Level)).FirstElement();\nreturn level == null ? 0 : 1;");
         Assert.True(write.Outcome == CompilerOutcomes.Success, Describe(write));
 
-        if (identity.Version == "26.5.10.0")
         {
+            // Every reviewed identity, not only 26.5.10.0: the shorter overloads exist from Revit 2024.
             // Members added after the 26.4.10 reference that reach a network service stay denied for both policies.
             foreach (var source in new[]
                      {
                          "var name = ParameterUtils.DownloadCompanyName(doc, SpecTypeId.String.Text, \"FR\");\nreturn name;",
                          "var shared = ParameterUtils.DownloadParameter(doc, null, SpecTypeId.String.Text, \"x\");\nreturn shared == null ? 0 : 1;",
+                         "return ParameterUtils.DownloadCompanyName(doc, SpecTypeId.String.Text);",
+                         "return ParameterUtils.DownloadParameterOptions(SpecTypeId.String.Text, \"FR\") == null ? 0 : 1;",
+                         "Func<Document, ForgeTypeId, string> f = ParameterUtils.DownloadCompanyName;\nreturn f(doc, SpecTypeId.String.Text);",
+                         "Func<Document, ForgeTypeId, string, string> f = ParameterUtils.DownloadCompanyName;\nreturn f(doc, SpecTypeId.String.Text, \"FR\");",
+                         "var f = (Func<ForgeTypeId, string, ParameterDownloadOptions>)ParameterUtils.DownloadParameterOptions;\nreturn f(SpecTypeId.String.Text, \"FR\") == null ? 0 : 1;",
+                         "var f = new Func<Document, ParameterDownloadOptions, ForgeTypeId, string, SharedParameterElement>(ParameterUtils.DownloadParameter);\nreturn f(doc, null, SpecTypeId.String.Text, \"FR\") == null ? 0 : 1;",
                      })
             {
                 var deniedRead = Read(source);
                 var deniedWrite = Write(source);
                 Assert.Equal(CompilerOutcomes.PolicyRejected, deniedRead.Outcome);
                 Assert.Equal(CompilerOutcomes.PolicyRejected, deniedWrite.Outcome);
-                Assert.Contains(deniedWrite.Diagnostics, item => item.Message.Contains("Download", StringComparison.Ordinal));
+                Assert.Contains(deniedWrite.Diagnostics, item => item.Message.Contains("ParameterUtils.Download", StringComparison.Ordinal));
             }
         }
     }

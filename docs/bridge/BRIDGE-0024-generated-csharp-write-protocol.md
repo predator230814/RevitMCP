@@ -1,6 +1,6 @@
 # BRIDGE-0024: Generated C# write protocol
 
-- Status: Implemented. Protocol 28 is the current transport for CAP-0021.
+- Status: Historical as of 2026-12-03 (PR #144). Protocol 28 carried CAP-0021 write policy 1; current binaries use write policy 2 on protocol 29, see [BRIDGE-0025](BRIDGE-0025-csharp-policy-v3-protocol.md), and do not advertise 28.
 - Date: 2026-12-01
 - Capability: [CAP-0021](../capabilities/CAP-0021-controlled-generated-csharp-write.md)
 - Architecture: [ADR-0029](../adr/ADR-0029-controlled-generated-csharp-write-executor.md)

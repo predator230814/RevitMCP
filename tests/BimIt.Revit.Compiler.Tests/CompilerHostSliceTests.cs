@@ -473,10 +473,12 @@ public sealed class CompilerHostSliceTests
     {
         var api = new RevitApiIdentity("RevitAPI", "26.5.0.0", "abc", 10);
         var first = CompilerHashes.CacheKey("return 1;", api, 1);
-        Assert.Equal(2, CompilerProtocol.PolicyVersion);
+        Assert.Equal(3, CompilerProtocol.PolicyVersion);
+        Assert.Equal(2, CompilerProtocol.GeneratedCSharpWritePolicyVersion);
         Assert.NotEqual(first, CompilerHashes.CacheKey("return 2;", api, 1));
         Assert.NotEqual(first, CompilerHashes.CacheKey("return 1;", api, CompilerProtocol.PolicyVersion));
-        Assert.NotEqual(first, CompilerHashes.CacheKey("return 1;", api, 2));
+        Assert.NotEqual(first, CompilerHashes.CacheKey("return 1;", api, CompilerProtocol.HistoricalPolicyVersion2));
+        Assert.NotEqual(CompilerHashes.CacheKey("return 1;", api, CompilerProtocol.PolicyVersion), CompilerHashes.CacheKey("return 1;", api, CompilerProtocol.GeneratedCSharpWritePolicyVersion));
         Assert.NotEqual(first, CompilerHashes.CacheKey("return 1;", api with { Length = 11 }, 1));
         Assert.NotEqual(first, CompilerHashes.CacheKey("return 1;", api with { Version = "26.4.10.0" }, 1));
     }
@@ -580,7 +582,7 @@ public sealed class CompilerHostSliceTests
         Assert.DoesNotContain("AssemblyLoadContext", service, StringComparison.Ordinal);
         Assert.DoesNotContain("EnqueueAsync", service, StringComparison.Ordinal);
         Assert.DoesNotContain("Assembly.Load", service, StringComparison.Ordinal);
-        Assert.Equal(28, BridgeProtocol.CurrentVersion);
+        Assert.Equal(29, BridgeProtocol.CurrentVersion);
         var server = File.ReadAllText(Path.Combine(root, "src", "BimIt.Revit.Server", "ServerHost.cs"));
         Assert.Equal(25, Regex.Matches(server, @"\.With\w+Tool\(\)").Count);
     }

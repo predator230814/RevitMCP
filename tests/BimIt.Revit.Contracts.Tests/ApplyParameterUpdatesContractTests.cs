@@ -69,8 +69,8 @@ public sealed class ApplyParameterUpdatesContractTests
         Assert.True(BridgeProtocol.SupportsApplyParameterUpdates(15));
         Assert.True(BridgeProtocol.SupportsApplyParameterUpdates(16));
         Assert.True(BridgeProtocol.SupportsApplyParameterUpdates(17));
-        Assert.True(BridgeProtocol.SupportsApplyParameterUpdates(20)); Assert.True(BridgeProtocol.SupportsApplyParameterUpdates(21)); Assert.True(BridgeProtocol.SupportsApplyParameterUpdates(22)); Assert.True(BridgeProtocol.SupportsApplyParameterUpdates(23)); Assert.True(BridgeProtocol.SupportsApplyParameterUpdates(24)); Assert.True(BridgeProtocol.SupportsApplyParameterUpdates(25)); Assert.True(BridgeProtocol.SupportsApplyParameterUpdates(27)); Assert.True(BridgeProtocol.SupportsApplyParameterUpdates(28)); Assert.False(BridgeProtocol.SupportsApplyParameterUpdates(29));
-        Assert.Equal(28, BridgeProtocol.CurrentVersion);
+        Assert.True(BridgeProtocol.SupportsApplyParameterUpdates(20)); Assert.True(BridgeProtocol.SupportsApplyParameterUpdates(21)); Assert.True(BridgeProtocol.SupportsApplyParameterUpdates(22)); Assert.True(BridgeProtocol.SupportsApplyParameterUpdates(23)); Assert.True(BridgeProtocol.SupportsApplyParameterUpdates(24)); Assert.True(BridgeProtocol.SupportsApplyParameterUpdates(25)); Assert.True(BridgeProtocol.SupportsApplyParameterUpdates(27)); Assert.True(BridgeProtocol.SupportsApplyParameterUpdates(28)); Assert.True(BridgeProtocol.SupportsApplyParameterUpdates(29)); Assert.False(BridgeProtocol.SupportsApplyParameterUpdates(30));
+        Assert.Equal(29, BridgeProtocol.CurrentVersion);
     }
 
     private static void AssertForbidden(string json)

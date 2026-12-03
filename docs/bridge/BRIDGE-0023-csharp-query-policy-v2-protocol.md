@@ -1,6 +1,6 @@
 # BRIDGE-0023: C# query policy version 2 protocol
 
-- Status: Implemented. Protocol 27 is the current transport for CAP-0020 policy version 2.
+- Status: Historical as of 2026-12-03 (PR #144). Protocol 27 carried CAP-0020 policy version 2; current binaries use policy 3 on protocol 29, see [BRIDGE-0025](BRIDGE-0025-csharp-policy-v3-protocol.md), and do not advertise 27.
 - Date: 2026-11-27
 - Capability: [CAP-0020](../capabilities/CAP-0020-bounded-generated-csharp-read.md)
 - Architecture: [ADR-0028](../adr/ADR-0028-bounded-generated-csharp-read-executor.md)

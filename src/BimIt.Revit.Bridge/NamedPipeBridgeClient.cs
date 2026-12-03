@@ -859,7 +859,7 @@ public sealed class NamedPipeBridgeClient : IRevitBridgeClient
         {
             throw new BridgeException(
                 BridgeErrorCodes.ProtocolIncompatible,
-                "revit.run_csharp_query requires bridge protocol 27 or 28.");
+                "revit.run_csharp_query requires bridge protocol 29.");
         }
     }
 
@@ -870,7 +870,7 @@ public sealed class NamedPipeBridgeClient : IRevitBridgeClient
         {
             throw new BridgeException(
                 BridgeErrorCodes.ProtocolIncompatible,
-                "revit.preview_csharp_write and revit.apply_csharp_write require bridge protocol 28.");
+                "revit.preview_csharp_write and revit.apply_csharp_write require bridge protocol 29.");
         }
     }
 
