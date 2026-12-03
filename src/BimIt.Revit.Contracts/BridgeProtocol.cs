@@ -59,7 +59,7 @@ public static class BridgeProtocol
     public const int GeneratedCSharpWriteVersion = 28;
 
     /// <summary>
-    /// Generated C# policy revision (PR #144, BRIDGE-0025): CAP-0020 read policy 3 and CAP-0021 write policy 2,
+    /// Generated C# policy revision (PR #144, BRIDGE-0025): CAP-0020 read policy 3 and CAP-0021 write policy 4,
     /// reviewed RevitAPI 26.5.0.0 and 26.5.10.0, ParameterUtils Download* denied, Server output schema that accepts both
     /// identities. 27 and 28 promised the earlier policies and are no longer advertised.
     /// </summary>

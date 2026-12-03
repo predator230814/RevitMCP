@@ -13,17 +13,21 @@ public static class CompilerProtocol
     public const int PolicyVersion = 3;
 
     /// <summary>Historical CAP-0020 policy (BRIDGE-0023, protocol 27). Current binaries do not compile it.</summary>
-    public const int HistoricalPolicyVersion2 = 2;
+    public const int HistoricalReadPolicyVersion2 = 2;
 
     /// <summary>
     /// Production generated C# write policy. Must not be accepted by the read-only CAP-0020 compiler path.
-    /// Version 2 (2026-12-03, PR #144) adds the ParameterUtils Download* denials and the reviewed RevitAPI identity set.
-    /// It is not 3 only because 3 is the read policy: the CompilerHost dispatches on this number.
+    /// Version 4 (2026-12-03, PR #144) adds the ParameterUtils Download* denials and the reviewed RevitAPI identity set.
+    /// Policy numbers 1 (historical write) and 2 (historical read) are reserved and never reused: the CompilerHost
+    /// dispatches on the number alone, and a historical request must fail closed rather than match a current mode.
     /// </summary>
-    public const int GeneratedCSharpWritePolicyVersion = 2;
+    public const int GeneratedCSharpWritePolicyVersion = 4;
 
     /// <summary>Historical CAP-0021 write policy (ADR-0029, protocol 28). Current binaries do not compile it.</summary>
-    public const int HistoricalGeneratedCSharpWritePolicyVersion1 = 1;
+    public const int HistoricalWritePolicyVersion1 = 1;
+
+    /// <summary>Numbers that belonged to earlier policies. A current CompilerHost rejects them for both modes.</summary>
+    public static readonly IReadOnlyList<int> ReservedPolicyVersions = [HistoricalWritePolicyVersion1, HistoricalReadPolicyVersion2];
 
     public const string ContractName = "revit.run_csharp_query";
 

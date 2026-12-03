@@ -78,7 +78,7 @@ Assistant repair budgets apply to one BIM-IT Assistant turn. They are not execut
 - At most six preview attempts.
 - At most eight exact `revit_api.symbols` reads during repair after the write workflow is engaged.
 
-Generated-write policy is **2** since 2026-12-03 (PR #144, Bridge protocol 29, [BRIDGE-0025](../bridge/BRIDGE-0025-csharp-policy-v3-protocol.md)): policy 1 plus the `ParameterUtils.Download*` denials. Protocol 28 and policy 1 are historical.
+Generated-write policy is **4** since 2026-12-03 (PR #144, Bridge protocol 29, [BRIDGE-0025](../bridge/BRIDGE-0025-csharp-policy-v3-protocol.md)): policy 1 plus the `ParameterUtils.Download*` denials. Protocol 28 and policy 1 are historical.
 
 Supported API identity is `RevitAPI` 26.5.0.0 or 26.5.10.0 (since 2026-12-03, see [CAP-0020](CAP-0020-bounded-generated-csharp-read.md) "Supported API identities"). An intent is bound to the exact identity it was compiled and previewed on, and apply refuses it if the loaded API no longer matches. That is the compiler identity, not a size or time budget.
 

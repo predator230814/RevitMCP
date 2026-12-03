@@ -10,6 +10,8 @@
 
 [BRIDGE-0001](BRIDGE-0001-handshake-and-version-negotiation.md) requires a new protocol version when a newer peer needs a guarantee that an older peer does not provide under the same version. Precedent: policy 1 to policy 2 moved protocol 26 to 27 ([BRIDGE-0023](BRIDGE-0023-csharp-query-policy-v2-protocol.md)).
 
+Policy numbers: READ is **3**, WRITE is **4**. **1** (historical write) and **2** (historical read) are reserved and never reused. The CompilerHost dispatches on `PolicyVersion` alone, and the response validation, the cache key, and the shared entry-point signature do not distinguish a historical mode from a current one, so a reused number would let a mixed Addin/CompilerHost pair run one policy under the other's label. A current CompilerHost rejects 1 and 2 in both modes with `invalid_request`, and the Addin rejects any CompilerHost response whose policy number differs from the request. Tests: `CompilerPolicyNumberCompatibilityTests`.
+
 Three guarantees change together:
 
 1. The deny inventory grows. Every overload of `ParameterUtils.DownloadParameter`, `DownloadParameterOptions` and `DownloadCompanyName` is rejected on the resolved member symbol. This applies to previously supported identities too.
@@ -21,7 +23,7 @@ Three guarantees change together:
 | Item | Before | After |
 | --- | --- | --- |
 | CAP-0020 read policy | 2 | **3** |
-| CAP-0021 write policy | 1 | **2** (not 3 only because 3 is the read policy; the CompilerHost dispatches on the number) |
+| CAP-0021 write policy | 1 | **4** (policy numbers 1 and 2 are reserved, see below) |
 | Current Bridge protocol | 28 | **29** |
 | Current advertisement | `[28, 27, 25, …, 1]` | `[29, 25, 24, …, 1]` |
 | `SupportsRunCSharpQuery` | `{27, 28}` | `{29}` |
@@ -48,4 +50,4 @@ A Revit session that composes the C# query service advertises `[29, 25, …]` wh
 
 ## Interaction with PR #143
 
-PR #143 (trusted execution context, ADR-0030) currently proposes write policy 3 and protocol 29. Once this change merges those numbers are taken. On rebase, #143 needs: write policy **4** (3 is the read policy, 2 is write policy 2), protocol **30**, `SupportsGeneratedCSharpWrite = {30}`, `SupportsRunCSharpQuery = {29, 30}`, advertisement `[30, 25, …]`, and its BRIDGE number moved after this one. #143 has not been modified.
+PR #143 (trusted execution context, ADR-0030) currently proposes write policy 3 and protocol 29. Once this change merges those numbers are taken (3 is the read policy, 4 is write policy 4, 29 is this protocol). On rebase, #143 needs: write policy **5**, protocol **30**, `SupportsGeneratedCSharpWrite = {30}`, `SupportsRunCSharpQuery = {29, 30}`, advertisement `[30, 25, …]`, its BRIDGE document renumbered **BRIDGE-0026**, and ADR-0030 text updated to say write policy 5. Policy numbers 1 and 2 stay reserved. #143 has not been modified. #143 has not been modified.
