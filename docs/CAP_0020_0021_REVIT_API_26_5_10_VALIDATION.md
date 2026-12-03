@@ -31,3 +31,22 @@ Before this change every generated C# call returned `CSHARP_QUERY_API_UNSUPPORTE
 - `RevitMCP.Cap0020McpGate` was not used. It requires `capabilities.json` to be absent, and this machine has CAP-0020 enabled.
 - The first write preview (a Level comment) changed nothing: Levels have no writable `ALL_MODEL_INSTANCE_COMMENTS`. It was a valid no-op preview, not a failure.
 - The API review used the 26.4.10 reference, not 26.5.0.0 (that assembly was overwritten by the update). See CAP-0020 "Supported API identities".
+
+## Re-run after review findings (HEAD fc9c215, 2026-12-03)
+
+Read policy 3, write policy 2, Bridge protocol 29. Revit 2026.5 build `26.5.10.38`, `RevitAPI` 26.5.10.0, detached disposable copy. Deployed SHA-256 (first 16 hex): `BimIt.Revit.Addin.dll` 22520bcd195ef028, `BimIt.Revit.CompilerHost.dll` 459523f9c7d9fbb8, `BimIt.Revit.Server.exe` 8fdd688c015e4b35. The tables above were recorded on `fa44cec` (policy 2 and 1, protocol 28) and are superseded for the contract by this section.
+
+| # | Check | Result | Evidence |
+| --- | --- | --- | --- |
+| R1 | Registration advertises protocol 29, `tools/list` is 25 | PASS | registration `bridge_protocol_version: 29`; `TOOLS_COUNT=25` |
+| R2 | CAP-0020 READ | PASS | `policy_version: 3`, `revit_api.version: 26.5.10.0`, `compile_outcome: success` |
+| R3 | CAP-0021 WRITE preview, no-op | PASS | `status: previewed`, `rolled_back: true`, `policy_version: 2`, `revit_api_version: 26.5.10.0` |
+| R4 | WRITE, direct `DownloadCompanyName` | PASS (rejected) | `policy_rejected`, `repair_allowed: false`, "ParameterUtils.DownloadCompanyName reaches a cloud service and is outside the generated C# write policy." |
+| R5 | WRITE, delegate `Func<…> f = ParameterUtils.DownloadCompanyName` | PASS (rejected) | `policy_rejected`, same message |
+| R6 | WRITE, cast of `DownloadParameterOptions` to a delegate | PASS (rejected) | `policy_rejected` |
+| R7 | READ, delegate `DownloadCompanyName` | PASS (rejected) | `CSHARP_QUERY_POLICY_REJECTED`, `policy_version: 3`, "outside the read-only query policy" |
+| R8 | Approve, one Undo, audit, replay on this contract | NOT RUN | Run on `fa44cec`; only the policy numbers and protocol changed since. The no-op preview of R3 was not approved. |
+
+Automated: 2,923 tests pass, including 41 symbol-based denial tests, mixed-deployment negotiation, and a compile of every `Download*` overload and delegate form against the installed `RevitAPI.dll`.
+
+Cosmetic: the `rule` field of a write violation is truncated to 40 characters ("… reaches a cloud service and"). The `message` field is complete.
