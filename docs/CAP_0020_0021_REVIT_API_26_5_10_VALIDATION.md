@@ -22,8 +22,8 @@ Before this change every generated C# call returned `CSHARP_QUERY_API_UNSUPPORTE
 | 6 | Approval card, Reject | PASS | Operator rejected a pending no-op review; the next preview then showed `presentation_status: Started` (earlier one showed `Busy`) |
 | 7 | Approve applies the exact preview | PASS | UI: "Modification appliquée", apply 303 ms. Trace `approve_apply committed transaction=BIM-IT Generated C# Action status=Committed verified=true`, `sha=23dfd583…` equals the preview `source_sha256` |
 | 8 | Audit | PASS | `Audit/v1/write-20261203-87dd2dcb….jsonl`: `apply_started` (sequence 1) and `apply_completed` (sequence 2), same `attempt_ref` and `intent_fingerprint`, 15:23:44 UTC |
-| 9 | Exactly one Undo restores the change | NOT RUN | Pending operator action |
-| 10 | Replay of the applied intent refused | NOT RUN | |
+| 9 | Exactly one Undo restores the change | PASS | Operator: a single Ctrl+Z undid the comment (operator-reported, no screenshot) |
+| 10 | Replay of the applied intent refused | PASS | External `revit_apply_csharp_write` on the applied intent: `CSHARP_WRITE_ALREADY_APPLIED`, no new change |
 | 11 | Compiler test against the installed API | PASS (automated) | `Installed_revit_2026_5_10_api_compiles_read_and_write_and_keeps_the_denials` compiles read and write against `C:\Program Files\Autodesk\Revit 2026\RevitAPI.dll` |
 
 ## Notes
