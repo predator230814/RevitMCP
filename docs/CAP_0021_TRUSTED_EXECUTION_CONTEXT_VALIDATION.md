@@ -1,6 +1,6 @@
 # CAP-0021 trusted execution context — live validation checklist
 
-- Status: **Run on 2026-12-03, HEAD c32ead0.** Priority rows PASS. B6, B8, D4 and live A2 are NOT RUN. Separate findings UI-1, UI-2, UI-3, NL-1, NL-2 and LIMIT-1 are recorded under Results. **UI-1 fixed** (see "UI-1 fix" below); a short live regression is pending on the corrected HEAD.
+- Status: **Run on 2026-12-03, HEAD c32ead0.** Priority rows PASS. B6, B8, D4 and live A2 are NOT RUN. Separate findings UI-1, UI-2, UI-3, NL-1, NL-2 and LIMIT-1 are recorded under Results. **UI-1 fixed and live-regressed on HEAD 164a10c** (see "UI-1 fix" and "Live regression" below). UI-2, UI-3, NL-1, NL-2 and LIMIT-1 remain open, unaddressed per scope.
 - Architecture: [ADR-0030](adr/ADR-0030-trusted-revit-execution-context-for-generated-write.md)
 - Contract: [CAP-0021](capabilities/CAP-0021-controlled-generated-csharp-write.md) "Trusted execution context"; [BRIDGE-0026](bridge/BRIDGE-0026-generated-csharp-write-context-protocol.md)
 - Prior evidence for the unchanged mechanism: [CAP_0021_GENERATED_CSHARP_WRITE_VALIDATION.md](CAP_0021_GENERATED_CSHARP_WRITE_VALIDATION.md)
@@ -155,6 +155,19 @@ Tech Lead merge blocker, fixed. `GeneratedWritePreviewBuilder.IsIntentional` (fi
 Reported separately, not fixed here (unchanged, pre-existing, and out of this task's scope): `ExpectedAdded`/`ExpectedDeleted` on `GeneratedCSharpWriteIntent` are set from the same bounded sample (`host.Created.Count`/`host.Deleted.Count`), not from `Scope.Added.Total`/`Scope.Deleted.Total`. For an ordinary selection this is never observed to diverge, but a generated write whose observed added or deleted count exceeds `StoreLimit` (5000) would record an `ExpectedAdded`/`ExpectedDeleted` short of the true total, and the apply-time impact verification (`GeneratedCSharpWriteImpactVerification.Matches`, which does compare against `Total`) would then report `CSHARP_WRITE_UNVERIFIED` for a legitimate bulk write rather than pass it. This is a correctness note for the Tech Lead, not a presentation defect, and it was not introduced or made worse by this change.
 
 Tests: `tests/BimIt.Revit.Addin.Tests/GeneratedWriteImpactPresentationTests.cs` (new, 12 tests: ordinary modifications, ordinary creations including tags, ordinary deletions, mixed categories and kinds together, a genuine no-op, a truncated sample and a complete one, the existing filter/template workflow, generic descriptions for nameless/categoryless elements, a suspicious-looking name excluded from named rows, approval-card/Assistant-lines consistency, and the applied summary); `GeneratedCSharpWriteApproveApplyTests.Primary_preview_reports_every_observed_element_including_ordinary_modifications` (rewritten from the old "hides indirect impact" test, which encoded the bug); `InlineApprovalPresentationTests` updated for the `impactLines`/"Impact observé" rename; one new Assistant-side test, `AssistantGeneratedCSharpWriteFacadeTests.An_ordinary_element_impact_line_reaches_the_assistant_summary_unaltered`. 3,017 tests pass (Contracts 557, Addin 965, Bridge 270, Compiler 158, Assistant 370, Server 697), 0 warnings.
+
+#### Live regression (2026-12-03, HEAD 164a10c)
+
+Scope per Tech Lead instruction: four short scenarios only, not the full B2 checklist. Deployed hashes: `BimIt.Revit.Addin.dll` e8674c2afbf6ef3a, `BimIt.Revit.CompilerHost.dll` 2fb1d9646c7f4320, `BimIt.Revit.Server.exe` 075a1571992579f1, `BimIt.Revit.Assistant.exe` 12d46b0798ebac05. Driven by the external MCP stdio harness (`tools/validation/RevitMCP.Cap0021UndoGate`) against the deployed Server, with the approval card observed live in Revit 2026.5 (RevitAPI 26.5.10.0, detached test copy, protocol 30).
+
+| # | Scenario | Preview `lines` (primary + Impact observé) | Approval card (live) |
+| --- | --- | --- | --- |
+| 1 | Genuine no-op, empty selection | `Aucun élément créé, modifié ou supprimé.` / `0 élément supprimé` | PASS: card showed the same no-op line, not a false positive |
+| 2 | Unpin 2 selected, previously-pinned luminaires | `Modifier 2 Luminaires`, `Modifier 2 Etiquettes pour luminaires` / `2 Luminaires modifiés`, `2 Etiquettes pour luminaires modifiés`, `0 élément supprimé` | PASS: card matched; Product Owner noted the tag is reported modified even though unpin changes no visible tag attribute — accepted as a faithful host observation (Revit recomputes the tag), not a presentation defect |
+| 3 | Set Comments = "Vérifié" on the same 2 luminaires | `Modifier 1 vue`, `Modifier 1 élément`, `Modifier 2 Luminaires`, `Modifier 2 Etiquettes pour luminaires` / matching Impact observé | PASS: card matched, no misleading zero-impact line despite the mixed category set |
+| 4 | Create tags for 3 selected, untagged luminaires | `Créer 3 Etiquettes pour luminaires` / `3 Etiquettes pour luminaires créés`, 3× `Élément: Aligné au centre` | PASS: card matched |
+
+All four previews were rejected after confirmation (not applied); apply/undo mechanics were already covered by the earlier full B2 live validation above and were not re-tested here, per the Tech Lead's "short check" instruction. One transient repeat of UI-3 (a card from scenario 1 stayed pending and silently absorbed the first scenario-2 preview) was observed and cleared by re-running the preview once the stale card was rejected; this is the already-recorded UI-3 finding, not a new defect, and no second occurrence was seen in scenarios 3–4.
 
 ### Separate findings (not fixed in this PR)
 
