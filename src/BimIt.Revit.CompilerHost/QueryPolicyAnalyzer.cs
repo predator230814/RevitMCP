@@ -103,7 +103,10 @@ internal static class QueryPolicyAnalyzer
         "ExtractPartAtomFromFamilyFile",
         "Regenerate",
         "PostFailure",
-        "PurgeReleasedAPIObjects"
+        "PurgeReleasedAPIObjects",
+        "DownloadParameter",
+        "DownloadParameterOptions",
+        "DownloadCompanyName"
     };
 
     public static IReadOnlyList<CompilerDiagnostic> Analyze(CSharpCompilation compilation, SyntaxTree tree)

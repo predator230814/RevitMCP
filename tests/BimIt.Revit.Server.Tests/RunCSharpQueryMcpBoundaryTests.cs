@@ -79,7 +79,7 @@ public sealed class RunCSharpQueryMcpBoundaryTests
         var api = output.GetProperty("properties").GetProperty("revit_api");
         Assert.False(api.GetProperty("additionalProperties").GetBoolean());
         Assert.Equal("RevitAPI", api.GetProperty("properties").GetProperty("name").GetProperty("const").GetString());
-        Assert.Equal("26.5.0.0", api.GetProperty("properties").GetProperty("version").GetProperty("const").GetString());
+        Assert.Equal(new[] { "26.5.0.0", "26.5.10.0" }, api.GetProperty("properties").GetProperty("version").GetProperty("enum").EnumerateArray().Select(item => item.GetString()).ToArray());
     }
 
     [Theory]

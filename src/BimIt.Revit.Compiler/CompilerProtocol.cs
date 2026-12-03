@@ -17,7 +17,15 @@ public static class CompilerProtocol
 
     public const string SupportedApiName = "RevitAPI";
 
-    public const string SupportedApiVersion = "26.5.0.0";
+    /// <summary>
+    /// Reviewed RevitAPI assembly versions. A loaded API is accepted only when its name and exact version
+    /// are listed here. The Addin and CompilerHost still require exact identity equality (name, version,
+    /// public key token, length) between the loaded assembly and the compiler reference, so listing a
+    /// version never lets a different build of it through.
+    /// 26.5.10.0 (file version 26.5.10.38) was reviewed on 2026-12-03 against the 26.4.10 reference: four
+    /// additive ParameterUtils members, the Download* ones are denied by policy as external-resource effects.
+    /// </summary>
+    public static readonly IReadOnlyList<string> SupportedApiVersions = ["26.5.0.0", "26.5.10.0"];
 
     /// <summary>
     /// CAP-0020 read source ceiling. Generated write uses <see cref="MaxGeneratedWriteSourceCharacters"/>.

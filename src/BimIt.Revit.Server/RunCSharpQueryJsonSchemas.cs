@@ -35,7 +35,7 @@ internal static class RunCSharpQueryJsonSchemas
               "required": ["name", "version"],
               "properties": {
                 "name": { "type": "string", "const": "RevitAPI" },
-                "version": { "type": "string", "const": "26.5.0.0" }
+                "version": { "type": "string", "enum": ["26.5.0.0", "26.5.10.0"] }
               }
             },
             "compile_outcome": { "type": "string", "const": "success" },
