@@ -120,9 +120,9 @@
     details.appendChild(detailsSummary);
     addRows(details, message.proposedRows);
     addRows(details, message.verifiedRows);
-    if (Array.isArray(message.intentionalImpact) && message.intentionalImpact.length) {
-      details.appendChild(textHeading("Impact ciblé observé"));
-      addPlainLines(details, message.intentionalImpact);
+    if (Array.isArray(message.impactLines) && message.impactLines.length) {
+      details.appendChild(textHeading("Impact observé"));
+      addPlainLines(details, message.impactLines);
     }
     addTargetList(details, message);
     addPlainLines(details, message.warnings);
@@ -132,6 +132,12 @@
       linked.textContent = message.linkedLine;
       details.appendChild(linked);
     }
+    if (typeof message.contextLine === "string" && message.contextLine) {
+      var context = document.createElement("p");
+      context.style.whiteSpace = "pre-line";
+      context.textContent = message.contextLine;
+      details.appendChild(context);
+    }
     if (typeof message.rollbackLine === "string" && message.rollbackLine) {
       var rollback = document.createElement("p");
       rollback.style.whiteSpace = "pre-line";
@@ -139,15 +145,6 @@
       details.appendChild(rollback);
     }
     article.appendChild(details);
-
-    if (Array.isArray(message.indirectImpact) && message.indirectImpact.length) {
-      var indirect = document.createElement("details");
-      var indirectSummary = document.createElement("summary");
-      indirectSummary.textContent = "Impact Revit indirect observé";
-      indirect.appendChild(indirectSummary);
-      addPlainLines(indirect, message.indirectImpact);
-      article.appendChild(indirect);
-    }
 
     items.appendChild(article);
   }

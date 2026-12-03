@@ -30,8 +30,13 @@ public static class CSharpCompilationPipeline
 
     internal static string InstrumentForTests(string source)
     {
-        var tree = LoopChargeRewriter.Rewrite(Parse(Wrap(source)));
+        var tree = LoopChargeRewriter.Rewrite(Parse(Wrap(source, generatedCSharpWrite: false)));
         return tree.ToString();
+    }
+
+    internal static string WrapForTests(string source, bool generatedCSharpWrite)
+    {
+        return Wrap(source, generatedCSharpWrite);
     }
 
     [ThreadStatic]
@@ -107,7 +112,7 @@ public static class CSharpCompilationPipeline
         CSharpCompilation compilation;
         try
         {
-            tree = LoopChargeRewriter.Rewrite(Parse(Wrap(request.Source)));
+            tree = LoopChargeRewriter.Rewrite(Parse(Wrap(request.Source, generatedCSharpWrite)));
             if (!HasClosedShape(tree))
             {
                 return Reject(CompilerOutcomes.InvalidRequest, CompilerResultCodes.InvalidSource, hash, cacheKey, identity, "source is not a method body");
@@ -225,7 +230,12 @@ public static class CSharpCompilationPipeline
             encoding: Encoding.UTF8);
     }
 
-    private static string Wrap(string source)
+    /// <summary>
+    /// CAP-0020 read keeps <c>(Document doc, Func&lt;Element, string&gt; elementRef, Action charge)</c>.
+    /// Generated write (policy 3) adds the trusted execution context between elementRef and charge:
+    /// <c>IReadOnlyList&lt;Element&gt; selectedElements</c> and <c>View activeView</c>.
+    /// </summary>
+    private static string Wrap(string source, bool generatedCSharpWrite)
     {
         var builder = new StringBuilder();
         builder.AppendLine("using System;");
@@ -237,7 +247,14 @@ public static class CSharpCompilationPipeline
         builder.AppendLine("{");
         builder.Append("    public static class ").AppendLine(CompilerProtocol.GeneratedTypeName);
         builder.AppendLine("    {");
-        builder.Append("        public static object ").Append(CompilerProtocol.GeneratedMethodName).Append("(Document doc, System.Func<Element, string> elementRef, System.Action ").Append(CompilerProtocol.ChargeIdentifier).AppendLine(")");
+        builder.Append("        public static object ").Append(CompilerProtocol.GeneratedMethodName).Append("(Document doc, System.Func<Element, string> elementRef, ");
+        if (generatedCSharpWrite)
+        {
+            builder.Append("System.Collections.Generic.IReadOnlyList<Element> ").Append(CompilerProtocol.SelectedElementsIdentifier).Append(", ");
+            builder.Append("View ").Append(CompilerProtocol.ActiveViewIdentifier).Append(", ");
+        }
+
+        builder.Append("System.Action ").Append(CompilerProtocol.ChargeIdentifier).AppendLine(")");
         builder.AppendLine("        {");
         builder.Append("#line 1 \"").Append(CompilerProtocol.QueryPath).AppendLine("\"");
         builder.AppendLine(source);

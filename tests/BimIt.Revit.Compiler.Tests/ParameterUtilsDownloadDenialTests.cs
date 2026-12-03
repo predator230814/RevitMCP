@@ -23,6 +23,7 @@ public sealed class ParameterUtilsDownloadDenialTests
             public class ForgeTypeId { }
             public class SharedParameterElement : Element { }
             public class ParameterDownloadOptions { }
+            public class View : Element { }
             public class FilteredElementCollector
             {
                 public FilteredElementCollector(Document document) { }

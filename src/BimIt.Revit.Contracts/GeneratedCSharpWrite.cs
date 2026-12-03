@@ -52,6 +52,20 @@ public sealed class PreviewGeneratedCSharpWriteResult
     [JsonPropertyName("change_generation")]
     public required long ChangeGeneration { get; init; }
 
+    /// <summary>
+    /// Protocol 29 (ADR-0030): number of host elements frozen as <c>selectedElements</c> for this intent.
+    /// </summary>
+    [JsonPropertyName("selected_count")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? SelectedCount { get; init; }
+
+    /// <summary>
+    /// Protocol 29 (ADR-0030): ADR-0006 element_ref of the view frozen as <c>activeView</c> for this intent.
+    /// </summary>
+    [JsonPropertyName("active_view_ref")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ActiveViewRef { get; init; }
+
     [JsonPropertyName("presentation_status")]
     public required string PresentationStatus { get; init; }
 

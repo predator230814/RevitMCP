@@ -137,6 +137,8 @@ internal sealed class GeneratedCSharpWriteService : IRevitGeneratedCSharpWriteSe
             DeletedCount = preview.Deleted,
             Lines = preview.Lines,
             ChangeGeneration = preview.Generation,
+            SelectedCount = preview.SelectedCount,
+            ActiveViewRef = preview.ActiveViewRef,
             PresentationStatus = presentation,
             Status = "previewed",
             Phase = "complete",
@@ -249,6 +251,19 @@ internal sealed class GeneratedCSharpWriteService : IRevitGeneratedCSharpWriteSe
             return GeneratedCSharpWriteApproveApplyResult.Fail(
                 "CSHARP_WRITE_STALE",
                 "Le document Revit a changé après le preview. Aucune modification n'a été appliquée.");
+        }
+
+        // ADR-0030: fail closed before consuming the approval when a frozen identity no longer resolves.
+        if (!RevitGeneratedWriteContext.TryResolve(
+                application.ActiveUIDocument!.Document,
+                documentId,
+                intent.Context,
+                out _,
+                out _))
+        {
+            return GeneratedCSharpWriteApproveApplyResult.Fail(
+                GeneratedWriteContextCodes.Stale,
+                HumanApplyFailure(GeneratedWriteContextCodes.Stale, null));
         }
 
         if (!GeneratedCSharpWriteApplyGuard.TryOwn(_attempts, intentRef, binding, out var lease))
@@ -460,6 +475,7 @@ internal sealed class GeneratedCSharpWriteService : IRevitGeneratedCSharpWriteSe
         return code switch
         {
             "CSHARP_WRITE_STALE" => "Le document Revit a changé après le preview.",
+            GeneratedWriteContextCodes.Stale => "La sélection ou la vue capturée au preview n'existe plus dans le document. Aucune modification n'a été appliquée.",
             "CSHARP_WRITE_LINKED_DOCUMENT_MODIFIED" => "Un document autre que l'hôte a été modifié pendant l'application.",
             "CSHARP_WRITE_NOT_APPROVED" => "L'approbation n'est pas disponible ou a déjà été utilisée.",
             "CSHARP_WRITE_UNVERIFIED" => "La transaction a été validée, mais la vérification d'impact n'a pas confirmé le preview.",
@@ -481,6 +497,8 @@ internal sealed class GeneratedCSharpWriteService : IRevitGeneratedCSharpWriteSe
         CSharpQueryGateDecision gate;
         Document hostDocument;
         RevitGeneratedWritePreviewHost host;
+        GeneratedWriteContextSnapshot context;
+        GeneratedWriteExecutionInputs inputs;
         try
         {
             gate = Observe(application, documentId, compilation);
@@ -494,7 +512,26 @@ internal sealed class GeneratedCSharpWriteService : IRevitGeneratedCSharpWriteSe
                     null));
             }
 
-            hostDocument = application.ActiveUIDocument!.Document;
+            var uiDocument = application.ActiveUIDocument!;
+            hostDocument = uiDocument.Document;
+
+            // ADR-0030: capture the trusted execution context here, inside the Revit execution
+            // context, immediately before preview. Preview and apply both execute against objects
+            // resolved from this frozen snapshot.
+            if (!RevitGeneratedWriteContext.TryCapture(uiDocument, documentId, out var captured, out var captureFailure)
+                || captured is null)
+            {
+                return PreviewWork.Fail(ContextFailure(captureFailure));
+            }
+
+            if (!RevitGeneratedWriteContext.TryResolve(hostDocument, documentId, captured, out var resolved, out var resolveFailure)
+                || resolved is null)
+            {
+                return PreviewWork.Fail(ContextFailure(resolveFailure));
+            }
+
+            context = captured;
+            inputs = resolved;
             host = new RevitGeneratedWritePreviewHost(application, hostDocument);
         }
         catch (Exception ex)
@@ -510,10 +547,11 @@ internal sealed class GeneratedCSharpWriteService : IRevitGeneratedCSharpWriteSe
             outcome = GeneratedWritePreviewSession.Run(host, life =>
             {
                 var observer = new CSharpQueryExecutionObserver();
-                execution = CSharpQueryExecutionKernel.Execute(
+                execution = CSharpQueryExecutionKernel.ExecuteWrite(
                     compilation.Pe!,
                     hostDocument,
                     CSharpQueryElementRef.Reference,
+                    inputs,
                     GeneratedCSharpWriteLimits.LoopCharges,
                     observer).Result;
                 life.Observe(observer);
@@ -549,6 +587,8 @@ internal sealed class GeneratedCSharpWriteService : IRevitGeneratedCSharpWriteSe
             + " updaterAdded=" + host.UpdaterAdded
             + " updaterModified=" + host.UpdaterModified
             + " otherDocumentEvents=" + outcome.Scope.OtherDocumentEvents
+            + " contextSelected=" + context.SelectedCount
+            + " contextDigest=" + context.Digest
             + " generation=" + outcome.Generation
             + " phase=" + outcome.Lifecycle.Phase);
 
@@ -572,7 +612,11 @@ internal sealed class GeneratedCSharpWriteService : IRevitGeneratedCSharpWriteSe
                 host.Deleted,
                 execution.ResultJson,
                 otherDocumentsUnchanged: outcome.Scope.OtherDocumentEvents == 0,
-                analysisMilliseconds: analysisMilliseconds);
+                analysisMilliseconds: analysisMilliseconds,
+                contextLine: GeneratedWritePreviewBuilder.ContextLine(context.SelectedCount, context.ActiveViewName),
+                totalCreated: outcome.Scope.Added.Total,
+                totalModified: outcome.Scope.Modified.Total,
+                totalDeleted: outcome.Scope.Deleted.Total);
             lines = preview.ToLines();
         }
         catch (Exception ex)
@@ -590,6 +634,7 @@ internal sealed class GeneratedCSharpWriteService : IRevitGeneratedCSharpWriteSe
             PolicyVersion = CompilerProtocol.GeneratedCSharpWritePolicyVersion,
             Api = compilation.Api!,
             ChangeGeneration = outcome.Generation,
+            Context = context,
             ExpectedAdded = host.Created.Count,
             ExpectedDeleted = host.Deleted.Count,
             ScriptResult = execution.ResultJson ?? "",
@@ -629,7 +674,19 @@ internal sealed class GeneratedCSharpWriteService : IRevitGeneratedCSharpWriteSe
             host.Deleted.Count,
             outcome.Generation,
             lines,
-            GeneratedCSharpWriteRuntimeReport.DeveloperText(life));
+            GeneratedCSharpWriteRuntimeReport.DeveloperText(life),
+            context.SelectedCount,
+            context.ActiveViewRef);
+    }
+
+    private static GeneratedCSharpWriteRuntimeFailure ContextFailure(GeneratedWriteContextFailure failure)
+    {
+        return new GeneratedCSharpWriteRuntimeFailure(
+            "context_unavailable",
+            "context",
+            (failure.Code ?? GeneratedWriteContextCodes.Unavailable) + ": " + (failure.Message ?? "The Revit execution context is not available."),
+            null,
+            null);
     }
 
     private bool IsFresh(UIApplication application, string documentId, GeneratedCSharpWriteIntent intent)
@@ -668,6 +725,18 @@ internal sealed class GeneratedCSharpWriteService : IRevitGeneratedCSharpWriteSe
         }
 
         var host = application.ActiveUIDocument!.Document;
+
+        // ADR-0030: fresh native objects from the frozen identities. The live selection and the
+        // live active view are never read as replacement inputs.
+        if (!RevitGeneratedWriteContext.TryResolve(host, documentId, intent.Context, out var inputs, out var contextFailure)
+            || inputs is null)
+        {
+            return ApplyWork.Failed(
+                ApplyMutationKind.Stale,
+                GeneratedWriteContextCodes.Stale,
+                contextFailure.Message ?? "A captured execution context identity no longer resolves.");
+        }
+
         Transaction? transaction = null;
         DocumentChangeProbe.WatchHost(host);
         var scope = DocumentChangeProbe.BeginCapture();
@@ -683,10 +752,11 @@ internal sealed class GeneratedCSharpWriteService : IRevitGeneratedCSharpWriteSe
                     AuditTransactionStatus.None);
             }
 
-            var evidence = CSharpQueryExecutionKernel.Execute(
+            var evidence = CSharpQueryExecutionKernel.ExecuteWrite(
                 GeneratedCSharpWriteApplySelection.Assembly(intent),
                 host,
                 CSharpQueryElementRef.Reference,
+                inputs,
                 GeneratedCSharpWriteLimits.LoopCharges);
             var execution = evidence.Result;
             if (!execution.Success || transaction.GetStatus() != TransactionStatus.Started)
@@ -826,7 +896,9 @@ internal sealed class GeneratedCSharpWriteService : IRevitGeneratedCSharpWriteSe
         int Deleted,
         int Generation,
         IReadOnlyList<string>? Lines,
-        string? Developer)
+        string? Developer,
+        int SelectedCount = 0,
+        string? ActiveViewRef = null)
     {
         public static PreviewWork Fail(GeneratedCSharpWriteRuntimeFailure failure)
         {

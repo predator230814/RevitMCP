@@ -29,10 +29,11 @@ switch (mode)
         return 0;
     case "historical-read-policy":
     case "historical-write-policy":
+    case "historical-write4-policy":
     {
         // A CompilerHost from before this change. It knows policy 2 (read) or 1 (write) and answers with it.
         var request = ReadRequest();
-        var historical = mode == "historical-read-policy" ? 2 : 1;
+        var historical = mode switch { "historical-read-policy" => 2, "historical-write4-policy" => 4, _ => 1 };
         Write(new CompilerResponse
         {
             ContractVersion = request.ContractVersion,

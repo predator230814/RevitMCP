@@ -21,6 +21,9 @@ internal sealed class EphemeralWriteIntentStore
     internal const int MaxRandomDraws = 8;
     internal static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(10);
 
+    /// <summary>Generated-write fingerprint schema. 2 adds the ADR-0030 execution context digest.</summary>
+    internal const int GeneratedCSharpWriteFingerprintSchemaVersion = 2;
+
     private readonly object _gate = new();
     private readonly Dictionary<string, StoredIntent> _entries = new(StringComparer.Ordinal);
     private readonly TimeProvider _clock;
@@ -193,13 +196,19 @@ internal sealed class EphemeralWriteIntentStore
             || intent.Lines is null
             || intent.Lines.Count == 0
             || intent.Preview is null
-            || !intent.Preview.RolledBack)
+            || !intent.Preview.RolledBack
+            || intent.Context is null
+            || !string.Equals(intent.Context.DocumentId, documentId, StringComparison.Ordinal))
         {
             return new IntentCreateResult(IntentStoreCreateStatus.Rejected, null, null, null);
         }
 
+        // Schema 2 (ADR-0030) binds the frozen execution context digest. Approval snapshots carry
+        // this fingerprint, so a different selection or active view is a different approval.
         var fingerprint = IntentCanonicalEncoder.ToLowerHex(System.Security.Cryptography.SHA256.HashData(
-            System.Text.Encoding.UTF8.GetBytes(documentId + "\n" + intent.SourceSha256 + "\n" + intent.PolicyVersion + "\n" + intent.ChangeGeneration)));
+            System.Text.Encoding.UTF8.GetBytes(
+                documentId + "\n" + intent.SourceSha256 + "\n" + intent.PolicyVersion + "\n" + intent.ChangeGeneration
+                + "\n" + intent.Context.Digest)));
         lock (_gate)
         {
             if (_closed || _clock.TimestampFrequency <= 0)
@@ -224,7 +233,7 @@ internal sealed class EphemeralWriteIntentStore
                 intentRef,
                 fingerprint,
                 ControlledWriteIntentKind.GeneratedCSharpWrite,
-                1,
+                GeneratedCSharpWriteFingerprintSchemaVersion,
                 createdAt,
                 expiresAt,
                 instanceId,

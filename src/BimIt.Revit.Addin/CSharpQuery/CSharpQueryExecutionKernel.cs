@@ -10,6 +10,25 @@ internal readonly record struct CSharpQueryExecutionEvidence(
     CSharpQueryExecution Result,
     WeakReference? LoadContext);
 
+/// <summary>
+/// ADR-0030 trusted execution context for generated write: native Revit objects that the trusted
+/// Addin resolved from the frozen intent snapshot. CAP-0020 read never receives it.
+/// </summary>
+internal sealed class GeneratedWriteExecutionInputs
+{
+    public GeneratedWriteExecutionInputs(IReadOnlyList<Element> selectedElements, View activeView)
+    {
+        ArgumentNullException.ThrowIfNull(selectedElements);
+        ArgumentNullException.ThrowIfNull(activeView);
+        SelectedElements = selectedElements;
+        ActiveView = activeView;
+    }
+
+    public IReadOnlyList<Element> SelectedElements { get; }
+
+    public View ActiveView { get; }
+}
+
 internal static class CSharpQueryExecutionKernel
 {
     /// <summary>
@@ -26,7 +45,27 @@ internal static class CSharpQueryExecutionKernel
         ArgumentNullException.ThrowIfNull(assemblyBytes);
         ArgumentNullException.ThrowIfNull(elementRef);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(loopCharges);
-        return ExecuteCollectible(assemblyBytes, document, elementRef, loopCharges, observer);
+        return ExecuteCollectible(assemblyBytes, document, elementRef, null, loopCharges, observer);
+    }
+
+    /// <summary>
+    /// Generated write entry contract (write policy 3):
+    /// <c>(doc, elementRef, selectedElements, activeView, charge)</c>. A read-shaped assembly is
+    /// rejected here, and a write-shaped assembly is rejected by <see cref="Execute"/>.
+    /// </summary>
+    public static CSharpQueryExecutionEvidence ExecuteWrite(
+        byte[] assemblyBytes,
+        Document? document,
+        Func<Element, string> elementRef,
+        GeneratedWriteExecutionInputs inputs,
+        int loopCharges,
+        CSharpQueryExecutionObserver? observer = null)
+    {
+        ArgumentNullException.ThrowIfNull(assemblyBytes);
+        ArgumentNullException.ThrowIfNull(elementRef);
+        ArgumentNullException.ThrowIfNull(inputs);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(loopCharges);
+        return ExecuteCollectible(assemblyBytes, document, elementRef, inputs, loopCharges, observer);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -34,6 +73,7 @@ internal static class CSharpQueryExecutionKernel
         byte[] assemblyBytes,
         Document? document,
         Func<Element, string> elementRef,
+        GeneratedWriteExecutionInputs? inputs,
         int loopCharges,
         CSharpQueryExecutionObserver? observer)
     {
@@ -42,7 +82,7 @@ internal static class CSharpQueryExecutionKernel
         var started = Stopwatch.GetTimestamp();
         try
         {
-            var copied = Invoke(context, assemblyBytes, document, elementRef, loopCharges, observer);
+            var copied = Invoke(context, assemblyBytes, document, elementRef, inputs, loopCharges, observer);
             return new CSharpQueryExecutionEvidence(
                 CSharpQueryExecution.Succeeded(copied, Elapsed(started)),
                 reference);
@@ -73,6 +113,7 @@ internal static class CSharpQueryExecutionKernel
         byte[] assemblyBytes,
         Document? document,
         Func<Element, string> elementRef,
+        GeneratedWriteExecutionInputs? inputs,
         int loopCharges,
         CSharpQueryExecutionObserver? observer)
     {
@@ -81,7 +122,7 @@ internal static class CSharpQueryExecutionKernel
         try
         {
             assembly = context.LoadGenerated(assemblyBytes);
-            method = ResolveEntry(assembly);
+            method = ResolveEntry(assembly, generatedWrite: inputs is not null);
         }
         catch (CSharpQueryShapeException ex)
         {
@@ -106,7 +147,10 @@ internal static class CSharpQueryExecutionKernel
         object? value;
         try
         {
-            value = method.Invoke(null, [document, elementRef, (Action)budget.Charge]);
+            object?[] arguments = inputs is null
+                ? [document, elementRef, (Action)budget.Charge]
+                : [document, elementRef, inputs.SelectedElements, inputs.ActiveView, (Action)budget.Charge];
+            value = method.Invoke(null, arguments);
         }
         catch (TargetInvocationException ex) when (ex.InnerException is CSharpQueryBudgetExceededException exceeded)
         {
@@ -140,7 +184,7 @@ internal static class CSharpQueryExecutionKernel
         return CSharpQueryResultCopier.Copy(value, assembly);
     }
 
-    private static MethodInfo ResolveEntry(Assembly assembly)
+    private static MethodInfo ResolveEntry(Assembly assembly, bool generatedWrite)
     {
         var type = assembly.GetType(
             CompilerProtocol.GeneratedNamespace + "." + CompilerProtocol.GeneratedTypeName,
@@ -160,15 +204,32 @@ internal static class CSharpQueryExecutionKernel
         var parameters = method.GetParameters();
         if (method.Name != CompilerProtocol.GeneratedMethodName
             || method.ReturnType != typeof(object)
-            || parameters.Length != 3
-            || parameters[0].ParameterType != typeof(Document)
-            || parameters[1].ParameterType != typeof(Func<Element, string>)
-            || parameters[2].ParameterType != typeof(Action))
+            || !(generatedWrite ? IsWriteShape(parameters) : IsReadShape(parameters)))
         {
             throw new CSharpQueryShapeException();
         }
 
         return method;
+    }
+
+    private static bool IsReadShape(ParameterInfo[] parameters)
+    {
+        return parameters.Length == 3
+            && parameters[0].ParameterType == typeof(Document)
+            && parameters[1].ParameterType == typeof(Func<Element, string>)
+            && parameters[2].ParameterType == typeof(Action);
+    }
+
+    private static bool IsWriteShape(ParameterInfo[] parameters)
+    {
+        return parameters.Length == 5
+            && parameters[0].ParameterType == typeof(Document)
+            && parameters[1].ParameterType == typeof(Func<Element, string>)
+            && parameters[2].ParameterType == typeof(IReadOnlyList<Element>)
+            && parameters[2].Name == CompilerProtocol.SelectedElementsIdentifier
+            && parameters[3].ParameterType == typeof(View)
+            && parameters[3].Name == CompilerProtocol.ActiveViewIdentifier
+            && parameters[4].ParameterType == typeof(Action);
     }
 
     private static CSharpQueryExecutionEvidence Failed(string code, string? reason, long started, WeakReference reference)
