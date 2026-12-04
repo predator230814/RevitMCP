@@ -9,7 +9,7 @@ using BimIt.Revit.Assistant.Ipc;
 
 namespace BimIt.Revit.Addin.Assistant;
 
-internal sealed class AssistantShell : IApprovalPresentationTarget
+internal sealed class AssistantShell : IApprovalPresentationTarget, IApprovalDeliveryTarget, IControlledWriteOutcomePublisher
 {
     private readonly Func<string> _instanceId;
     private readonly Func<bool> _bridgeReady;
@@ -52,6 +52,8 @@ internal sealed class AssistantShell : IApprovalPresentationTarget
     private Task _sequence = Task.CompletedTask;
     private readonly GeneratedCSharpWriteEnablementStore _generatedWrite;
     private string? _generatedWriteError;
+    private readonly ControlledWriteOutcomeLog _outcomes = new();
+    private int _outcomeFlush;
 
     public AssistantShell(
         Func<string> instanceId,
@@ -85,12 +87,42 @@ internal sealed class AssistantShell : IApprovalPresentationTarget
     {
         ArgumentNullException.ThrowIfNull(approval);
         _approvalRuntime = approval;
+        approval.BindOutcomePublisher(this);
     }
 
     public void AttachPane(AssistantPaneHost pane)
     {
         _pane = pane;
+        if (_openRequested)
+        {
+            pane.NotifyOpened();
+            PostSnapshot();
+        }
     }
+
+    public bool IsDeliverable => _pane?.ContentReady == true;
+
+    public void Publish(string outcome, string? intentRef, string? documentId, string? summary)
+    {
+        if (!_outcomes.Record(outcome, intentRef, documentId, summary))
+        {
+            return;
+        }
+
+        _ = FlushOutcomesAsync(snapshot: false);
+    }
+
+    public void NoteApprovalDelivered()
+    {
+        if (_approvalReview is { } approval
+            && approval.TryGetProperty("type", out var type)
+            && type.GetString() == "renderReview")
+        {
+            _approvalRuntime?.ConfirmDelivery();
+        }
+    }
+
+    public void NotifyApprovalSurfaceFailed() => _approvalRuntime?.FailDelivery();
 
     public void OnRevitStartup()
     {
@@ -121,6 +153,8 @@ internal sealed class AssistantShell : IApprovalPresentationTarget
     public bool ShowForApproval(UIApplication application)
     {
         ArgumentNullException.ThrowIfNull(application);
+        var alreadyOpen = _openRequested;
+        _openRequested = true;
         try
         {
             var pane = application.GetDockablePane(new DockablePaneId(AssistantPaneIds.PaneId));
@@ -128,10 +162,10 @@ internal sealed class AssistantShell : IApprovalPresentationTarget
         }
         catch (Exception)
         {
+            _openRequested = alreadyOpen;
             return false;
         }
 
-        _openRequested = true;
         _pane?.NotifyOpened();
         PostSnapshot();
         return true;
@@ -416,6 +450,7 @@ internal sealed class AssistantShell : IApprovalPresentationTarget
             if (_mcpState == "ready")
             {
                 StartProcessWatch();
+                await FlushOutcomesAsync(snapshot: true).ConfigureAwait(false);
             }
         }
         catch (Exception exception)
@@ -537,6 +572,7 @@ internal sealed class AssistantShell : IApprovalPresentationTarget
                 return;
             }
 
+            await FlushOutcomesAsync(snapshot: false).ConfigureAwait(false);
             using var chatTimeout = new CancellationTokenSource(_timeouts.Chat);
             var result = await _link.ChatAsync(requestId, text, chatTimeout.Token, activity => NoteActivity(requestId, activity)).ConfigureAwait(false);
             if (result is null || result.Kind != AssistantIpcKind.ChatResult)
@@ -1173,7 +1209,49 @@ internal sealed class AssistantShell : IApprovalPresentationTarget
 
     private void PostSnapshot()
     {
-        _pane?.Post(SerializeSnapshot());
+        var json = SerializeSnapshot();
+        if (_pane?.Post(json) == true)
+        {
+            NoteApprovalDelivered();
+        }
+    }
+
+    private async Task FlushOutcomesAsync(bool snapshot)
+    {
+        if (Interlocked.Exchange(ref _outcomeFlush, 1) != 0)
+        {
+            return;
+        }
+
+        var acknowledged = false;
+        try
+        {
+            if (!_outcomes.TryTake(snapshot, out var generation, out var through, out var payload) || payload is null)
+            {
+                return;
+            }
+
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+            var ack = await _link.PublishWriteOutcomesAsync(_instanceId(), payload, timeout.Token).ConfigureAwait(false);
+            if (ack?.Kind == AssistantIpcKind.WriteOutcomeAck)
+            {
+                _outcomes.MarkSent(generation, through);
+                acknowledged = true;
+            }
+        }
+        catch (Exception)
+        {
+            // The notice stays queued for the next chat or the next hello.
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _outcomeFlush, 0);
+        }
+
+        if (acknowledged && _outcomes.HasUnsent)
+        {
+            _ = FlushOutcomesAsync(snapshot);
+        }
     }
 
     internal string SerializeSnapshot()

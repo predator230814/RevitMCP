@@ -154,7 +154,17 @@ internal readonly record struct ApprovalUiDispatchResult(
         => new(ApprovalUiDispatchKind.ApplyFailed, false, title, message, lines);
 }
 
-internal readonly record struct ApprovalPresentationResult(ApprovalReviewStatus Status, string? SessionRef);
+internal enum ApprovalPresentationDelivery
+{
+    None,
+    Delivered,
+    Requested,
+}
+
+internal readonly record struct ApprovalPresentationResult(
+    ApprovalReviewStatus Status,
+    string? SessionRef,
+    ApprovalPresentationDelivery Delivery = ApprovalPresentationDelivery.None);
 
 /// <summary>
 /// Serializes the authoritative render model for the local page.

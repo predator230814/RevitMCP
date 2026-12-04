@@ -198,8 +198,12 @@ function renderGeneratedCSharpWritePhase(node, approval) {
     return;
   }
 
-  const body = lines.map((line) => `<p class="sub">${escapeHtml(line)}</p>`).join("");
-  node.innerHTML = `<p class="approval-kicker">Échec Revit</p><h2>La modification n'a pas été appliquée</h2>${message ? `<p class="sub">${escapeHtml(message)}</p>` : ""}${body}`;
+  const headingText = typeof approval.title === "string" && approval.title
+    ? approval.title
+    : "La modification n'a pas été appliquée";
+  const distinct = lines.filter((line) => line !== headingText && line !== message);
+  const body = distinct.map((line) => `<p class="sub">${escapeHtml(line)}</p>`).join("");
+  node.innerHTML = `<p class="approval-kicker">Échec Revit</p><h2>${escapeHtml(headingText)}</h2>${message ? `<p class="sub">${escapeHtml(message)}</p>` : ""}${body}`;
 }
 
 function setApprovalActionsEnabled(enabled) {

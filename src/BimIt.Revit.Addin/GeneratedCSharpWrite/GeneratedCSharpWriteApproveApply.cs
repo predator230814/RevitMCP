@@ -5,6 +5,14 @@ namespace BimIt.Revit.Addin.GeneratedCSharpWrite;
 /// after the Approved decision is recorded. The model and WebView cannot invent a source.
 /// <paramref name="revitApplication"/> is the live <c>UIApplication</c> on the Revit thread.
 /// </summary>
+internal enum GeneratedWriteFailurePresentation
+{
+    NotApplied,
+    CommittedUnverified,
+    Indeterminate,
+    AlreadyApplied,
+}
+
 internal interface IGeneratedCSharpWriteApproveApply
 {
     GeneratedCSharpWriteApproveApplyResult ApplyApprovedLocally(
@@ -33,15 +41,35 @@ internal sealed class GeneratedCSharpWriteApproveApplyResult
 
     public string? ScriptResult { get; init; }
 
-    public static GeneratedCSharpWriteApproveApplyResult Fail(string code, string message)
+    /// <summary>Assistant notification token. Not approval authority.</summary>
+    public string? OutcomeToken { get; init; }
+
+    public static GeneratedCSharpWriteApproveApplyResult Fail(
+        string code,
+        string message,
+        GeneratedWriteFailurePresentation presentation = GeneratedWriteFailurePresentation.NotApplied)
     {
+        var (title, token) = presentation switch
+        {
+            GeneratedWriteFailurePresentation.CommittedUnverified => (
+                "La modification a été validée, mais elle n'est pas confirmée",
+                "committed_unverified"),
+            GeneratedWriteFailurePresentation.Indeterminate => (
+                "Le résultat de l'application n'est pas confirmé",
+                "indeterminate"),
+            GeneratedWriteFailurePresentation.AlreadyApplied => (
+                "Cette modification a déjà été appliquée",
+                "applied_verified"),
+            _ => ("La modification n'a pas été appliquée", "failed"),
+        };
         return new GeneratedCSharpWriteApproveApplyResult
         {
             Applied = false,
             Code = code,
-            Title = "La modification n'a pas été appliquée",
+            Title = title,
             Message = message,
             SummaryLines = [message],
+            OutcomeToken = token,
         };
     }
 
@@ -58,6 +86,7 @@ internal sealed class GeneratedCSharpWriteApproveApplyResult
             Title = "Modification appliquée",
             Message = "",
             SummaryLines = summaryLines,
+            OutcomeToken = "applied_verified",
             TransactionName = transactionName,
             TransactionStatus = transactionStatus,
             SourceSha256 = sourceSha256,
