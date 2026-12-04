@@ -1,6 +1,6 @@
 # ADR-0031: Transient Revit UI interaction
 
-- Status: Proposed. Goes to the Product Owner for acceptance with the implementation PR.
+- Status: Accepted. Accepted by the Product Owner and Tech Lead on 2026-12-04 with the implementation PR #145.
 - Date: 2026-12-04
 - Applies: [ADR-0009](ADR-0009-agent-human-interaction-and-trusted-approval-boundary.md) section 5 (persistent mutation decides write versus transient interaction)
 - Identity: [ADR-0006](ADR-0006-document-and-element-reference-identity.md)
@@ -84,6 +84,14 @@ This is a deliberately conservative V1 conversation-level guard. It is not a res
 - After reads in two documents in one conversation, select and focus are unavailable until a new chat (`source_document_ambiguous`). This costs convenience, not safety: references are never sent with a document they may not belong to. A per-result reference registry would remove the restriction and is deferred until it is justified.
 - Zoom is UI state. Revit may remember a view's last zoom when the model is next saved, as it does for manual zooming; it is not a document change and adds no Undo entry.
 - One more MCP tool (26) and one more protocol number (31).
+
+## Known limitations and outstanding findings
+
+- Focus was live-validated on a ceiling plan only. Not run live: 3D, section, elevation, sheet; a view whose aspect ratio differs strongly from the zoom rectangle; selection restoration with a linked-model or subelement selection (automated fake-host tests only).
+- In Revit 2026 the view-scoped collector already leaves out cropped-out and hidden elements. The Addin's crop-box and `IsHidden` checks are defence in depth; the host-side predicates are verified live only through that behaviour.
+- The source-document guard is conversation-level and conservative: after reads in two documents, select and focus are unavailable until a new chat. It was covered by automated tests, not exercised through the live Assistant after the Tech Lead review. A per-result reference registry is deferred until it is justified.
+- Linked children, element types, temporary hide/isolate, and focus that opens another view remain out of scope.
+- The Tech Lead's review findings (source-document provenance; cropped-out and hidden focus targets; unverified restoration) are resolved in this PR. Anything not listed above is not a known open finding.
 
 ## Not decided here
 

@@ -1,6 +1,6 @@
 # CAP-0022: `revit_ui_interact`
 
-- Status: Proposed. Goes to the Product Owner for acceptance with the implementation PR.
+- Status: Accepted. Accepted by the Product Owner and Tech Lead on 2026-12-04 with the implementation PR #145.
 - Operation class: Transient human interaction ([ADR-0009](../adr/ADR-0009-agent-human-interaction-and-trusted-approval-boundary.md)). Not a read, not a write.
 - Date: 2026-12-04
 - Live validation: 2026-12-04 on Revit 2026 (26.5.10.38), priority rows PASS: [CAP_0022_UI_INTERACT_VALIDATION.md](../CAP_0022_UI_INTERACT_VALIDATION.md)
@@ -136,6 +136,14 @@ The Assistant admits this tool through a dedicated policy (ADR-0031), not the re
 - Focus zooms only within the active view; elements it does not show are counted, not searched for.
 - Older Bridge peers get `BRIDGE_PROTOCOL_INCOMPATIBLE` before any Revit call.
 - External MCP client and BIM-IT Assistant both work; select-then-preview gives CAP-0021 the selected elements with normal approval.
+
+## Known limitations and outstanding findings
+
+- Focus was live-validated on a ceiling plan only. Not run live: 3D, section, elevation, sheet; a view whose aspect ratio differs strongly from the zoom rectangle; selection restoration with a linked-model or subelement selection (automated fake-host tests only).
+- In Revit 2026 the view-scoped collector already leaves out cropped-out and hidden elements. The Addin's crop-box and `IsHidden` checks are defence in depth; the host-side predicates are verified live only through that behaviour.
+- The source-document guard is conversation-level and conservative: after reads in two documents, select and focus are unavailable until a new chat. It was covered by automated tests, not exercised through the live Assistant after the Tech Lead review. A per-result reference registry is deferred until it is justified.
+- Linked children, element types, temporary hide/isolate, and focus that opens another view remain out of scope.
+- The Tech Lead's review findings (source-document provenance; cropped-out and hidden focus targets; unverified restoration) are resolved in this PR. Anything not listed above is not a known open finding.
 
 ## Deferred
 

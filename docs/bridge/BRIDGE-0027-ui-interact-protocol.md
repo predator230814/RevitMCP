@@ -1,6 +1,6 @@
 # BRIDGE-0027: Transient Revit UI interaction (protocol 31)
 
-- Status: Proposed with the implementation PR.
+- Status: Accepted with ADR-0031 and CAP-0022 (PR #145, 2026-12-04).
 - Date: 2026-12-04
 - Capability: [CAP-0022](../capabilities/CAP-0022-revit-ui-interact.md)
 - Architecture: [ADR-0031](../adr/ADR-0031-transient-revit-ui-interaction.md)
