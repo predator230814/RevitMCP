@@ -36,6 +36,8 @@ public enum AssistantIpcKind
     PatternTypesResult,
     Skills,
     SkillsResult,
+    WriteOutcome,
+    WriteOutcomeAck,
 }
 
 public sealed record AssistantIpcMessage(
@@ -176,6 +178,8 @@ public static class AssistantIpc
                 "patternTypesResult" => ParsePatternTypesResult(body),
                 "skills" => ParseSkills(body),
                 "skillsResult" => ParseSkillsResult(body),
+                "writeOutcome" => ParseWriteOutcome(body),
+                "writeOutcomeAck" => ParseSignal(body, AssistantIpcKind.WriteOutcomeAck),
                 _ =>AssistantIpcParse.Reject("unknown"),
             };
         }
@@ -321,6 +325,13 @@ public static class AssistantIpc
                 DocumentMessage = message.DocumentMessage,
                 PlacementProposal = message.PlacementProposal,
             },
+            AssistantIpcKind.WriteOutcome => new Envelope
+            {
+                Type = "writeOutcome",
+                InstanceId = message.InstanceId,
+                Text = message.Text,
+            },
+            AssistantIpcKind.WriteOutcomeAck => new Envelope { Type = "writeOutcomeAck" },
             _ => throw new ArgumentOutOfRangeException(nameof(message)),
         };
         return JsonSerializer.Serialize(envelope, Options);
@@ -711,6 +722,44 @@ public static class AssistantIpc
 
         return AssistantIpcParse.Accept(new AssistantIpcMessage(
             AssistantIpcKind.PatternTypesResult, null, null, null, false, null, null, null, null, null, null, null, body.Title, body.Body, isError, Text: body.Text));
+    }
+
+    private static AssistantIpcParse ParseWriteOutcome(Envelope body)
+    {
+        if (string.IsNullOrWhiteSpace(body.InstanceId)
+            || string.IsNullOrWhiteSpace(body.Text)
+            || body.RequestId is not null
+            || body.Workflow is not null
+            || body.Title is not null
+            || body.Body is not null
+            || body.IsError is not null
+            || HasProvider(body)
+            || body.UsedTools is not null
+            || body.PatternReview is not null
+            || HasDocument(body)
+            || HasActivity(body)
+            || !ControlledWriteOutcomeWire.TryParse(body.Text, out _, out _))
+        {
+            return AssistantIpcParse.Reject("write-outcome");
+        }
+
+        return AssistantIpcParse.Accept(new AssistantIpcMessage(
+            AssistantIpcKind.WriteOutcome,
+            body.InstanceId,
+            null,
+            null,
+            false,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            false,
+            Text: body.Text));
     }
 
     private static AssistantIpcParse ParseSkills(Envelope body)

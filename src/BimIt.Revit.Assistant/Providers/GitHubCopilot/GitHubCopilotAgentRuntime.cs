@@ -23,6 +23,7 @@ internal sealed class GitHubCopilotAgentRuntime : IAssistantAgentRuntime
     private readonly AssistantSkillDelivery _skillDelivery = new();
     private readonly AssistantTurnCallLog _calls = new();
     private readonly AssistantDiscoveryBudget _budget = new();
+    private readonly AssistantWriteOutcomeLedger? _outcomes;
     private CopilotClient? _client;
     private CopilotSession? _session;
     private IDisposable? _modelEvents;
@@ -37,8 +38,10 @@ internal sealed class GitHubCopilotAgentRuntime : IAssistantAgentRuntime
         Func<AssistantDocumentArtifact?> currentAttachment,
         string? runtimeDirectory = null,
         BimIt.Revit.Skills.SkillRegistry? skills = null,
-        IReadOnlyList<AssistantMcpToolDescriptor>? mcpTools = null)
+        IReadOnlyList<AssistantMcpToolDescriptor>? mcpTools = null,
+        AssistantWriteOutcomeLedger? outcomes = null)
     {
+        _outcomes = outcomes;
         _proposalStore = proposalStore ?? throw new ArgumentNullException(nameof(proposalStore));
         _patternStore = patternStore ?? throw new ArgumentNullException(nameof(patternStore));
         ArgumentNullException.ThrowIfNull(currentAttachmentId);
@@ -149,9 +152,17 @@ internal sealed class GitHubCopilotAgentRuntime : IAssistantAgentRuntime
                 traceTurn = true;
                 var attachment = _delivery.ShouldDeliver(request.Attachment) ? request.Attachment : null;
                 var skillSummaries = _skillDelivery.Take(request.Skills);
+                string? outcomeNote = null;
+                var outcomeIds = Array.Empty<int>();
+                if (_outcomes is not null)
+                {
+                    outcomeNote = _outcomes.Peek(out outcomeIds);
+                }
                 var message = await _session.SendAndWaitAsync(
                     CopilotTurnComposer.Compose(
-                        AssistantRevitStatePrompt.Compose(AssistantSkillPrompt.Compose(userText.Trim(), skillSummaries), _sessionTurns > 0),
+                        AssistantWriteOutcomePrompt.Compose(
+                            AssistantRevitStatePrompt.Compose(AssistantSkillPrompt.Compose(userText.Trim(), skillSummaries), _sessionTurns > 0),
+                            outcomeNote),
                         attachment),
                     AssistantProviderTimeouts.Default.Turn,
                     budget.Token).ConfigureAwait(false);
@@ -197,6 +208,7 @@ internal sealed class GitHubCopilotAgentRuntime : IAssistantAgentRuntime
                     }
                 }
 
+                _outcomes?.MarkSeen(outcomeIds);
                 return Observed("BIM-IT Assistant", content, false, ConsumeTurnTools(), _patternStore.PeekReviewJson(), _skills.ConsumeActivities());
             }
             finally
@@ -217,6 +229,7 @@ internal sealed class GitHubCopilotAgentRuntime : IAssistantAgentRuntime
                 }
                 else if (recovery == AssistantTurnTimeoutRecoveryKind.SessionRecreated)
                 {
+                    _outcomes?.MarkCurrentUnseen();
                     Status = ReadyStatus();
                 }
 

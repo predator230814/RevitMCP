@@ -122,6 +122,29 @@ public sealed class AssistantGeneratedCSharpWriteFacadeTests
         Assert.DoesNotContain("RolledBack", text, StringComparison.Ordinal);
         Assert.DoesNotContain("annul", text, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("Voici la modification proposée. Examinez-la dans le volet d'approbation BIM-IT avant de l'appliquer.", GitHubCopilotSessionBlueprint.SystemPrompt, StringComparison.Ordinal);
+        Assert.Equal("delivered", projected["presentation"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData("Requested", "preview_requested", true, "requested")]
+    [InlineData("Busy", "preview_not_presented", false, "busy")]
+    [InlineData("Unavailable", "preview_not_presented", false, "unavailable")]
+    public async Task Presentation_status_is_not_reported_as_a_delivered_approval_card(string presentation, string status, bool approvalRequired, string name)
+    {
+        var session = new ScriptedSession
+        {
+            PreviewJson = "{\"status\":\"previewed\",\"presentation_status\":\"" + presentation + "\",\"lines\":[\"Modifier 1 luminaire\"],\"intent_ref\":\"intent-1\"}"
+        };
+        var writes = new AssistantGeneratedCSharpWriteFacade(session, InstanceId, ServerToolMetadata.Descriptors);
+        var result = await writes.InvokeAsync(
+            "revit_preview_csharp_write",
+            new Dictionary<string, object?> { ["source"] = "return 0;" },
+            CancellationToken.None);
+        var projected = Assert.IsType<JsonObject>(result["result"]);
+        Assert.Equal(status, projected["status"]!.GetValue<string>());
+        Assert.Equal(approvalRequired, projected["approval_required"]!.GetValue<bool>());
+        Assert.Equal(name, projected["presentation"]!.GetValue<string>());
+        Assert.Equal("intent-1", projected["intent_ref"]!.GetValue<string>());
     }
 
     /// <summary>
