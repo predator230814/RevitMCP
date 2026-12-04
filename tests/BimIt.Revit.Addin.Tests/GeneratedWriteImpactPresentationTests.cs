@@ -128,6 +128,7 @@ public sealed class GeneratedWriteImpactPresentationTests
             totalModified: 5_000);
 
         Assert.Contains(preview.ImpactLines, line => line.Contains("Luminaires", StringComparison.Ordinal) && line.Contains("3", StringComparison.Ordinal));
+        Assert.Contains(preview.PrimaryLines, line => line.Contains("tronqué", StringComparison.OrdinalIgnoreCase) && line.Contains("5000", StringComparison.Ordinal));
         var note = Assert.Single(preview.ImpactLines, line => line.Contains("tronqué", StringComparison.OrdinalIgnoreCase));
         Assert.Contains("3", note, StringComparison.Ordinal);
         Assert.Contains("5000", note, StringComparison.Ordinal);
