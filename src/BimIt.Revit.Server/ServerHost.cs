@@ -86,6 +86,8 @@ internal static class ServerHost
         services.AddSingleton<RunCSharpQueryMcpTools>();
         services.AddSingleton<GeneratedCSharpWriteApplicationService>();
         services.AddSingleton<GeneratedCSharpWriteMcpTools>();
+        services.AddSingleton<UiInteractApplicationService>();
+        services.AddSingleton<UiInteractMcpTools>();
         services.AddMcpServer(options =>
             {
                 options.ServerInfo = new Implementation
@@ -119,6 +121,7 @@ internal static class ServerHost
             .WithReadOperationTool()
             .WithRunCSharpQueryTool()
             .WithPreviewGeneratedCSharpWriteTool()
-            .WithApplyGeneratedCSharpWriteTool();
+            .WithApplyGeneratedCSharpWriteTool()
+            .WithUiInteractTool();
     }
 }

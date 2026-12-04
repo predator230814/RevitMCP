@@ -32,6 +32,7 @@ public sealed class NamedPipeBridgeHost : IAsyncDisposable
     private readonly IRevitReadOperationsService? _readOperations;
     private readonly IRevitRunCSharpQueryService? _runCSharpQuery;
     private readonly IRevitGeneratedCSharpWriteService? _generatedCSharpWrite;
+    private readonly IRevitUiInteractService? _uiInteract;
     private readonly TaskCompletionSource _listenerReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly Task _acceptLoop;
     private IRegistrationLease? _lease;
@@ -62,7 +63,8 @@ public sealed class NamedPipeBridgeHost : IAsyncDisposable
         IRevitQueryParameterBindingsService? queryParameterBindings = null,
         IRevitReadOperationsService? readOperations = null,
         IRevitRunCSharpQueryService? runCSharpQuery = null,
-        IRevitGeneratedCSharpWriteService? generatedCSharpWrite = null)
+        IRevitGeneratedCSharpWriteService? generatedCSharpWrite = null,
+        IRevitUiInteractService? uiInteract = null)
     {
         Metadata = metadata;
         PipeName = pipeName;
@@ -90,6 +92,7 @@ public sealed class NamedPipeBridgeHost : IAsyncDisposable
         _readOperations = readOperations;
         _runCSharpQuery = runCSharpQuery;
         _generatedCSharpWrite = generatedCSharpWrite;
+        _uiInteract = uiInteract;
         _acceptLoop = Task.Run(() => AcceptLoopAsync(_lifetime.Token));
     }
 
@@ -287,14 +290,15 @@ public sealed class NamedPipeBridgeHost : IAsyncDisposable
         IRevitReadOperationsService? readOperations = null,
         IRevitRunCSharpQueryService? runCSharpQuery = null,
         IRevitGeneratedCSharpWriteService? generatedCSharpWrite = null,
+        IRevitUiInteractService? uiInteract = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(metadata);
         ArgumentNullException.ThrowIfNull(store);
 
-        var advertised = WithAdvertisedProtocol(metadata, capability, query, getElements, describeParameters, getParameterValues, getMepTopology, previewParameterUpdates, requestParameterUpdateReview, applyParameterUpdates, getWarnings, getSelection, previewMepDevicePlacements, requestMepDevicePlacementReview, applyMepDevicePlacements, getRoomLayouts, getMepDeviceTypes, previewRoomPatternPlacements, readSpatialRooms, queryFamilyTypes, queryParameterBindings, readOperations, runCSharpQuery, generatedCSharpWrite);
+        var advertised = WithAdvertisedProtocol(metadata, capability, query, getElements, describeParameters, getParameterValues, getMepTopology, previewParameterUpdates, requestParameterUpdateReview, applyParameterUpdates, getWarnings, getSelection, previewMepDevicePlacements, requestMepDevicePlacementReview, applyMepDevicePlacements, getRoomLayouts, getMepDeviceTypes, previewRoomPatternPlacements, readSpatialRooms, queryFamilyTypes, queryParameterBindings, readOperations, runCSharpQuery, generatedCSharpWrite, uiInteract);
         var pipeName = BridgePipeNames.Create(advertised.WindowsSessionId, advertised.InstanceId);
-        var host = new NamedPipeBridgeHost(advertised, pipeName, capability, query, getElements, describeParameters, getParameterValues, getMepTopology, previewParameterUpdates, requestParameterUpdateReview, applyParameterUpdates, getWarnings, getSelection, previewMepDevicePlacements, requestMepDevicePlacementReview, applyMepDevicePlacements, getRoomLayouts, getMepDeviceTypes, previewRoomPatternPlacements, readSpatialRooms, queryFamilyTypes, queryParameterBindings, readOperations, runCSharpQuery, generatedCSharpWrite);
+        var host = new NamedPipeBridgeHost(advertised, pipeName, capability, query, getElements, describeParameters, getParameterValues, getMepTopology, previewParameterUpdates, requestParameterUpdateReview, applyParameterUpdates, getWarnings, getSelection, previewMepDevicePlacements, requestMepDevicePlacementReview, applyMepDevicePlacements, getRoomLayouts, getMepDeviceTypes, previewRoomPatternPlacements, readSpatialRooms, queryFamilyTypes, queryParameterBindings, readOperations, runCSharpQuery, generatedCSharpWrite, uiInteract);
         try
         {
             await host._listenerReady.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -407,7 +411,8 @@ public sealed class NamedPipeBridgeHost : IAsyncDisposable
         IRevitQueryParameterBindingsService? queryParameterBindings = null,
         IRevitReadOperationsService? readOperations = null,
         IRevitRunCSharpQueryService? runCSharpQuery = null,
-        IRevitGeneratedCSharpWriteService? generatedCSharpWrite = null)
+        IRevitGeneratedCSharpWriteService? generatedCSharpWrite = null,
+        IRevitUiInteractService? uiInteract = null)
     {
         IReadOnlyList<int> versions;
         var fullPrefix = capability is not null
@@ -432,9 +437,14 @@ public sealed class NamedPipeBridgeHost : IAsyncDisposable
             && queryFamilyTypes is not null
             && queryParameterBindings is not null
             && readOperations is not null;
-        if (fullPrefix && runCSharpQuery is not null && generatedCSharpWrite is not null)
+        if (fullPrefix && runCSharpQuery is not null && generatedCSharpWrite is not null && uiInteract is not null)
         {
             versions = BridgeProtocol.SupportedVersions;
+        }
+        else if (fullPrefix && runCSharpQuery is not null && generatedCSharpWrite is not null)
+        {
+            // 31 promises every protocol-30 guarantee plus revit.ui_interact. Never advertise it without that service.
+            versions = BridgeProtocol.GeneratedCSharpWriteContextVersions;
         }
         else if (fullPrefix && runCSharpQuery is not null)
         {
@@ -789,7 +799,7 @@ public sealed class NamedPipeBridgeHost : IAsyncDisposable
         JsonRpc? rpc = null;
         try
         {
-            rpc = JsonRpcFactory.Create(server, new StreamJsonRpcBridgeAdapter(_handshake, _capability, _query, _getElements, _describeParameters, _getParameterValues, _getMepTopology, _previewParameterUpdates, _requestParameterUpdateReview, _applyParameterUpdates, _getWarnings, _getSelection, _previewMepDevicePlacements, _requestMepDevicePlacementReview, _applyMepDevicePlacements, _getRoomLayouts, _getMepDeviceTypes, _previewRoomPatternPlacements, _readSpatialRooms, _queryFamilyTypes, _queryParameterBindings, _readOperations, _runCSharpQuery, _generatedCSharpWrite));
+            rpc = JsonRpcFactory.Create(server, new StreamJsonRpcBridgeAdapter(_handshake, _capability, _query, _getElements, _describeParameters, _getParameterValues, _getMepTopology, _previewParameterUpdates, _requestParameterUpdateReview, _applyParameterUpdates, _getWarnings, _getSelection, _previewMepDevicePlacements, _requestMepDevicePlacementReview, _applyMepDevicePlacements, _getRoomLayouts, _getMepDeviceTypes, _previewRoomPatternPlacements, _readSpatialRooms, _queryFamilyTypes, _queryParameterBindings, _readOperations, _runCSharpQuery, _generatedCSharpWrite, _uiInteract));
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             await rpc.Completion.WaitAsync(linked.Token).ConfigureAwait(false);
         }

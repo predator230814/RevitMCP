@@ -1,0 +1,348 @@
+using System.Diagnostics;
+using BimIt.Revit.Bridge.Implementation;
+using BimIt.Revit.Contracts;
+using StreamJsonRpc;
+using Xunit;
+
+namespace BimIt.Revit.Bridge.Tests;
+
+public sealed class UiInteractBridgeTests
+{
+    [Fact]
+    public void Protocol_31_is_a_superset_of_30_and_only_31_carries_ui_interact()
+    {
+        Assert.Equal(31, BridgeProtocol.UiInteractVersion);
+        Assert.Equal(31, BridgeProtocol.CurrentVersion);
+        Assert.Equal(new[] { 31 }.Concat(BridgeProtocol.GeneratedCSharpWriteContextVersions), BridgeProtocol.UiInteractVersions);
+        Assert.Equal(BridgeProtocol.UiInteractVersions, BridgeProtocol.SupportedVersions);
+        for (var version = 0; version <= 40; version++)
+        {
+            Assert.Equal(version == 31, BridgeProtocol.SupportsUiInteract(version));
+        }
+
+        Assert.True(BridgeProtocol.SupportsGeneratedCSharpWrite(31));
+        Assert.True(BridgeProtocol.SupportsRunCSharpQuery(31));
+        Assert.True(BridgeProtocol.SupportsGetContext(31));
+        Assert.True(BridgeProtocol.SupportsGetSelection(31));
+        Assert.True(BridgeProtocol.SupportsReadOperations(31));
+        Assert.False(BridgeProtocol.SupportsGetContext(32));
+    }
+
+    [Fact]
+    public void A_full_host_advertises_31_only_with_the_ui_interact_service()
+    {
+        var metadata = TestSupport.CreateMetadata();
+        var services = new Unused();
+        var without = Advertise(metadata, services, uiInteract: null);
+        Assert.Equal(BridgeProtocol.GeneratedCSharpWriteContextVersions, without.SupportedProtocolVersions);
+        Assert.DoesNotContain(31, without.SupportedProtocolVersions);
+
+        var with = Advertise(metadata, services, new CountingUiInteract());
+        Assert.Equal(BridgeProtocol.SupportedVersions, with.SupportedProtocolVersions);
+        Assert.Equal(31, with.SupportedProtocolVersions[0]);
+
+        // ui_interact alone never lifts a host without the protocol-30 services to 31.
+        var noWrite = Advertise(metadata, services, new CountingUiInteract(), includeWrite: false);
+        Assert.Equal(BridgeProtocol.CSharpPolicyV3Versions, noWrite.SupportedProtocolVersions);
+        Assert.DoesNotContain(31, noWrite.SupportedProtocolVersions);
+    }
+
+    [Theory]
+    [InlineData(30)]
+    [InlineData(29)]
+    [InlineData(25)]
+    [InlineData(32)]
+    public async Task The_adapter_refuses_ui_interact_on_any_protocol_but_31(int selected)
+    {
+        var ui = new CountingUiInteract();
+        var adapter = new StreamJsonRpcBridgeAdapter(new SelectedVersionHandshake(selected), new FakeCapabilityService(), uiInteract: ui);
+        await adapter.HandshakeAsync(Handshake(selected), CancellationToken.None);
+
+        var error = await Assert.ThrowsAsync<LocalRpcException>(() => adapter.UiInteractAsync(Select(), CancellationToken.None));
+
+        Assert.Equal(BridgeErrorCodes.ProtocolIncompatible, Assert.IsType<BridgeError>(error.ErrorData).Code);
+        Assert.Equal(0, ui.Calls);
+    }
+
+    [Fact]
+    public async Task The_adapter_runs_ui_interact_on_31_and_preserves_capability_errors_with_details()
+    {
+        var ui = new CountingUiInteract();
+        var adapter = new StreamJsonRpcBridgeAdapter(new SelectedVersionHandshake(31), new FakeCapabilityService(), uiInteract: ui);
+        await adapter.HandshakeAsync(Handshake(31), CancellationToken.None);
+
+        var result = await adapter.UiInteractAsync(Select(), CancellationToken.None);
+        Assert.Equal(UiInteractOutcomes.Selected, result.Outcome);
+        Assert.Equal(1, ui.Calls);
+
+        ui.Error = new BridgeException(
+            CapabilityErrorCodes.UiInteractionTargetsUnresolved,
+            "1 of 1 element_refs do not resolve.",
+            System.Text.Json.JsonSerializer.SerializeToElement(new { unresolved_count = 1 }));
+        var error = await Assert.ThrowsAsync<LocalRpcException>(() => adapter.UiInteractAsync(Select(), CancellationToken.None));
+        var data = Assert.IsType<BridgeError>(error.ErrorData);
+        Assert.Equal(CapabilityErrorCodes.UiInteractionTargetsUnresolved, data.Code);
+        Assert.Equal(1, data.Details!.Value.GetProperty("unresolved_count").GetInt32());
+
+        ui.Error = null;
+        ui.Unexpected = new InvalidOperationException("internal path C:\\secret");
+        var generic = await Assert.ThrowsAsync<LocalRpcException>(() => adapter.UiInteractAsync(Select(), CancellationToken.None));
+        var genericData = Assert.IsType<BridgeError>(generic.ErrorData);
+        Assert.Equal(CapabilityErrorCodes.ExecutionFailed, genericData.Code);
+        Assert.DoesNotContain("secret", genericData.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_31_endpoint_without_the_service_refuses_the_call()
+    {
+        var adapter = new StreamJsonRpcBridgeAdapter(new SelectedVersionHandshake(31), new FakeCapabilityService());
+        await adapter.HandshakeAsync(Handshake(31), CancellationToken.None);
+
+        var error = await Assert.ThrowsAsync<LocalRpcException>(() => adapter.UiInteractAsync(Select(), CancellationToken.None));
+        Assert.Equal(BridgeErrorCodes.ProtocolIncompatible, Assert.IsType<BridgeError>(error.ErrorData).Code);
+    }
+
+    [Fact]
+    public async Task Over_the_pipe_31_round_trips_and_an_older_client_is_refused_locally()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var ui = new CountingUiInteract();
+        await using var host = await StartAsync(ui);
+
+        await using (var current = await ConnectAsync(host, BridgeProtocol.SupportedVersions, expected: 31))
+        {
+            var result = await current.UiInteractAsync(Select(), TimeSpan.FromSeconds(3), CancellationToken.None);
+            Assert.Equal(UiInteractOutcomes.Selected, result.Outcome);
+            Assert.Equal(2, result.RequestedCount);
+            Assert.Equal(1, ui.Calls);
+            Assert.Equal(new[] { "a", "a" }, ui.LastRequest!.ElementRefs);
+        }
+
+        await using var older = await ConnectAsync(host, BridgeProtocol.GeneratedCSharpWriteContextVersions, expected: 30);
+        var error = await Assert.ThrowsAsync<BridgeException>(() =>
+            older.UiInteractAsync(Select(), TimeSpan.FromSeconds(3), CancellationToken.None));
+        Assert.Equal(BridgeErrorCodes.ProtocolIncompatible, error.ErrorCode);
+        Assert.Equal(1, ui.Calls);
+    }
+
+    private static UiInteractRequest Select() => new() { Action = "select", DocumentId = "doc", ElementRefs = ["a", "a"] };
+
+    private static BridgeHandshakeRequest Handshake(int version) => new()
+    {
+        ExpectedInstanceId = "any",
+        SupportedProtocolVersions = [version],
+        ClientName = "RevitMCP.Tests",
+    };
+
+    private static BridgeInstanceMetadata Advertise(
+        BridgeInstanceMetadata metadata,
+        Unused services,
+        IRevitUiInteractService? uiInteract,
+        bool includeWrite = true)
+    {
+        return NamedPipeBridgeHost.WithAdvertisedProtocol(
+            metadata,
+            new FakeCapabilityService(),
+            new FakeQueryElementsService(),
+            new FakeGetElementsService(),
+            new FakeDescribeParametersService(),
+            new FakeGetParameterValuesService(),
+            new FakeGetMepTopologyService(),
+            new FakePreviewParameterUpdatesService(),
+            new FakeRequestParameterUpdateReviewService(),
+            services,
+            services,
+            services,
+            services,
+            services,
+            services,
+            services,
+            services,
+            services,
+            services,
+            services,
+            services,
+            services,
+            services,
+            includeWrite ? services : null,
+            uiInteract);
+    }
+
+    private static async Task<HostContext> StartAsync(IRevitUiInteractService ui)
+    {
+        var process = Process.GetCurrentProcess();
+        var metadata = TestSupport.CreateMetadata(
+            processId: process.Id,
+            startTime: new DateTimeOffset(process.StartTime).ToUniversalTime(),
+            sessionId: process.SessionId);
+        var store = new FileRegistrationStore(Path.Combine(Path.GetTempPath(), "RevitMCP.Tests", Guid.NewGuid().ToString("N")));
+        var services = new Unused();
+        var host = await NamedPipeBridgeHost.StartAsync(
+            metadata,
+            store,
+            new FakeCapabilityService(),
+            new FakeQueryElementsService(),
+            new FakeGetElementsService(),
+            new FakeDescribeParametersService(),
+            new FakeGetParameterValuesService(),
+            new FakeGetMepTopologyService(),
+            new FakePreviewParameterUpdatesService(),
+            new FakeRequestParameterUpdateReviewService(),
+            services,
+            services,
+            services,
+            services,
+            services,
+            services,
+            services,
+            services,
+            services,
+            services,
+            services,
+            services,
+            services,
+            runCSharpQuery: services,
+            generatedCSharpWrite: services,
+            uiInteract: ui,
+            cancellationToken: CancellationToken.None);
+        Assert.Equal(31, host.Metadata.SupportedProtocolVersions[0]);
+        return new HostContext(host);
+    }
+
+    private static async Task<NamedPipeBridgeClient> ConnectAsync(HostContext context, IReadOnlyList<int> versions, int expected)
+    {
+        var client = await NamedPipeBridgeClient.ConnectAsync(context.Host.PipeName, TimeSpan.FromSeconds(3), CancellationToken.None);
+        var handshake = await client.HandshakeAsync(new BridgeHandshakeRequest
+        {
+            ExpectedInstanceId = context.Host.Metadata.InstanceId,
+            SupportedProtocolVersions = versions,
+            ClientName = "RevitMCP.Tests",
+        }, CancellationToken.None);
+        Assert.Equal(expected, handshake.SelectedProtocolVersion);
+        return client;
+    }
+
+    private sealed class HostContext(NamedPipeBridgeHost host) : IAsyncDisposable
+    {
+        public NamedPipeBridgeHost Host { get; } = host;
+
+        public ValueTask DisposeAsync() => Host.DisposeAsync();
+    }
+
+    private sealed class CountingUiInteract : IRevitUiInteractService
+    {
+        public int Calls { get; private set; }
+
+        public UiInteractRequest? LastRequest { get; private set; }
+
+        public BridgeException? Error { get; set; }
+
+        public Exception? Unexpected { get; set; }
+
+        public Task<UiInteractResult> InteractAsync(UiInteractRequest request, CancellationToken cancellationToken)
+        {
+            Calls++;
+            LastRequest = request;
+            if (Error is not null)
+            {
+                throw Error;
+            }
+
+            if (Unexpected is not null)
+            {
+                throw Unexpected;
+            }
+
+            return Task.FromResult(new UiInteractResult
+            {
+                Context = new UiInteractContext { InstanceId = "instance", DocumentId = request.DocumentId ?? "doc" },
+                Action = request.Action ?? "",
+                Outcome = UiInteractOutcomes.Selected,
+                RequestedCount = request.ElementRefs?.Count ?? 0,
+                UniqueCount = request.ElementRefs?.Distinct(StringComparer.Ordinal).Count() ?? 0,
+                DuplicateCount = (request.ElementRefs?.Count ?? 0) - (request.ElementRefs?.Distinct(StringComparer.Ordinal).Count() ?? 0),
+                PreviousSelectedCount = 0,
+                SelectedCount = request.ElementRefs?.Distinct(StringComparer.Ordinal).Count() ?? 0,
+                DocumentChanged = false,
+            });
+        }
+    }
+
+    private sealed class SelectedVersionHandshake(int selected) : IRevitBridgeService
+    {
+        public Task<BridgeHandshakeResult> HandshakeAsync(BridgeHandshakeRequest request, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(new BridgeHandshakeResult
+            {
+                InstanceId = "selected-version",
+                ProcessId = 1,
+                ProcessStartTimeUtc = DateTimeOffset.UnixEpoch,
+                WindowsSessionId = 1,
+                RevitVersion = "2026",
+                RevitBuild = "26.5.0.0",
+                AddinVersion = "0.1.0",
+                SupportedProtocolVersions = [selected],
+                SelectedProtocolVersion = selected,
+            });
+        }
+    }
+
+    /// <summary>Every other service the full-host advertisement requires. None is called here.</summary>
+    private sealed class Unused :
+        IRevitApplyParameterUpdatesService,
+        IRevitGetWarningsService,
+        IRevitGetSelectionService,
+        IRevitPreviewMepDevicePlacementsService,
+        IRevitRequestMepDevicePlacementReviewService,
+        IRevitApplyMepDevicePlacementsService,
+        IRevitGetRoomLayoutsService,
+        IRevitGetMepDeviceTypesService,
+        IRevitPreviewRoomPatternPlacementsService,
+        IRevitReadSpatialRoomsService,
+        IRevitQueryFamilyTypesService,
+        IRevitQueryParameterBindingsService,
+        IRevitReadOperationsService,
+        IRevitRunCSharpQueryService,
+        IRevitGeneratedCSharpWriteService
+    {
+        bool IRevitPreviewRoomPatternPlacementsService.SupportsLinkedRooms => true;
+
+        public Task<ApplyParameterUpdatesResult> ApplyParameterUpdatesAsync(ApplyParameterUpdatesRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<GetWarningsResult> GetWarningsAsync(GetWarningsRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<GetSelectionResult> GetSelectionAsync(GetSelectionRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<PreviewMepDevicePlacementsResult> PreviewMepDevicePlacementsAsync(PreviewMepDevicePlacementsRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<RequestMepDevicePlacementReviewResult> RequestMepDevicePlacementReviewAsync(RequestMepDevicePlacementReviewRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<ApplyMepDevicePlacementsResult> ApplyMepDevicePlacementsAsync(ApplyMepDevicePlacementsRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<GetRoomLayoutsResult> GetRoomLayoutsAsync(GetRoomLayoutsRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<GetMepDeviceTypesResult> GetMepDeviceTypesAsync(GetMepDeviceTypesRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<PreviewRoomPatternPlacementsResult> PreviewRoomPatternPlacementsAsync(PreviewRoomPatternPlacementsRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<ReadSpatialRoomsResult> ReadSpatialRoomsAsync(ReadSpatialRoomsRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<QueryFamilyTypesResult> QueryFamilyTypesAsync(QueryFamilyTypesRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<QueryParameterBindingsResult> QueryParameterBindingsAsync(QueryParameterBindingsRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<LookupReadOperationsResult> LookupReadOperationsAsync(LookupReadOperationsRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<ReadOperationResult> ReadOperationAsync(ReadOperationRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<RunCSharpQueryResult> RunCSharpQueryAsync(RunCSharpQueryRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<PreviewGeneratedCSharpWriteResult> PreviewAsync(PreviewGeneratedCSharpWriteRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<ApplyGeneratedCSharpWriteResult> ApplyAsync(ApplyGeneratedCSharpWriteRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
+    }
+}

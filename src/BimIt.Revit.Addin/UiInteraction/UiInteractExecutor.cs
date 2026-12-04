@@ -1,0 +1,288 @@
+using System.Text.Json;
+using BimIt.Revit.Bridge;
+using BimIt.Revit.Contracts;
+
+namespace BimIt.Revit.Addin.UiInteraction;
+
+/// <summary>How one requested element_ref resolves in the active host document.</summary>
+internal enum UiTargetKind
+{
+    /// <summary>A host element that can be selected or focused.</summary>
+    Element,
+
+    /// <summary>No host element: stale, deleted, never existed, or from another document.</summary>
+    NotFound,
+
+    /// <summary>An element inside a loaded Revit link. Linked-child selection is out of scope.</summary>
+    LinkedElement,
+
+    /// <summary>An element type. Not a selectable instance.</summary>
+    ElementType,
+}
+
+/// <summary>An opaque copy of the Revit selection, used to restore it. <see cref="ResolvedCount"/> follows CAP-0010.</summary>
+internal sealed record UiSelectionSnapshot(object Token, int ResolvedCount);
+
+/// <summary>The active view, as focus needs it.</summary>
+internal sealed record UiActiveView(string ViewRef, bool CanShowElements);
+
+/// <summary>
+/// The Revit UI surface CAP-0022 needs, inside one EXEC-0001 execution. The production implementation is
+/// <c>RevitUiInteractHost</c>. It exposes no transaction, no intent store, and no document mutation.
+/// </summary>
+internal interface IUiInteractHost
+{
+    string DocumentId { get; }
+
+    /// <summary>Process-wide document-change generation (<c>DocumentChangeProbe</c>). Any model change moves it.</summary>
+    int DocumentGeneration { get; }
+
+    UiSelectionSnapshot CaptureSelection();
+
+    /// <summary>The current selection as distinct host element_refs (CAP-0010 semantics).</summary>
+    IReadOnlySet<string> ReadSelectionRefs();
+
+    UiTargetKind Resolve(string elementRef);
+
+    /// <summary>Replace the selection with exactly these resolved refs. An empty list clears it.</summary>
+    void ReplaceSelection(IReadOnlyList<string> resolvedRefs);
+
+    void RestoreSelection(UiSelectionSnapshot snapshot);
+
+    UiActiveView? ActiveView { get; }
+
+    /// <summary>The subset of resolved refs that the active view shows.</summary>
+    IReadOnlyList<string> VisibleInActiveView(IReadOnlyList<string> resolvedRefs);
+
+    /// <summary>Zoom the active view to refs it already shows. Never asks Revit to search other views.</summary>
+    void ShowInActiveView(IReadOnlyList<string> visibleRefs);
+}
+
+/// <summary>
+/// CAP-0022 behavior, free of Revit types so it is unit-testable. Every target resolves before anything changes, so
+/// a request never produces a partial selection. Outcomes are read back from Revit; an API call that returns is not
+/// treated as success by itself.
+/// </summary>
+internal static class UiInteractExecutor
+{
+    public static UiInteractResult Execute(IUiInteractHost host, ValidatedUiInteractRequest request, string instanceId)
+    {
+        ArgumentNullException.ThrowIfNull(host);
+        ArgumentNullException.ThrowIfNull(request);
+        if (request.DocumentId is not null
+            && !string.Equals(request.DocumentId, host.DocumentId, StringComparison.Ordinal))
+        {
+            throw new BridgeException(
+                CapabilityErrorCodes.DocumentContextChanged,
+                "The supplied document_id does not match the active document. Nothing was changed.");
+        }
+
+        var generation = host.DocumentGeneration;
+        var previous = host.CaptureSelection();
+        if (request.Action != UiInteractActions.ClearSelection)
+        {
+            EnsureResolved(host, request.Targets);
+        }
+
+        return request.Action switch
+        {
+            UiInteractActions.Select => Select(host, request, instanceId, previous, generation),
+            UiInteractActions.ClearSelection => Clear(host, request, instanceId, previous, generation),
+            UiInteractActions.Focus => Focus(host, request, instanceId, previous, generation),
+            _ => throw new BridgeException(CapabilityErrorCodes.InvalidUiInteraction, "The UI interaction request is invalid."),
+        };
+    }
+
+    private static UiInteractResult Select(
+        IUiInteractHost host,
+        ValidatedUiInteractRequest request,
+        string instanceId,
+        UiSelectionSnapshot previous,
+        int generation)
+    {
+        host.ReplaceSelection(request.Targets);
+        var observed = host.ReadSelectionRefs();
+        if (observed.Count != request.Targets.Count || !request.Targets.All(observed.Contains))
+        {
+            throw Unverified(host, previous, request.Targets.Count, observed.Count);
+        }
+
+        return Result(host, request, instanceId, UiInteractOutcomes.Selected, previous, observed.Count, generation);
+    }
+
+    private static UiInteractResult Clear(
+        IUiInteractHost host,
+        ValidatedUiInteractRequest request,
+        string instanceId,
+        UiSelectionSnapshot previous,
+        int generation)
+    {
+        host.ReplaceSelection([]);
+        var observed = host.ReadSelectionRefs();
+        if (observed.Count != 0)
+        {
+            throw Unverified(host, previous, 0, observed.Count);
+        }
+
+        return Result(host, request, instanceId, UiInteractOutcomes.Cleared, previous, 0, generation);
+    }
+
+    private static UiInteractResult Focus(
+        IUiInteractHost host,
+        ValidatedUiInteractRequest request,
+        string instanceId,
+        UiSelectionSnapshot previous,
+        int generation)
+    {
+        var view = host.ActiveView;
+        if (view is null || !view.CanShowElements)
+        {
+            throw new BridgeException(
+                CapabilityErrorCodes.UiInteractionViewUnsupported,
+                "The active view cannot show model or annotation elements. Open a plan, section, elevation, 3D, drafting, legend, or sheet view. Nothing was changed.");
+        }
+
+        var selectionBefore = host.ReadSelectionRefs();
+        var visible = host.VisibleInActiveView(request.Targets);
+        if (visible.Count > 0)
+        {
+            host.ShowInActiveView(visible);
+        }
+
+        // Focus is not selection. If Revit changed the selection while zooming, put the previous one back.
+        var selectionAfter = host.ReadSelectionRefs();
+        if (!selectionAfter.SetEquals(selectionBefore))
+        {
+            host.RestoreSelection(previous);
+        }
+
+        var after = host.ActiveView;
+        if (after is null || !string.Equals(after.ViewRef, view.ViewRef, StringComparison.Ordinal))
+        {
+            throw new BridgeException(
+                CapabilityErrorCodes.UiInteractionUnverified,
+                "Revit changed the active view while focusing. Focus must stay in the active view.");
+        }
+
+        var outcome = visible.Count == 0
+            ? UiInteractOutcomes.NotVisibleInActiveView
+            : visible.Count == request.Targets.Count
+                ? UiInteractOutcomes.Focused
+                : UiInteractOutcomes.PartiallyFocused;
+        var selected = host.ReadSelectionRefs().Count;
+        return Result(
+            host,
+            request,
+            instanceId,
+            outcome,
+            previous,
+            selected,
+            generation,
+            visible.Count,
+            request.Targets.Count - visible.Count,
+            view.ViewRef);
+    }
+
+    private static void EnsureResolved(IUiInteractHost host, IReadOnlyList<string> targets)
+    {
+        var unresolved = new List<(string Ref, string Reason)>();
+        foreach (var target in targets)
+        {
+            var kind = host.Resolve(target);
+            if (kind == UiTargetKind.Element)
+            {
+                continue;
+            }
+
+            unresolved.Add((target, kind switch
+            {
+                UiTargetKind.LinkedElement => UiInteractTargetReasons.LinkedElement,
+                UiTargetKind.ElementType => UiInteractTargetReasons.ElementType,
+                _ => UiInteractTargetReasons.NotFound,
+            }));
+        }
+
+        if (unresolved.Count == 0)
+        {
+            return;
+        }
+
+        var reasons = unresolved
+            .GroupBy(item => item.Reason, StringComparer.Ordinal)
+            .OrderBy(group => group.Key, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal);
+        var details = new Dictionary<string, object>
+        {
+            ["requested_unique_count"] = targets.Count,
+            ["unresolved_count"] = unresolved.Count,
+            ["reasons"] = reasons,
+            ["targets"] = unresolved
+                .Take(UiInteractBounds.MaxReportedTargets)
+                .Select(item => new Dictionary<string, string> { ["element_ref"] = item.Ref, ["reason"] = item.Reason })
+                .ToArray(),
+            ["targets_truncated"] = unresolved.Count > UiInteractBounds.MaxReportedTargets,
+        };
+        throw new BridgeException(
+            CapabilityErrorCodes.UiInteractionTargetsUnresolved,
+            unresolved.Count + " of " + targets.Count
+                + " element_refs do not resolve to a selectable element of the active host document ("
+                + string.Join(", ", reasons.Select(pair => pair.Key + ": " + pair.Value))
+                + "). Nothing was changed. Linked-model elements and element types cannot be selected; stale references need a fresh analysis.",
+            JsonSerializer.SerializeToElement(details, ContractJson.Options));
+    }
+
+    private static BridgeException Unverified(IUiInteractHost host, UiSelectionSnapshot previous, int expected, int observed)
+    {
+        var restored = false;
+        try
+        {
+            host.RestoreSelection(previous);
+            restored = true;
+        }
+        catch (Exception)
+        {
+        }
+
+        return new BridgeException(
+            CapabilityErrorCodes.UiInteractionUnverified,
+            "Revit reported " + observed + " selected elements instead of the requested " + expected + ". "
+                + (restored ? "The previous selection was restored." : "The previous selection could not be restored."),
+            JsonSerializer.SerializeToElement(
+                new Dictionary<string, object>
+                {
+                    ["expected_selected_count"] = expected,
+                    ["observed_selected_count"] = observed,
+                    ["previous_selection_restored"] = restored,
+                },
+                ContractJson.Options));
+    }
+
+    private static UiInteractResult Result(
+        IUiInteractHost host,
+        ValidatedUiInteractRequest request,
+        string instanceId,
+        string outcome,
+        UiSelectionSnapshot previous,
+        int selected,
+        int generation,
+        int? focused = null,
+        int? notVisible = null,
+        string? activeViewRef = null)
+    {
+        return new UiInteractResult
+        {
+            Context = new UiInteractContext { InstanceId = instanceId, DocumentId = host.DocumentId },
+            Action = request.Action,
+            Outcome = outcome,
+            RequestedCount = request.RequestedCount,
+            UniqueCount = request.Targets.Count,
+            DuplicateCount = request.DuplicateCount,
+            PreviousSelectedCount = previous.ResolvedCount,
+            SelectedCount = selected,
+            FocusedCount = focused,
+            NotVisibleCount = notVisible,
+            ActiveViewRef = activeViewRef,
+            DocumentChanged = host.DocumentGeneration != generation,
+        };
+    }
+}

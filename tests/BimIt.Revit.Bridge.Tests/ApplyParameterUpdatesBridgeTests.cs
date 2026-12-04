@@ -51,8 +51,8 @@ public sealed class ApplyParameterUpdatesBridgeTests
     public async Task Unknown_v14_is_rejected_and_capability_errors_are_preserved()
     {
         var apply = new FakeApplyParameterUpdatesService();
-        var unknown = CreateAdapter(apply, 31);
-        await unknown.HandshakeAsync(Handshake("any", [31]), CancellationToken.None);
+        var unknown = CreateAdapter(apply, 32);
+        await unknown.HandshakeAsync(Handshake("any", [32]), CancellationToken.None);
         var future = await Assert.ThrowsAsync<LocalRpcException>(() =>
             unknown.ApplyParameterUpdatesAsync(Request(), CancellationToken.None));
         Assert.Equal(BridgeErrorCodes.ProtocolIncompatible, ErrorCode(future));

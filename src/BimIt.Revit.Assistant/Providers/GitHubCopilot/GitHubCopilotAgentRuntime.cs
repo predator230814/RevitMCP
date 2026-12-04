@@ -8,6 +8,8 @@ internal sealed class GitHubCopilotAgentRuntime : IAssistantAgentRuntime
 {
     private readonly AssistantMcpReadFacade _tools;
     private readonly AssistantGeneratedCSharpWriteFacade _writes;
+    private readonly AssistantUiInteractionFacade _interactions;
+    private readonly AssistantDocumentBinding _binding = new();
     private readonly MepDevicePlacementProposalTool _proposals;
     private readonly RoomPatternProposalTool _roomPatterns;
     private readonly MepDevicePlacementProposalStore _proposalStore;
@@ -24,6 +26,7 @@ internal sealed class GitHubCopilotAgentRuntime : IAssistantAgentRuntime
     private CopilotClient? _client;
     private CopilotSession? _session;
     private IDisposable? _modelEvents;
+    private int _sessionTurns;
 
     public GitHubCopilotAgentRuntime(
         IAssistantToolSession session,
@@ -40,8 +43,9 @@ internal sealed class GitHubCopilotAgentRuntime : IAssistantAgentRuntime
         _patternStore = patternStore ?? throw new ArgumentNullException(nameof(patternStore));
         ArgumentNullException.ThrowIfNull(currentAttachmentId);
         ArgumentNullException.ThrowIfNull(currentAttachment);
-        _tools = new AssistantMcpReadFacade(session, instanceId, mcpTools, _activity, _calls, _budget);
+        _tools = new AssistantMcpReadFacade(session, instanceId, mcpTools, _activity, _calls, _budget, _binding);
         _writes = new AssistantGeneratedCSharpWriteFacade(session, instanceId, mcpTools, _activity, _calls, _budget);
+        _interactions = new AssistantUiInteractionFacade(session, instanceId, mcpTools, _binding, _activity, _calls);
         _proposals = new MepDevicePlacementProposalTool(session, instanceId, proposalStore, currentAttachmentId);
         _roomPatterns = new RoomPatternProposalTool(session, instanceId, patternStore, currentAttachment);
         _skills = new BimItSkillTool(() => skills, _activity, _calls, _budget);
@@ -126,6 +130,7 @@ internal sealed class GitHubCopilotAgentRuntime : IAssistantAgentRuntime
             acquired = true;
             _tools.ConsumeUsedTools();
             _writes.ConsumeUsedTools();
+            _interactions.ConsumeUsedTools();
             _proposals.ConsumeUsedTools();
             _roomPatterns.ConsumeUsedTools();
             _skills.ConsumeUsedTools();
@@ -145,9 +150,12 @@ internal sealed class GitHubCopilotAgentRuntime : IAssistantAgentRuntime
                 var attachment = _delivery.ShouldDeliver(request.Attachment) ? request.Attachment : null;
                 var skillSummaries = _skillDelivery.Take(request.Skills);
                 var message = await _session.SendAndWaitAsync(
-                    CopilotTurnComposer.Compose(AssistantSkillPrompt.Compose(userText.Trim(), skillSummaries), attachment),
+                    CopilotTurnComposer.Compose(
+                        AssistantRevitStatePrompt.Compose(AssistantSkillPrompt.Compose(userText.Trim(), skillSummaries), _sessionTurns > 0),
+                        attachment),
                     AssistantProviderTimeouts.Default.Turn,
                     budget.Token).ConfigureAwait(false);
+                _sessionTurns++;
                 if (attachment is not null)
                 {
                     _delivery.MarkDelivered(attachment.ArtifactId);
@@ -267,6 +275,11 @@ internal sealed class GitHubCopilotAgentRuntime : IAssistantAgentRuntime
                 AddUsed(names, name);
             }
 
+            foreach (var name in _interactions.ConsumeUsedTools())
+            {
+                AddUsed(names, name);
+            }
+
             foreach (var name in _proposals.ConsumeUsedTools())
             {
                 AddUsed(names, name);
@@ -378,7 +391,7 @@ internal sealed class GitHubCopilotAgentRuntime : IAssistantAgentRuntime
     private async Task<CopilotSession> CreateSessionAsync(CancellationToken cancellationToken)
     {
         var session = await _client!.CreateSessionAsync(
-            GitHubCopilotSessionBlueprint.CreateSessionConfig(_directory, GitHubCopilotSessionBlueprint.CreateTools(_tools, _writes, _proposals, _roomPatterns, _skills)),
+            GitHubCopilotSessionBlueprint.CreateSessionConfig(_directory, GitHubCopilotSessionBlueprint.CreateTools(_tools, _writes, _proposals, _roomPatterns, _skills, _interactions)),
             cancellationToken).ConfigureAwait(false);
         _modelEvents?.Dispose();
         _modelEvents = session.On<SessionModelChangeEvent>(change => RememberModel(change.Data.NewModel));
@@ -512,6 +525,8 @@ internal sealed class GitHubCopilotAgentRuntime : IAssistantAgentRuntime
         var session = _session;
         _session = null;
         _delivery.Reset();
+        _binding.Reset();
+        _sessionTurns = 0;
         _skillDelivery.Reset();
         try
         {

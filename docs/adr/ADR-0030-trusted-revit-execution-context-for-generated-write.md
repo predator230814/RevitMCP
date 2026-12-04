@@ -1,8 +1,8 @@
 # ADR-0030: Trusted Revit execution context for generated C# write
 
-- Status: Proposed. Implements Product Owner decision B2.
+- Status: Accepted. Implements Product Owner decision B2. Approved by the Product Owner before implementation and merged in PR #143 (2026-12-03).
 - Date: 2026-12-03
-- Product Owner: Dave. Option B2 (native Revit context inputs for generated write) approved before implementation. This record goes to the Product Owner for acceptance with the implementation PR.
+- Product Owner: Dave. Option B2 (native Revit context inputs for generated write) approved before implementation. Accepted with the merge of PR #143.
 - Extends: [ADR-0029](ADR-0029-controlled-generated-csharp-write-executor.md) and the PR #144 policy revision ([BRIDGE-0025](../bridge/BRIDGE-0025-csharp-policy-v3-protocol.md): read policy 3, write policy 4, protocol 29). Neither record is rewritten.
 - Contract: [CAP-0021](../capabilities/CAP-0021-controlled-generated-csharp-write.md), section "Trusted execution context"
 - Bridge: [BRIDGE-0026](../bridge/BRIDGE-0026-generated-csharp-write-context-protocol.md) (protocol 30)

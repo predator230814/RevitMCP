@@ -222,6 +222,13 @@ internal sealed class RecordingDispatcher : ILifecycleDispatcher
         _events.Add("generatedcsharpwrite.create");
         return null;
     }
+
+    public IRevitUiInteractService? CreateUiInteract(BridgeInstanceMetadata metadata)
+    {
+        ArgumentNullException.ThrowIfNull(metadata);
+        _events.Add("uiinteract.create");
+        return null;
+    }
 }
 
 internal sealed class RecordingCapabilityService : IRevitCapabilityService
@@ -503,6 +510,8 @@ internal sealed class RecordingBridgeFactory : ILifecycleBridgeFactory
 
     public IRevitReadOperationsService? LastReadOperations { get; private set; }
 
+    public IRevitUiInteractService? LastUiInteract { get; private set; }
+
     public ILifecycleBridge Start(
         BridgeInstanceMetadata metadata,
         IRevitCapabilityService? capability,
@@ -528,6 +537,7 @@ internal sealed class RecordingBridgeFactory : ILifecycleBridgeFactory
         IRevitReadOperationsService? readOperations,
         IRevitRunCSharpQueryService? runCSharpQuery,
         IRevitGeneratedCSharpWriteService? generatedCSharpWrite,
+        IRevitUiInteractService? uiInteract,
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -546,6 +556,7 @@ internal sealed class RecordingBridgeFactory : ILifecycleBridgeFactory
         LastQueryFamilyTypes = queryFamilyTypes;
         LastQueryParameterBindings = queryParameterBindings;
         LastReadOperations = readOperations;
+        LastUiInteract = uiInteract;
         _events.Add("bridge.start");
         if (_startError is not null)
         {

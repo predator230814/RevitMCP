@@ -75,4 +75,19 @@ public static class CapabilityErrorCodes
     public const string DocumentIsModifiable = "DOCUMENT_IS_MODIFIABLE";
 
     public const string DocumentBecameModifiable = "DOCUMENT_BECAME_MODIFIABLE";
+
+    /// <summary>CAP-0022: the request shape is invalid (action, refs, or document_id).</summary>
+    public const string InvalidUiInteraction = "INVALID_UI_INTERACTION";
+
+    /// <summary>CAP-0022: more element_refs than <see cref="UiInteractBounds.MaxElementRefs"/>. Nothing is truncated or changed.</summary>
+    public const string UiInteractionTooManyTargets = "UI_INTERACTION_TOO_MANY_TARGETS";
+
+    /// <summary>CAP-0022: at least one target did not resolve to a supported host element. Nothing is changed.</summary>
+    public const string UiInteractionTargetsUnresolved = "UI_INTERACTION_TARGETS_UNRESOLVED";
+
+    /// <summary>CAP-0022: Revit did not report the requested selection after the call. The previous selection was restored.</summary>
+    public const string UiInteractionUnverified = "UI_INTERACTION_UNVERIFIED";
+
+    /// <summary>CAP-0022 focus: the active view cannot show model or annotation elements (schedule, browser, template).</summary>
+    public const string UiInteractionViewUnsupported = "UI_INTERACTION_VIEW_UNSUPPORTED";
 }
