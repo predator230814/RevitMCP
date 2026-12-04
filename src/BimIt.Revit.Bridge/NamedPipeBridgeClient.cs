@@ -676,6 +676,28 @@ public sealed class NamedPipeBridgeClient : IRevitBridgeClient
             .ConfigureAwait(false);
     }
 
+    public async Task<UiInteractResult> UiInteractAsync(
+        UiInteractRequest request,
+        TimeSpan timeout,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (timeout <= TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(timeout), "A positive capability timeout is required.");
+        }
+
+        return await InvokeCapabilityAsync<UiInteractResult>(
+                "revit.ui_interact",
+                request,
+                timeout,
+                cancellationToken,
+                EnsureUiInteractAllowed,
+                "The Revit UI interaction timed out.",
+                "The Revit UI interaction could not be completed.")
+            .ConfigureAwait(false);
+    }
+
     public async Task<QueryFamilyTypesResult> QueryFamilyTypesAsync(
         QueryFamilyTypesRequest request,
         TimeSpan timeout,
@@ -860,6 +882,17 @@ public sealed class NamedPipeBridgeClient : IRevitBridgeClient
             throw new BridgeException(
                 BridgeErrorCodes.ProtocolIncompatible,
                 "revit.run_csharp_query requires bridge protocol 29 or 30.");
+        }
+    }
+
+    private void EnsureUiInteractAllowed()
+    {
+        EnsureCapabilityReady();
+        if (_selectedProtocolVersion is not int version || !BridgeProtocol.SupportsUiInteract(version))
+        {
+            throw new BridgeException(
+                BridgeErrorCodes.ProtocolIncompatible,
+                "revit.ui_interact requires bridge protocol 31.");
         }
     }
 

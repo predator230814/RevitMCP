@@ -108,6 +108,7 @@ internal static class AssistantActivityLabels
             "revit_get_context" => "Reading model context",
             "revit_lookup" => "Discovering Revit capabilities",
             "revit_read" => "Reading Revit data",
+            "revit_ui_interact" => "Updating the Revit selection or view",
             _ => FromName(toolName),
         };
         return completed ? Completed(present) : present;
@@ -178,6 +179,11 @@ internal static class AssistantActivityLabels
         if (present.StartsWith("Listing ", StringComparison.Ordinal))
         {
             return "Listed " + present["Listing ".Length..];
+        }
+
+        if (present.StartsWith("Updating ", StringComparison.Ordinal))
+        {
+            return "Updated " + present["Updating ".Length..];
         }
 
         return present;

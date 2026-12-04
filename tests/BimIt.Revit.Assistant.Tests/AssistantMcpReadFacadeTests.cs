@@ -27,7 +27,7 @@ public sealed class AssistantMcpReadFacadeTests
     public void Every_current_server_read_is_discovered_from_metadata_and_no_write_is()
     {
         var descriptors = ServerToolMetadata.Descriptors;
-        Assert.Equal(25, descriptors.Count);
+        Assert.Equal(26, descriptors.Count);
         var facade = Facade(new ScriptedSession(), descriptors);
 
         Assert.Equal(AssistantAgentTests.ExpectedGenericReads, facade.Tools.Select(tool => tool.Name).ToArray());
@@ -51,9 +51,14 @@ public sealed class AssistantMcpReadFacadeTests
         Assert.Equal(
             serverReads.Where(name => !BimItAgentReadTools.DeniedTools.Contains(name, StringComparer.Ordinal) && !AssistantAgentTests.ExpectedGeneratedCSharpWrites.Contains(name)).ToArray(),
             facade.Tools.Select(tool => tool.Name).ToArray());
-        Assert.Equal(9, facade.Rejected.Count);
+        Assert.Equal(10, facade.Rejected.Count);
         Assert.Contains(facade.Rejected, item => item.StartsWith("revit_preview_csharp_write:", StringComparison.Ordinal));
         Assert.Contains(facade.Rejected, item => item.StartsWith("revit_apply_csharp_write:", StringComparison.Ordinal));
+        // CAP-0022 UI interaction is not a read: it is admitted separately, never through the read facade.
+        Assert.Contains("revit_ui_interact", descriptors.Select(tool => tool.Name));
+        Assert.False(facade.IsExposed("revit_ui_interact"));
+        Assert.DoesNotContain("revit_ui_interact", facade.Tools.Select(tool => tool.Name));
+        Assert.Contains(facade.Rejected, item => item.StartsWith("revit_ui_interact:", StringComparison.Ordinal));
         Assert.Equal(ReadResultBudget.MaxCharacters, AssistantMcpReadFacade.MaxResultCharacters);
         Assert.Contains("revit_query_family_types", facade.Tools.Select(tool => tool.Name));
         Assert.Contains("revit_query_parameter_bindings", facade.Tools.Select(tool => tool.Name));

@@ -39,7 +39,7 @@ public sealed class AddinLifecycleCoordinatorTests
 
         Assert.Equal(AddinLifecycleState.Ready, coordinator.State);
         Assert.Equal(1, dispatchers.CreateCount);
-        Assert.Equal(new[] { "dispatcher.create", "capability.create", "query.create", "getelements.create", "describe.create", "getparametervalues.create", "getmep.create", "preview.create", "review.create", "apply.create", "warnings.create", "selection.create", "meppreview.create", "mepreview.create", "mepapply.create", "roomlayouts.create", "meptypes.create", "patternpreview.create", "spatialrooms.create", "familytypes.create", "parameterbindings.create", "readoperations.create", "csharpquery.create", "generatedcsharpwrite.create", "bridge.start", "registration.publish" }, events);
+        Assert.Equal(new[] { "dispatcher.create", "capability.create", "query.create", "getelements.create", "describe.create", "getparametervalues.create", "getmep.create", "preview.create", "review.create", "apply.create", "warnings.create", "selection.create", "meppreview.create", "mepreview.create", "mepapply.create", "roomlayouts.create", "meptypes.create", "patternpreview.create", "spatialrooms.create", "familytypes.create", "parameterbindings.create", "readoperations.create", "csharpquery.create", "generatedcsharpwrite.create", "uiinteract.create", "bridge.start", "registration.publish" }, events);
     }
 
     [Fact]
@@ -77,8 +77,9 @@ public sealed class AddinLifecycleCoordinatorTests
         Assert.Equal("readoperations.create", events[21]);
         Assert.Equal("csharpquery.create", events[22]);
         Assert.Equal("generatedcsharpwrite.create", events[23]);
-        Assert.Equal("bridge.start", events[24]);
-        Assert.Equal("registration.publish", events[25]);
+        Assert.Equal("uiinteract.create", events[24]);
+        Assert.Equal("bridge.start", events[25]);
+        Assert.Equal("registration.publish", events[26]);
         Assert.True(bridges.Published);
         Assert.True(bridges.LastBridge?.HasRegistration);
         Assert.NotNull(bridges.LastCapability);
@@ -184,6 +185,7 @@ public sealed class AddinLifecycleCoordinatorTests
                 "readoperations.create",
                 "csharpquery.create",
                 "generatedcsharpwrite.create",
+                "uiinteract.create",
                 "bridge.start",
                 "registration.publish",
                 "dispatcher.stop",

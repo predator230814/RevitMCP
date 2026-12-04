@@ -150,6 +150,26 @@ internal static class InstanceTargetResolver
         return ResolveExplicit(discovered, instanceId, instance => IsEligible(instance, BridgeProtocol.SupportsGetContext));
     }
 
+    public static TargetResolution ResolveForUiInteract(IReadOnlyList<DiscoveredInstance> discovered, string? instanceId)
+    {
+        ArgumentNullException.ThrowIfNull(discovered);
+        if (instanceId is null)
+        {
+            var preferred = ResolveUnspecified(discovered, instance => IsEligible(instance, BridgeProtocol.SupportsUiInteract));
+            if (preferred.Target is null
+                && string.Equals(preferred.ErrorCode, McpToolErrorCodes.NoRevitInstance, StringComparison.Ordinal))
+            {
+                // Only older add-ins are running. Address one so the caller gets BRIDGE_PROTOCOL_INCOMPATIBLE, not "no Revit".
+                return ResolveUnspecified(discovered, instance => IsEligible(instance, BridgeProtocol.SupportsGetContext));
+            }
+
+            return preferred;
+        }
+
+        // An explicit id still reaches handshake. An older ready host then returns BRIDGE_PROTOCOL_INCOMPATIBLE.
+        return ResolveExplicit(discovered, instanceId, instance => IsEligible(instance, BridgeProtocol.SupportsGetContext));
+    }
+
     public static TargetResolution ResolveForReadOperations(IReadOnlyList<DiscoveredInstance> discovered, string? instanceId)
     {
         ArgumentNullException.ThrowIfNull(discovered);

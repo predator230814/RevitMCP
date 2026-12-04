@@ -1,0 +1,30 @@
+namespace BimIt.Revit.Assistant;
+
+/// <summary>
+/// Targeted NL-2 fix (CAP_0021_TRUSTED_EXECUTION_CONTEXT_VALIDATION, "analysis from history"): in a long conversation the
+/// model answered "analyse the selection" from earlier turns with no tool call. The system prompt states the rule once;
+/// this short note repeats it on every follow-up turn, where the earlier answers compete with it. It is provider text
+/// only: the chat transcript shows the person's words unchanged. It is not a conversation-state redesign.
+/// </summary>
+internal static class AssistantRevitStatePrompt
+{
+    public const string FollowUpNote =
+        "<bimit_turn_note>Revit may have changed since the earlier turns: selection, active view, active document, and model. "
+        + "Answer questions about the current selection or the current model state from revit_* reads made in this turn, not from earlier answers. "
+        + "Reuse earlier element_refs only when the person refers to those earlier results.</bimit_turn_note>";
+
+    public const string Guidance =
+        """
+        revit_ui_interact changes only what the person sees in Revit. action select replaces the Revit selection with element_refs from an earlier revit_* result. action clear_selection empties the selection. action focus zooms the active view to those elements; it never opens another view and does not change the selection. It does not change the model, adds no Undo entry, needs no approval, and is not a write.
+        When the person asks to select, or to show or zoom to, elements that an earlier result in this conversation found, pass exactly the element_refs that result returned. Do not search again unless the person asks about the current state. BIM-IT sends them with the document they came from. If that document is no longer the active one, the call fails and nothing changes; say so. If the conversation has read more than one Revit document, the call fails with source_document_ambiguous and nothing changes; tell the person to start a new chat in the document they want and find the elements again. Never retry with other element_refs to get around it.
+        Select only element_refs that a result returned, never invented ones. If that result was truncated, or returned fewer element_refs than it matched, select the returned ones and say how many of the total were selected. Never say that every match was selected unless the result contained every match.
+        After select, report selected_count from the result. After focus, report focused_count and not_visible_count. focused_count is what was observed inside the viewport after the zoom. Elements that are hidden, outside the view's crop region, or not drawn in the active view were not zoomed to, and no other view was opened. UI_INTERACTION_UNVERIFIED means no focus is claimed. If the result is UI_INTERACTION_TARGETS_UNRESOLVED, report the reasons; nothing was selected.
+        To change elements found earlier, select them with revit_ui_interact first, then call revit_preview_csharp_write on selectedElements. The preview captures the selection when it starts.
+        The Revit selection, active view, active document, and model can change between turns without you seeing it. When the person asks what is selected, about the current selection, or about the current model state, read it with revit_* tools in this turn, even if an earlier turn answered a similar question. Never answer those from earlier turns.
+        """;
+
+    public static string Compose(string prompt, bool followUp)
+    {
+        return followUp ? prompt + "\n\n" + FollowUpNote : prompt;
+    }
+}

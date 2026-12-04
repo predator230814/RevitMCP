@@ -12,6 +12,7 @@ using BimIt.Revit.Addin.Identity;
 using BimIt.Revit.Addin.Intents;
 using BimIt.Revit.Addin.Query;
 using BimIt.Revit.Addin.ReadOperations;
+using BimIt.Revit.Addin.UiInteraction;
 using BimIt.Revit.Bridge;
 
 namespace BimIt.Revit.Addin.Lifecycle;
@@ -494,6 +495,12 @@ internal sealed class RevitExecutionDispatcherLifetime : ILifecycleDispatcher
         return service;
     }
 
+    public IRevitUiInteractService? CreateUiInteract(BridgeInstanceMetadata metadata)
+    {
+        ArgumentNullException.ThrowIfNull(metadata);
+        return new RevitUiInteractService(_dispatcher, metadata, _identity);
+    }
+
     public IRevitGetRoomLayoutsService CreateGetRoomLayouts(BridgeInstanceMetadata metadata)
     {
         ArgumentNullException.ThrowIfNull(metadata);
@@ -588,10 +595,11 @@ internal sealed class NamedPipeLifecycleBridgeFactory : ILifecycleBridgeFactory
         IRevitReadOperationsService? readOperations,
         IRevitRunCSharpQueryService? runCSharpQuery,
         IRevitGeneratedCSharpWriteService? generatedCSharpWrite,
+        IRevitUiInteractService? uiInteract,
         CancellationToken cancellationToken)
     {
         var host = NamedPipeBridgeHost
-            .StartAsync(metadata, _store, capability, query, getElements, describeParameters, getParameterValues, getMepTopology, previewParameterUpdates, requestParameterUpdateReview, applyParameterUpdates, getWarnings, getSelection, previewMepDevicePlacements, requestMepDevicePlacementReview, applyMepDevicePlacements, getRoomLayouts, getMepDeviceTypes, previewRoomPatternPlacements, readSpatialRooms, queryFamilyTypes, queryParameterBindings, readOperations, runCSharpQuery, generatedCSharpWrite, cancellationToken)
+            .StartAsync(metadata, _store, capability, query, getElements, describeParameters, getParameterValues, getMepTopology, previewParameterUpdates, requestParameterUpdateReview, applyParameterUpdates, getWarnings, getSelection, previewMepDevicePlacements, requestMepDevicePlacementReview, applyMepDevicePlacements, getRoomLayouts, getMepDeviceTypes, previewRoomPatternPlacements, readSpatialRooms, queryFamilyTypes, queryParameterBindings, readOperations, runCSharpQuery, generatedCSharpWrite, uiInteract, cancellationToken)
             .GetAwaiter()
             .GetResult();
         return new NamedPipeLifecycleBridge(host);

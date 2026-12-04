@@ -233,7 +233,7 @@ public sealed class RevitApiPropertyAccessTests
         var registry = new ReadOperationRegistry(ReadOperationComposition.ProductionOperations());
         Assert.Equal(ReadOperationResolution.Found, registry.LookupExact(RevitApiMetadataReadOperation.OperationId, 1).Resolution);
         Assert.Equal(ReadOperationResolution.Found, registry.LookupExact(RevitApiElementPropertiesReadOperation.OperationId, 1).Resolution);
-        Assert.Equal(30, BridgeProtocol.CurrentVersion);
+        Assert.Equal(31, BridgeProtocol.CurrentVersion);
         Assert.True(BridgeProtocol.SupportsReadOperations(24));
         Assert.False(BridgeProtocol.SupportsReadOperations(23));
 
@@ -331,7 +331,7 @@ public sealed class RevitApiPropertyAccessTests
         Assert.True(typeCheck >= 0 && propertyCheck > typeCheck && collect > propertyCheck && read > collect);
 
         var host = File.ReadAllText(Path.Combine(root, "src", "BimIt.Revit.Server", "ServerHost.cs"));
-        Assert.Equal(25, Regex.Matches(host, @"\.With[A-Za-z]+Tool\(\)").Count);
+        Assert.Equal(26, Regex.Matches(host, @"\.With[A-Za-z]+Tool\(\)").Count);
         var serverFiles = Directory.GetFiles(Path.Combine(root, "src", "BimIt.Revit.Server"), "*.cs");
         var server = string.Join("\n", serverFiles.Select(File.ReadAllText));
         Assert.DoesNotContain("revit_api.metadata", server, StringComparison.Ordinal);
@@ -344,7 +344,7 @@ public sealed class RevitApiPropertyAccessTests
                 .ToArray());
         Assert.Contains("CapabilityErrorCodes.RevitApiTypeRejected", File.ReadAllText(Path.Combine(root, "src", "BimIt.Revit.Server", "ReadOperationApplicationService.cs")), StringComparison.Ordinal);
         Assert.Contains("CapabilityErrorCodes.DocumentIsModifiable", File.ReadAllText(Path.Combine(root, "src", "BimIt.Revit.Server", "LookupReadOperationsApplicationService.cs")), StringComparison.Ordinal);
-        Assert.Equal(30, BridgeProtocol.CurrentVersion);
+        Assert.Equal(31, BridgeProtocol.CurrentVersion);
     }
 
     private static void AssertTypeName(Assembly assembly, string query, string typeName)

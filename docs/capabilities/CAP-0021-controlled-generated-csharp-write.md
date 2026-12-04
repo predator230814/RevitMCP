@@ -5,7 +5,7 @@
 - Date: 2026-12-01
 - Architecture: [ADR-0029](../adr/ADR-0029-controlled-generated-csharp-write-executor.md). Complements [ADR-0028](../adr/ADR-0028-bounded-generated-csharp-read-executor.md) / [CAP-0020](CAP-0020-bounded-generated-csharp-read.md) (read long tail). Admission order remains [ADR-0027](../adr/ADR-0027-layered-revit-capability-admission.md).
 - Bridge: `revit.preview_csharp_write` and `revit.apply_csharp_write` on protocol 30 ([BRIDGE-0026](../bridge/BRIDGE-0026-generated-csharp-write-context-protocol.md), trusted execution context). Protocol 29 ([BRIDGE-0025](../bridge/BRIDGE-0025-csharp-policy-v3-protocol.md), write policy 4) is no longer valid for generated write. Accepted on protocol 28 ([BRIDGE-0024](../bridge/BRIDGE-0024-generated-csharp-write-protocol.md)), now historical and not advertised.
-- Extension: [ADR-0030](../adr/ADR-0030-trusted-revit-execution-context-for-generated-write.md) (Proposed, 2026-12-03) adds `selectedElements` and `activeView`.
+- Extension: [ADR-0030](../adr/ADR-0030-trusted-revit-execution-context-for-generated-write.md) (Accepted, 2026-12-03, PR #143) adds `selectedElements` and `activeView`.
 - MCP: `revit_preview_csharp_write` and `revit_apply_csharp_write`. Production `tools/list` is 25. BIM-IT Assistant exposes preview only; apply is not model-controlled.
 - Evidence: [CAP_0021_GENERATED_CSHARP_WRITE_VALIDATION.md](../CAP_0021_GENERATED_CSHARP_WRITE_VALIDATION.md). Historical spike notes remain under `spikes/csharp-write-spike/`.
 

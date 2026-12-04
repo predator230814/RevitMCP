@@ -29,6 +29,7 @@ internal sealed class StreamJsonRpcBridgeAdapter
     private readonly IRevitReadOperationsService? _readOperations;
     private readonly IRevitRunCSharpQueryService? _runCSharpQuery;
     private readonly IRevitGeneratedCSharpWriteService? _generatedCSharpWrite;
+    private readonly IRevitUiInteractService? _uiInteract;
     private int _selectedProtocolVersion;
 
     public StreamJsonRpcBridgeAdapter(
@@ -55,7 +56,8 @@ internal sealed class StreamJsonRpcBridgeAdapter
         IRevitQueryParameterBindingsService? queryParameterBindings = null,
         IRevitReadOperationsService? readOperations = null,
         IRevitRunCSharpQueryService? runCSharpQuery = null,
-        IRevitGeneratedCSharpWriteService? generatedCSharpWrite = null)
+        IRevitGeneratedCSharpWriteService? generatedCSharpWrite = null,
+        IRevitUiInteractService? uiInteract = null)
     {
         _handshake = handshake;
         _capability = capability;
@@ -81,6 +83,7 @@ internal sealed class StreamJsonRpcBridgeAdapter
         _readOperations = readOperations;
         _runCSharpQuery = runCSharpQuery;
         _generatedCSharpWrite = generatedCSharpWrite;
+        _uiInteract = uiInteract;
     }
 
     [JsonRpcMethod("bridge.handshake")]
@@ -1021,6 +1024,42 @@ internal sealed class StreamJsonRpcBridgeAdapter
                 new BridgeException(
                     CapabilityErrorCodes.ExecutionFailed,
                     "The C# generated C# write apply could not be completed."));
+        }
+    }
+
+    [JsonRpcMethod("revit.ui_interact")]
+    public async Task<UiInteractResult> UiInteractAsync(UiInteractRequest request, CancellationToken cancellationToken)
+    {
+        EnsureCapabilityAllowed(
+            BridgeProtocol.SupportsUiInteract,
+            "revit.ui_interact is not available on this connection.");
+        if (_uiInteract is null)
+        {
+            throw StreamJsonRpcExceptionMapper.ToLocalRpc(
+                new BridgeException(
+                    BridgeErrorCodes.ProtocolIncompatible,
+                    "revit.ui_interact is not available on this endpoint."));
+        }
+
+        try
+        {
+            ArgumentNullException.ThrowIfNull(request);
+            return await _uiInteract.InteractAsync(request, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (BridgeException exception)
+        {
+            throw StreamJsonRpcExceptionMapper.ToLocalRpc(exception);
+        }
+        catch (Exception)
+        {
+            throw StreamJsonRpcExceptionMapper.ToLocalRpc(
+                new BridgeException(
+                    CapabilityErrorCodes.ExecutionFailed,
+                    "The Revit UI interaction could not be completed."));
         }
     }
 

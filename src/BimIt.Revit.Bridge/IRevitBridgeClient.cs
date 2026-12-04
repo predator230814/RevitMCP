@@ -121,4 +121,9 @@ public interface IRevitBridgeClient : IAsyncDisposable
         ReadSpatialRoomsRequest request,
         TimeSpan timeout,
         CancellationToken cancellationToken);
+
+    Task<UiInteractResult> UiInteractAsync(
+        UiInteractRequest request,
+        TimeSpan timeout,
+        CancellationToken cancellationToken);
 }

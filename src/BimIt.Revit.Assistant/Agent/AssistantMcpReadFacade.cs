@@ -201,6 +201,7 @@ internal sealed class AssistantMcpReadFacade
     private readonly AssistantActivityBus? _activity;
     private readonly AssistantTurnCallLog? _calls;
     private readonly AssistantDiscoveryBudget? _budget;
+    private readonly AssistantDocumentBinding? _binding;
     private readonly Dictionary<string, AssistantReadTool> _tools = new(StringComparer.Ordinal);
     private readonly object _usedLock = new();
     private readonly List<string> _used = [];
@@ -211,12 +212,14 @@ internal sealed class AssistantMcpReadFacade
         IReadOnlyList<AssistantMcpToolDescriptor>? descriptors,
         AssistantActivityBus? activity = null,
         AssistantTurnCallLog? calls = null,
-        AssistantDiscoveryBudget? budget = null)
+        AssistantDiscoveryBudget? budget = null,
+        AssistantDocumentBinding? binding = null)
     {
         _session = session ?? throw new ArgumentNullException(nameof(session));
         _activity = activity;
         _calls = calls;
         _budget = budget;
+        _binding = binding;
         if (string.IsNullOrWhiteSpace(instanceId))
         {
             throw new ArgumentException("An exact instance_id is required.", nameof(instanceId));
@@ -362,6 +365,12 @@ internal sealed class AssistantMcpReadFacade
             return Fail(
                 "result_too_large",
                 "The " + name + " result is too large to return in full (" + raw.Length + " characters). Call it again with a smaller limit or a narrower filter.");
+        }
+
+        // Element references in this result belong to the injected document. revit_ui_interact sends them back with it.
+        if (call.TryGetValue(AssistantReadToolPolicy.DocumentArgument, out var injected) && injected is string resultDocument)
+        {
+            _binding?.Observe(resultDocument);
         }
 
         return new Dictionary<string, object?>

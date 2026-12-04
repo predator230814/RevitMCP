@@ -28,7 +28,7 @@ public sealed class StdioServerProcessTests
             }));
 
         var tools = await client.ListToolsAsync();
-        Assert.Equal(25, tools.Count);
+        Assert.Equal(26, tools.Count);
         Assert.Equal(
             new[]
             {
@@ -56,7 +56,8 @@ public sealed class StdioServerProcessTests
                 ReadSpatialRoomsToolMetadata.Name,
                 RequestMepDevicePlacementReviewToolMetadata.Name,
                 RequestParameterUpdateReviewToolMetadata.Name,
-                RunCSharpQueryToolMetadata.Name
+                RunCSharpQueryToolMetadata.Name,
+                UiInteractToolMetadata.Name
             },
             tools.Select(tool => tool.Name).OrderBy(name => name, StringComparer.Ordinal).ToArray());
         Assert.Equal(
@@ -86,7 +87,8 @@ public sealed class StdioServerProcessTests
                 "revit_read_spatial_rooms",
                 "revit_request_mep_device_placement_review",
                 "revit_request_parameter_update_review",
-                "revit_run_csharp_query"
+                "revit_run_csharp_query",
+                "revit_ui_interact"
             },
             tools.Select(tool => tool.Name).OrderBy(name => name, StringComparer.Ordinal).ToArray());
         Assert.DoesNotContain(tools, tool => tool.Name.Contains("handshake", StringComparison.OrdinalIgnoreCase));
@@ -101,6 +103,12 @@ public sealed class StdioServerProcessTests
         Assert.Equal(RunCSharpQueryToolMetadata.Title, csharp.Title);
         Assert.True(csharp.ProtocolTool.Annotations?.ReadOnlyHint);
         Assert.False(csharp.ProtocolTool.Annotations?.OpenWorldHint);
+
+        var uiInteract = Assert.Single(tools, tool => tool.Name == UiInteractToolMetadata.Name);
+        Assert.False(uiInteract.ProtocolTool.Annotations?.ReadOnlyHint);
+        Assert.False(uiInteract.ProtocolTool.Annotations?.DestructiveHint);
+        Assert.True(uiInteract.ProtocolTool.Annotations?.IdempotentHint);
+        Assert.False(uiInteract.ProtocolTool.Annotations?.OpenWorldHint);
 
         var getContext = Assert.Single(tools, tool => tool.Name == GetContextToolMetadata.Name);
         Assert.Equal(GetContextToolMetadata.Title, getContext.Title);

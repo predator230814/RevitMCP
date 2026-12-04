@@ -47,7 +47,8 @@ internal static class TestSupport
             AddinVersion = registration.AddinVersion,
             SupportedProtocolVersions = selectedProtocolVersion switch
             {
-                BridgeProtocol.GeneratedCSharpWriteContextVersion => BridgeProtocol.SupportedVersions,
+                BridgeProtocol.UiInteractVersion => BridgeProtocol.UiInteractVersions,
+                BridgeProtocol.GeneratedCSharpWriteContextVersion => BridgeProtocol.GeneratedCSharpWriteContextVersions,
                 BridgeProtocol.CSharpPolicyV3Version => BridgeProtocol.CSharpPolicyV3Versions,
                 BridgeProtocol.GeneratedCSharpWriteVersion => BridgeProtocol.GeneratedCSharpWriteVersions,
                 BridgeProtocol.RunCSharpQueryPolicyV2Version => BridgeProtocol.RunCSharpQueryPolicyV2Versions,
@@ -971,6 +972,27 @@ internal sealed class RecordingBridgeClient : IRevitBridgeClient
         return ApplyGeneratedCSharpWrite is null
             ? throw new NotSupportedException("This recording client does not implement revit.apply_csharp_write.")
             : ApplyGeneratedCSharpWrite(request, timeout, cancellationToken);
+    }
+
+    public int UiInteractCalls { get; private set; }
+
+    public UiInteractRequest? LastUiInteractRequest { get; private set; }
+
+    public TimeSpan? LastUiInteractTimeout { get; private set; }
+
+    public Func<UiInteractRequest, TimeSpan, CancellationToken, Task<UiInteractResult>>? UiInteract { get; set; }
+
+    public Task<UiInteractResult> UiInteractAsync(
+        UiInteractRequest request,
+        TimeSpan timeout,
+        CancellationToken cancellationToken)
+    {
+        UiInteractCalls++;
+        LastUiInteractRequest = request;
+        LastUiInteractTimeout = timeout;
+        return UiInteract is null
+            ? throw new NotSupportedException("This recording client does not implement revit.ui_interact.")
+            : UiInteract(request, timeout, cancellationToken);
     }
 
     public int GetMepDeviceTypesCalls { get; private set; }

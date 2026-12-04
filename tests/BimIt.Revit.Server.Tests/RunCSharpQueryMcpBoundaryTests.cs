@@ -413,15 +413,16 @@ public sealed class RunCSharpQueryMcpBoundaryTests
     }
 
     [Fact]
-    public void Production_list_is_25_and_the_dependency_boundary_holds()
+    public void Production_list_is_26_and_the_dependency_boundary_holds()
     {
         var root = FindRepoRoot();
         var serverHost = File.ReadAllText(Path.Combine(root, "src", "BimIt.Revit.Server", "ServerHost.cs"));
-        Assert.Equal(25, System.Text.RegularExpressions.Regex.Matches(serverHost, @"\.With\w+Tool\(\)").Count);
+        Assert.Equal(26, System.Text.RegularExpressions.Regex.Matches(serverHost, @"\.With\w+Tool\(\)").Count);
         Assert.Contains(".WithRunCSharpQueryTool()", serverHost, StringComparison.Ordinal);
         Assert.Contains(".WithPreviewGeneratedCSharpWriteTool()", serverHost, StringComparison.Ordinal);
         Assert.Contains(".WithApplyGeneratedCSharpWriteTool()", serverHost, StringComparison.Ordinal);
-        Assert.Equal(30, BridgeProtocol.CurrentVersion);
+        Assert.Contains(".WithUiInteractTool()", serverHost, StringComparison.Ordinal);
+        Assert.Equal(31, BridgeProtocol.CurrentVersion);
 
         var server = string.Join('\n', Directory.GetFiles(Path.Combine(root, "src", "BimIt.Revit.Server"), "*.cs").Select(File.ReadAllText));
         var project = File.ReadAllText(Path.Combine(root, "src", "BimIt.Revit.Server", "BimIt.Revit.Server.csproj"));
