@@ -110,6 +110,13 @@ internal sealed class RevitLocalApprovalInteractionController
         return _provider.DismissCurrent(sessionRef);
     }
 
+    public bool IntentIsLive(string? intentRef)
+    {
+        return intentRef is not null
+            && _intents.TryGetControlled(intentRef, out var stored)
+            && stored is not null;
+    }
+
     private void FailClosed(string? sessionRef)
     {
         if (sessionRef is not null)

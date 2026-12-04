@@ -369,15 +369,32 @@ internal sealed class AssistantGeneratedCSharpWriteFacade
         var summary = lines is null
             ? ""
             : string.Join("\n", lines.Select(item => Text(item) ?? "").Where(line => line.Length > 0));
+        var presentation = Text(node["presentation_status"]);
+        var (status, approvalRequired, presentationName) = presentation switch
+        {
+            "Requested" => ("preview_requested", true, "requested"),
+            "Busy" => ("preview_not_presented", false, "busy"),
+            "Unavailable" => ("preview_not_presented", false, "unavailable"),
+            "Terminal" => ("preview_not_presented", false, "terminal"),
+            _ => ("preview_ready", true, "delivered"),
+        };
+        var projected = new JsonObject
+        {
+            ["status"] = status,
+            ["approval_required"] = approvalRequired,
+            ["presentation"] = presentationName,
+            ["summary"] = summary,
+        };
+        var intent = Text(node["intent_ref"]);
+        if (!string.IsNullOrWhiteSpace(intent))
+        {
+            projected["intent_ref"] = intent;
+        }
+
         return new Dictionary<string, object?>
         {
             ["ok"] = true,
-            ["result"] = new JsonObject
-            {
-                ["status"] = "preview_ready",
-                ["approval_required"] = true,
-                ["summary"] = summary,
-            },
+            ["result"] = projected,
         };
     }
 

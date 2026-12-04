@@ -192,10 +192,20 @@
       addBulletLines(article, message.lines);
     } else {
       kicker.textContent = "Échec Revit";
-      heading.textContent = "La modification n'a pas été appliquée";
+      var failureTitle = typeof message.title === "string" && message.title
+        ? message.title
+        : "La modification n'a pas été appliquée";
+      heading.textContent = failureTitle;
       article.appendChild(kicker);
       article.appendChild(heading);
-      addPlainLines(article, message.lines);
+      var failureMessage = typeof message.message === "string" ? message.message : "";
+      var failureLines = Array.isArray(message.lines) ? message.lines.filter(function (line) {
+        return typeof line === "string" && line && line !== failureTitle && line !== failureMessage;
+      }) : [];
+      addPlainLines(article, failureLines);
+      if (failureMessage && failureMessage !== failureTitle) {
+        addPlainLines(article, [failureMessage]);
+      }
     }
     items.appendChild(article);
   }

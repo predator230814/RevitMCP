@@ -179,10 +179,11 @@ internal static class AssistantHost
         applyClient ??= session as IMepDevicePlacementApplyClient;
         patternPreviewClient ??= session as IRoomPatternPreviewClient;
         skills ??= AssistantSkills.CreateDefault();
+        var outcomes = new AssistantWriteOutcomeLedger(options.InstanceId);
         if (runtime is null)
         {
             runtime = readiness.Ready && session is not null
-                ? new GitHubCopilotAgentRuntime(session, options.InstanceId, proposals, () => CurrentAttachmentId(documents), roomPatterns, () => documents.Current, skills: skills.Registry, mcpTools: readiness.Tools)
+                ? new GitHubCopilotAgentRuntime(session, options.InstanceId, proposals, () => CurrentAttachmentId(documents), roomPatterns, () => documents.Current, skills: skills.Registry, mcpTools: readiness.Tools, outcomes: outcomes)
                 : new UnavailableAssistantAgentRuntime(readiness.Error);
         }
 
@@ -203,6 +204,28 @@ internal static class AssistantHost
                 var parsed = AssistantIpc.Parse(json);
                 if (!parsed.Accepted || parsed.Message is null)
                 {
+                    continue;
+                }
+
+                if (parsed.Message.Kind == AssistantIpcKind.WriteOutcome)
+                {
+                    outcomes.Accept(parsed.Message.InstanceId, parsed.Message.Text);
+                    await WriteAsync(server, new AssistantIpcMessage(
+                        AssistantIpcKind.WriteOutcomeAck,
+                        null,
+                        null,
+                        null,
+                        false,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        false), cancellationToken).ConfigureAwait(false);
                     continue;
                 }
 
@@ -315,6 +338,7 @@ internal static class AssistantHost
 
                 if (parsed.Message.Kind == AssistantIpcKind.ResetConversation)
                 {
+                    outcomes.OnNewChat();
                     documents.Clear();
                     proposals.Clear();
                     roomPatterns.Clear();

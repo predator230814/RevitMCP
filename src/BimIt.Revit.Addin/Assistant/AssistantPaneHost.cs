@@ -36,32 +36,42 @@ internal sealed class AssistantPaneHost : UserControl
 
     public bool WebViewCreated => _webView is not null;
 
+    public bool ContentReady => Volatile.Read(ref _contentReady) != 0;
+
     public void NotifyOpened()
     {
         _openRequested = true;
         TryCreateWebView();
     }
 
-    public void Post(string json)
+    public bool Post(string json)
     {
         if (!Dispatcher.CheckAccess())
         {
-            Dispatcher.BeginInvoke(new Action(() => Post(json)));
-            return;
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (Post(json))
+                {
+                    _shell.NoteApprovalDelivered();
+                }
+            }));
+            return false;
         }
 
         if (Volatile.Read(ref _disposed) != 0 || _core is null || Volatile.Read(ref _contentReady) == 0)
         {
-            return;
+            return false;
         }
 
         try
         {
             _core.PostWebMessageAsJson(json);
+            return true;
         }
         catch (Exception)
         {
             // A failed post cannot reach Revit or the approval authority.
+            return false;
         }
     }
 
@@ -243,6 +253,7 @@ internal sealed class AssistantPaneHost : UserControl
         Volatile.Write(ref _contentReady, 0);
         _status.Text = "BIM-IT Assistant could not open its local view.";
         _status.Visibility = Visibility.Visible;
+        _shell.NotifyApprovalSurfaceFailed();
     }
 
     private void Detach()

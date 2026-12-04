@@ -41,6 +41,9 @@ internal interface IAssistantLink
 
     Task<AssistantIpcMessage?> SkillsAsync(AssistantSkillsIpc.Request request, CancellationToken cancellationToken);
 
+    Task<AssistantIpcMessage?> PublishWriteOutcomesAsync(string instanceId, string payload, CancellationToken cancellationToken)
+        => Task.FromResult<AssistantIpcMessage?>(null);
+
     Task ShutdownAsync();
 }
 
@@ -295,6 +298,27 @@ internal sealed class NamedPipeAssistantLink : IAssistantLink, IAsyncDisposable
     public Task<AssistantIpcMessage?> QueryStatusAsync(CancellationToken cancellationToken)
     {
         return ExchangeAsync(Signal(AssistantIpcKind.QueryStatus), cancellationToken);
+    }
+
+    public Task<AssistantIpcMessage?> PublishWriteOutcomesAsync(string instanceId, string payload, CancellationToken cancellationToken)
+    {
+        return ExchangeAsync(new AssistantIpcMessage(
+            AssistantIpcKind.WriteOutcome,
+            instanceId,
+            null,
+            null,
+            false,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            false,
+            Text: payload), cancellationToken);
     }
 
     public Task ShutdownAsync() => ShutdownAsync(AssistantIpcTimeouts.Default.Shutdown);

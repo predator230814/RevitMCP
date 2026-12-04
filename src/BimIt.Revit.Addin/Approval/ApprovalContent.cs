@@ -9,7 +9,7 @@ internal static class ApprovalContent
     /// <summary>
     /// Production UI bundle revision. Bump it whenever index.html, app.js, or app.css changes.
     /// </summary>
-    public const string AssetRevision = "2026-11-30.2";
+    public const string AssetRevision = "2026-12-04.1";
 
     public static string IndexUri => LocalOrigin + "index.html?rev=" + AssetRevision;
 }

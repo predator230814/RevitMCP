@@ -147,7 +147,8 @@ internal static class GeneratedCSharpWriteApplyGuard
         {
             ApplyTerminalStatus.Applied => GeneratedCSharpWriteApproveApplyResult.Fail(
                 "CSHARP_WRITE_ALREADY_APPLIED",
-                "Cette intention a déjà été appliquée. Aucun nouveau changement."),
+                "Cette intention a déjà été appliquée. Aucun nouveau changement.",
+                GeneratedWriteFailurePresentation.AlreadyApplied),
             ApplyTerminalStatus.Stale => GeneratedCSharpWriteApproveApplyResult.Fail(
                 "CSHARP_WRITE_STALE",
                 "Le document Revit a changé après le preview."),
@@ -156,13 +157,15 @@ internal static class GeneratedCSharpWriteApplyGuard
                 "BIM-IT n'a pas pu appliquer la modification approuvée."),
             ApplyTerminalStatus.CommittedUnverified => GeneratedCSharpWriteApproveApplyResult.Fail(
                 "CSHARP_WRITE_UNVERIFIED",
-                "La transaction a été validée, mais la vérification d'impact n'a pas confirmé le preview."),
+                "La transaction a été validée, mais la vérification d'impact n'a pas confirmé le preview.",
+                GeneratedWriteFailurePresentation.CommittedUnverified),
             ApplyTerminalStatus.AuditFailed => GeneratedCSharpWriteApproveApplyResult.Fail(
                 "CSHARP_WRITE_AUDIT_FAILED",
                 "L'audit d'écriture n'a pas pu être enregistré."),
             _ => GeneratedCSharpWriteApproveApplyResult.Fail(
                 "CSHARP_WRITE_INDETERMINATE",
-                "Le résultat de l'application précédente est indéterminé. Aucun nouveau changement."),
+                "Le résultat de l'application précédente est indéterminé. Aucun nouveau changement.",
+                GeneratedWriteFailurePresentation.Indeterminate),
         };
     }
 

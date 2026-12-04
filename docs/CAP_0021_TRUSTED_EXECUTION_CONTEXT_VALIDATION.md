@@ -1,6 +1,6 @@
 # CAP-0021 trusted execution context — live validation checklist
 
-- Status: **Run on 2026-12-03, HEAD c32ead0.** Priority rows PASS. B6, B8, D4 and live A2 are NOT RUN. Separate findings UI-1, UI-2, UI-3, NL-1, NL-2 and LIMIT-1 are recorded under Results. **UI-1 fixed and live-regressed on HEAD 164a10c** (see "UI-1 fix" and "Live regression" below). UI-2, UI-3, NL-1, NL-2 and LIMIT-1 remain open, unaddressed per scope.
+- Status: **Run on 2026-12-03, HEAD c32ead0.** Priority rows PASS. B6, B8, D4 and live A2 are NOT RUN. Separate findings UI-1, UI-2, UI-3, NL-1, NL-2 and LIMIT-1 are recorded under Results. **UI-1 fixed and live-regressed on HEAD 164a10c** (see "UI-1 fix" and "Live regression" below). UI-2, UI-3, NL-1, and the 5000-id expected-count defect are addressed by LIFECYCLE-0005 on the controlled-write reliability branch; live regression of that slice has not been run. NL-2 and LIMIT-1 remain open.
 - Architecture: [ADR-0030](adr/ADR-0030-trusted-revit-execution-context-for-generated-write.md)
 - Contract: [CAP-0021](capabilities/CAP-0021-controlled-generated-csharp-write.md) "Trusted execution context"; [BRIDGE-0026](bridge/BRIDGE-0026-generated-csharp-write-context-protocol.md)
 - Prior evidence for the unchanged mechanism: [CAP_0021_GENERATED_CSHARP_WRITE_VALIDATION.md](CAP_0021_GENERATED_CSHARP_WRITE_VALIDATION.md)
@@ -176,3 +176,7 @@ All four previews were rejected after confirmation (not applied); apply/undo mec
 - **NL-1, approval outcome not reflected in the conversation.** After a Revit-local Approve and an Undo, the Assistant later stated that the preview was still waiting for approval.
 - **NL-2, analysis from history.** In a long conversation, "Analyse la sélection…" was answered from earlier turns with zero tool calls; a New chat behaved correctly.
 - **LIMIT-1, a linked child blocks every generated write (characterized).** While a linked child is selected, even a write that never reads `selectedElements` returns `context_unavailable`. Workaround: Esc, or select host elements.
+
+### Block B automated address (live not run)
+
+LIFECYCLE-0005 addresses UI-2, UI-3, NL-1, and the 5000-id expected-count note above. Automated coverage is in the controlled-write reliability branch: an undelivered review does not keep the session, a delivered review stays busy for a different intent, outcome notices keep rank across duplicates and New Chat, failure titles follow the transaction outcome, and id samples at 4999, 5000, and 5001 keep the full total. Live Revit regression of this slice has not been run. NL-2 and LIMIT-1 stay open.
