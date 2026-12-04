@@ -150,6 +150,14 @@ Apply revalidates intent and freshness, owns one apply-attempt record and contro
 
 Authority remains Revit-local Addin-owned ([ADR-0010](../adr/ADR-0010-revit-local-trusted-approval-authority.md)). For this capability only, Approve means apply the exact approved intent immediately inside that authority. Other controlled writes keep their existing Approve-then-separate-apply behavior unless a later ADR says otherwise.
 
+`presentation_status` is `Started` or `AlreadyActive` only after the review is delivered. `Requested` means the pane was asked to open and the page has not confirmed the card. `Busy` means a different review still holds the single session; the new intent is not shown and the existing card is not replaced. `Unavailable` means this preview does not hold the session. A review that stays `Requested` while the Assistant surface still cannot show it is dismissed with no decision before the next preview, so it does not block. See [LIFECYCLE-0005](../lifecycle/LIFECYCLE-0005-approval-presentation-and-outcome-delivery.md).
+
+The Assistant learns the later outcome from the Addin (`awaiting_approval`, `presentation_requested`, `presentation_busy`, `presentation_unavailable`, `rejected`, `dismissed`, `expired`, `stale`, `applying`, `applied_verified`, `committed_unverified`, `failed`, `indeterminate`) on the next person-started turn. That notice is not approval and does not expose apply. `applied_verified` means the apply transaction committed and the created and deleted counts matched the preview. It does not prove modified elements or parameter values, and it is not the current model after Undo.
+
+Preview `added_count`, `modified_count`, and `deleted_count`, and the intent's `ExpectedAdded` and `ExpectedDeleted`, use the full `DocumentChangeProbe` totals. Descriptive lines stay on the bounded 5000-id sample. When that sample is short, the visible primary summary says how many of the total are shown. Apply verification still compares those totals for created and deleted elements only.
+
+A committed but unverified apply is titled as committed and unconfirmed. An indeterminate transaction result is not described as "nothing was applied". The failure sentence is shown once.
+
 Autonomous unapproved write mode is not authorized by this capability.
 
 ## Compiler-first repair
