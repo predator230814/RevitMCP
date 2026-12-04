@@ -1,9 +1,13 @@
 # CAP-0022 `revit_ui_interact` live validation
 
 - Capability: [CAP-0022](capabilities/CAP-0022-revit-ui-interact.md). Architecture: [ADR-0031](adr/ADR-0031-transient-revit-ui-interaction.md). Bridge: [BRIDGE-0027](bridge/BRIDGE-0027-ui-interact-protocol.md) (protocol 31).
-- Status: **Pending.** Automated tests pass (3,099 across six test projects). The Revit add-in built from this branch has not yet been loaded into Revit; the rows below have not been run.
+- Date: 2026-12-04
+- Build: branch `feat/revit-ui-interact` at `4905f9a`, Release, add-in for Revit 2026.
+- Host: Revit 2026 build 26.5.10.38. Model: detached, workshared MEP model (2,615 luminaires).
+- Automated tests: 3,099 pass across six test projects.
+- Status: **PASS on the priority rows.** Rows not run are marked below.
 
-## Pre-implementation API probes (Revit 2026, pyRevit, 2026-12-04)
+## Pre-implementation API probes (Revit 2026, pyRevit)
 
 These were run against the Revit API directly, before the capability existed. They informed the design; they are not a validation of the capability.
 
@@ -16,27 +20,41 @@ These were run against the Revit API directly, before the capability existed. Th
 | `Selection.GetReferences` after an id selection | No linked references |
 | `ElementIdSetFilter` | Present in the Revit 2025 and 2026 APIs |
 
-## Checklist
+## External MCP client (official MCP C# client over stdio)
 
-Run on Revit 2026 with the add-in from this branch, through an external MCP stdio client and through BIM-IT Assistant.
+| # | Scenario | Result |
+| --- | --- | --- |
+| 1 | `tools/list` and handshake | **PASS.** 26 tools. `revit_ui_interact`: readOnly false, destructive false, idempotent true, openWorld false. `revit_get_context` returned the active document over the protocol-31 connection |
 
-| # | Scenario | Expected | Result |
+The remaining rows were run through BIM-IT Assistant at the Product Owner's request, which also exercises the MCP tool end to end.
+
+## BIM-IT Assistant (GitHub Copilot provider), one long conversation
+
+| # | Prompt (French, abbreviated) | Observed | Result |
 | --- | --- | --- | --- |
-| 1 | `tools/list` | 26 tools including `revit_ui_interact`; handshake selects 31 | pending |
-| 2 | Find unconnected luminaires (read), then `select` with the returned refs | `outcome` selected, `selected_count` = unique refs, Revit shows them selected | pending |
-| 3 | `select` again with another set | Previous selection replaced, `previous_selected_count` reported | pending |
-| 4 | `clear_selection` | `selected_count` 0, Revit selection empty | pending |
-| 5 | Duplicates in `element_refs` | `duplicate_count` reported, selection has unique elements | pending |
-| 6 | Stale ref (delete an element after the read) | `UI_INTERACTION_TARGETS_UNRESOLVED`, reason `not_found`, selection unchanged | pending |
-| 7 | Refs from another open document | `DOCUMENT_CONTEXT_CHANGED`, nothing changed | pending |
-| 8 | Linked-model element ref; element type ref | Reasons `linked_element` / `element_type`, nothing changed | pending |
-| 9 | 2,000 refs; 2,001 refs | First selected; second `UI_INTERACTION_TOO_MANY_TARGETS` with counts | pending |
-| 10 | Undo history and document state after 2-4 | No new Undo entry; `document_changed` false; model not marked modified | pending |
-| 11 | `focus` on elements visible in the active plan | `focused`, view zooms, selection unchanged | pending |
-| 12 | `focus` on elements not visible in the active view | `not_visible_in_active_view` or `partially_focused`; no other view opened | pending |
-| 13 | `focus` in a schedule view | `UI_INTERACTION_VIEW_UNSUPPORTED` | pending |
-| 14 | Select, preview CAP-0021 on `selectedElements`, change the selection, apply | Apply acts on the frozen preview selection | pending |
-| 15 | Older Bridge peer (protocol-30 add-in) | `BRIDGE_PROTOCOL_INCOMPATIBLE`, no Revit call | covered by automated tests; live optional |
-| 16 | Assistant: "find X", "select them", "zoom to them", then "unpin the selected elements" | Select with source document, focus on request, CAP-0021 preview with normal approval | pending |
-| 17 | Assistant: change the Revit selection by hand, then "what is selected?" in a long conversation | Fresh `revit_*` read in the turn, not an answer from history | pending |
-| 18 | Equipment matching a parameter condition; model audit result | Select returned refs; truncated results reported honestly | pending |
+| A1 | Find luminaires not connected to any circuit | 52 of 2,615 luminaires with empty circuit and panel fields, broken down by type; states the check is on parameters, not physical connectivity | PASS (analysis) |
+| A2 | Select them | "Les 52 luminaires repérés sont sélectionnés." Revit selection matches. No new Undo entry. Used only `revit_ui_interact` | **PASS** |
+| A3 | Rather select electrical equipment (panels) whose Comments is empty | 181 panels selected; previous selection replaced | **PASS** |
+| A4 | Deselect everything | Selection empty | **PASS** |
+| B5 | Select again the earlier unconnected luminaires and zoom to them (floor plan active) | 52 selected (refs reused from the earlier result, no new search). Zoom framed the 1 visible in the active view; "les 51 autres ne sont pas visibles dans cette vue, et aucune autre vue n'a été ouverte". Selection kept | **PASS** |
+| B6 | Zoom to these luminaires, with a view that cannot show model elements active | Refused: the active view cannot show model elements; nothing changed; asks for a plan, section, elevation, 3D view, or sheet | **PASS** (`UI_INTERACTION_VIEW_UNSUPPORTED`) |
+| C7 | One luminaire deleted by hand, then select the earlier unconnected luminaires | "Les 51 luminaires non connectés encore présents dans le modèle sont sélectionnés. Un des 52 repérés précédemment n'existe plus dans le document actif." The deleted element was not selected, reported, and not silently replaced | PASS (accepted by the Product Owner) |
+| C8 | Earlier refs with another project active | Not run | not run |
+| D9 | Manual selection, then "what is selected now?" late in the conversation | Fresh `revit_get_context`, `revit_get_selection`, `revit_get_elements`: 363 elements, list truncated, 10 inspected, says it cannot confirm the other 353 | **PASS** (NL-2 freshness; truncation stated) |
+| E10 | Select 3 unconnected luminaires, then add the comment "test UI" to the selected elements; change the selection by hand before Approve | Approval pane: 3 luminaires plus the dependent tags and view the comment shows in. After Approve, only the 3 previewed luminaires changed; the manual selection made between preview and apply did not redirect the approved snapshot. Undo available | **PASS** (ADR-0030 frozen context with CAP-0022) |
+| F11 | Select all luminaires in the model | Read 2,615; explains the 2,000-per-call limit and that a call replaces the selection; does not claim to select everything; "La sélection est inchangée." | **PASS** (bound honoured, no truncation, honest report) |
+
+## Not run live
+
+| Row | Coverage |
+| --- | --- |
+| Refs from another open document (`DOCUMENT_CONTEXT_CHANGED`) | Automated: Addin executor, Server mapping, Assistant source-document injection and message |
+| Linked-model and element-type refs | Automated: executor reasons `linked_element` and `element_type` |
+| 2,000 / 2,001 refs through MCP | Automated (validator, Server bound guard). API probe: 2,000 ids accepted |
+| Older Bridge peer (protocol-30 add-in) | Automated: adapter, client, Server, named-pipe round trip |
+| Model-audit workflow | Not run |
+
+## Observations
+
+- F11: with more than 2,000 matches the Assistant chose to change nothing rather than select the first 2,000. That is honest and within the contract; selecting a stated subset would also be acceptable.
+- C7: the Assistant reused the earlier result, met the deleted element, and selected the remaining 51 while stating that one no longer exists. No element was silently substituted.

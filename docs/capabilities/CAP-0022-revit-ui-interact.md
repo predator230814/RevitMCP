@@ -3,6 +3,7 @@
 - Status: Proposed. Goes to the Product Owner for acceptance with the implementation PR.
 - Operation class: Transient human interaction ([ADR-0009](../adr/ADR-0009-agent-human-interaction-and-trusted-approval-boundary.md)). Not a read, not a write.
 - Date: 2026-12-04
+- Live validation: 2026-12-04 on Revit 2026 (26.5.10.38), priority rows PASS: [CAP_0022_UI_INTERACT_VALIDATION.md](../CAP_0022_UI_INTERACT_VALIDATION.md)
 - Architecture: [ADR-0031](../adr/ADR-0031-transient-revit-ui-interaction.md)
 - Bridge: [BRIDGE-0027](../bridge/BRIDGE-0027-ui-interact-protocol.md) (protocol 31)
 - Identity: [ADR-0006](../adr/ADR-0006-document-and-element-reference-identity.md) `document_id` and `element_ref`
