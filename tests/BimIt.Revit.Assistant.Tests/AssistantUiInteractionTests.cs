@@ -103,6 +103,80 @@ public sealed class AssistantUiInteractionTests
         Assert.Equal("doc-analysed", call.Arguments["document_id"]);
     }
 
+    [Theory]
+    [InlineData("select")]
+    [InlineData("focus")]
+    public async Task Refs_from_one_document_are_never_rebound_to_a_second_document_with_identical_refs(string action)
+    {
+        // Two open documents, different document_ids, identical element_refs (a copy of the same project).
+        var session = new ScriptedSession { ActiveDocument = "doc-A" };
+        var binding = new AssistantDocumentBinding();
+        var reads = new AssistantMcpReadFacade(session, InstanceId, ServerToolMetadata.Descriptors, binding: binding);
+        var interactions = new AssistantUiInteractionFacade(session, InstanceId, ServerToolMetadata.Descriptors, binding);
+        var refs = JsonSerializer.SerializeToElement(new[] { "same-unique-id-1", "same-unique-id-2" });
+
+        await reads.InvokeAsync("revit_get_selection", new Dictionary<string, object?>(), CancellationToken.None);
+        Assert.Equal("doc-A", binding.SourceDocumentId);
+
+        // Normal same-document follow-up still works.
+        var sameDocument = await interactions.InvokeAsync(
+            "revit_ui_interact",
+            new Dictionary<string, object?> { ["action"] = action, ["element_refs"] = refs },
+            CancellationToken.None);
+        Assert.Equal(true, sameDocument["ok"]);
+        Assert.Equal("doc-A", session.Calls.Last(call => call.Tool == "revit_ui_interact").Arguments["document_id"]);
+
+        // The person switches to the second document and a read happens there.
+        session.ActiveDocument = "doc-B";
+        await reads.InvokeAsync("revit_get_selection", new Dictionary<string, object?>(), CancellationToken.None);
+        Assert.True(binding.IsAmbiguous);
+
+        session.Calls.Clear();
+        var refused = await interactions.InvokeAsync(
+            "revit_ui_interact",
+            new Dictionary<string, object?> { ["action"] = action, ["element_refs"] = refs },
+            CancellationToken.None);
+
+        Assert.Equal(false, refused["ok"]);
+        Assert.Equal("source_document_ambiguous", refused["code"]);
+        Assert.Contains("Nothing was changed", (string)refused["message"]!, StringComparison.Ordinal);
+        Assert.DoesNotContain(session.Calls, call => call.Tool == "revit_ui_interact");
+
+        // clear_selection carries no refs, so it is not ambiguous and uses the active document read fresh.
+        var cleared = await interactions.InvokeAsync(
+            "revit_ui_interact",
+            new Dictionary<string, object?> { ["action"] = "clear_selection" },
+            CancellationToken.None);
+        Assert.Equal(true, cleared["ok"]);
+        Assert.Equal("doc-B", session.Calls.Last(call => call.Tool == "revit_ui_interact").Arguments["document_id"]);
+
+        // New chat clears the guard; a fresh read in the active document works again.
+        binding.Reset();
+        await reads.InvokeAsync("revit_get_selection", new Dictionary<string, object?>(), CancellationToken.None);
+        var afterReset = await interactions.InvokeAsync(
+            "revit_ui_interact",
+            new Dictionary<string, object?> { ["action"] = action, ["element_refs"] = refs },
+            CancellationToken.None);
+        Assert.Equal(true, afterReset["ok"]);
+        Assert.Equal("doc-B", session.Calls.Last(call => call.Tool == "revit_ui_interact").Arguments["document_id"]);
+    }
+
+    [Fact]
+    public async Task Repeated_reads_in_one_document_keep_the_binding_unambiguous()
+    {
+        var session = new ScriptedSession { ActiveDocument = "doc-A" };
+        var binding = new AssistantDocumentBinding();
+        var reads = new AssistantMcpReadFacade(session, InstanceId, ServerToolMetadata.Descriptors, binding: binding);
+
+        for (var index = 0; index < 3; index++)
+        {
+            await reads.InvokeAsync("revit_get_selection", new Dictionary<string, object?>(), CancellationToken.None);
+        }
+
+        Assert.False(binding.IsAmbiguous);
+        Assert.Equal("doc-A", binding.SourceDocumentId);
+    }
+
     [Fact]
     public async Task Select_without_an_earlier_document_bound_result_changes_nothing()
     {
@@ -198,7 +272,7 @@ public sealed class AssistantUiInteractionTests
     }
 
     [Fact]
-    public void Binding_tracks_the_latest_document_bound_read_and_resets()
+    public void Binding_tracks_the_documents_read_and_goes_ambiguous_with_more_than_one()
     {
         var binding = new AssistantDocumentBinding();
         Assert.Null(binding.SourceDocumentId);
@@ -206,9 +280,14 @@ public sealed class AssistantUiInteractionTests
         binding.Observe(null);
         binding.Observe("");
         Assert.Equal("doc-1", binding.SourceDocumentId);
+        Assert.False(binding.IsAmbiguous);
+        binding.Observe("doc-1");
+        Assert.Equal("doc-1", binding.SourceDocumentId);
         binding.Observe("doc-2");
-        Assert.Equal("doc-2", binding.SourceDocumentId);
+        Assert.True(binding.IsAmbiguous);
+        Assert.Null(binding.SourceDocumentId);
         binding.Reset();
+        Assert.False(binding.IsAmbiguous);
         Assert.Null(binding.SourceDocumentId);
     }
 

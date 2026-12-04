@@ -108,7 +108,12 @@ internal sealed class RevitUiInteractHost : IUiInteractHost
     public UiSelectionSnapshot CaptureSelection()
     {
         var ids = _uiDocument.Selection.GetElementIds().ToList();
-        return new UiSelectionSnapshot(ids, ToRefs(ids).Count);
+        var references = _uiDocument.Selection.GetReferences().ToList();
+        // Linked-model and subelement selections are Reference-based. Restoring them by id would lose them.
+        var hasNonHost = references.Any(reference =>
+            reference.ElementReferenceType != ElementReferenceType.REFERENCE_TYPE_NONE
+            || reference.LinkedElementId != ElementId.InvalidElementId);
+        return new UiSelectionSnapshot(new RevitSelectionState(ids, references, hasNonHost), ToRefs(ids).Count);
     }
 
     public IReadOnlySet<string> ReadSelectionRefs()
@@ -146,9 +151,27 @@ internal sealed class RevitUiInteractHost : IUiInteractHost
         _uiDocument.Selection.SetElementIds(Ids(resolvedRefs));
     }
 
-    public void RestoreSelection(UiSelectionSnapshot snapshot)
+    public bool RestoreSelection(UiSelectionSnapshot snapshot)
     {
-        _uiDocument.Selection.SetElementIds((List<ElementId>)snapshot.Token);
+        var state = (RevitSelectionState)snapshot.Token;
+        if (state.HasNonHostReferences)
+        {
+            _uiDocument.Selection.SetReferences(state.References);
+        }
+        else
+        {
+            _uiDocument.Selection.SetElementIds(state.Ids);
+        }
+
+        // Read it back. Same element ids, and for a Reference-based selection the same references.
+        var ids = new HashSet<ElementId>(_uiDocument.Selection.GetElementIds());
+        if (!ids.SetEquals(state.Ids))
+        {
+            return false;
+        }
+
+        return !state.HasNonHostReferences
+            || Signature(_uiDocument.Selection.GetReferences()).SequenceEqual(Signature(state.References), StringComparer.Ordinal);
     }
 
     public UiActiveView? ActiveView
@@ -174,18 +197,187 @@ internal sealed class RevitUiInteractHost : IUiInteractHost
             return [];
         }
 
-        var visible = new HashSet<ElementId>(
+        // Collector membership is only the first filter: it also returns elements outside the crop region.
+        var candidates = new HashSet<ElementId>(
             new FilteredElementCollector(_document, view.Id)
                 .WherePasses(new ElementIdSetFilter(ids))
                 .ToElementIds());
-        return resolvedRefs.Where(elementRef => visible.Contains(_resolved[elementRef])).ToList();
+        var shown = new List<string>();
+        foreach (var elementRef in resolvedRefs)
+        {
+            var id = _resolved[elementRef];
+            if (candidates.Contains(id) && ShowsInView(view, _document.GetElement(id)))
+            {
+                shown.Add(elementRef);
+            }
+        }
+
+        return shown;
     }
 
-    public void ShowInActiveView(IReadOnlyList<string> visibleRefs)
+    public IReadOnlyList<string> ZoomActiveView(IReadOnlyList<string> visibleRefs)
     {
-        // Only ids the active view already shows, so Revit has no reason to look for or open another view.
-        _uiDocument.ShowElements(Ids(visibleRefs));
+        var view = _uiDocument.ActiveView;
+        var uiView = view is null
+            ? null
+            : _uiDocument.GetOpenUIViews().FirstOrDefault(candidate => candidate.ViewId == view.Id);
+        if (view is null || uiView is null || visibleRefs.Count == 0)
+        {
+            return [];
+        }
+
+        // Work in the view's own coordinates so the same code serves plans, sections, elevations, and 3D views.
+        var toModel = ViewTransform(view);
+        var toView = toModel.Inverse;
+        var boxes = new List<(string Ref, BoundingBoxXYZ Box)>();
+        foreach (var elementRef in visibleRefs)
+        {
+            var box = _document.GetElement(_resolved[elementRef])?.get_BoundingBox(view);
+            if (box is not null)
+            {
+                boxes.Add((elementRef, box));
+            }
+        }
+
+        if (boxes.Count == 0)
+        {
+            return [];
+        }
+
+        double minX = double.MaxValue, minY = double.MaxValue, maxX = double.MinValue, maxY = double.MinValue;
+        foreach (var (_, box) in boxes)
+        {
+            foreach (var corner in Corners(box))
+            {
+                var point = toView.OfPoint(corner);
+                minX = Math.Min(minX, point.X);
+                minY = Math.Min(minY, point.Y);
+                maxX = Math.Max(maxX, point.X);
+                maxY = Math.Max(maxY, point.Y);
+            }
+        }
+
+        var pad = Math.Max(Math.Max(maxX - minX, maxY - minY) * 0.1, 1.0);
+        uiView.ZoomAndCenterRectangle(
+            toModel.OfPoint(new XYZ(minX - pad, minY - pad, 0)),
+            toModel.OfPoint(new XYZ(maxX + pad, maxY + pad, 0)));
+
+        // What is true now: read the viewport back and keep only the targets whose center is inside it.
+        var zoom = uiView.GetZoomCorners();
+        if (zoom.Count < 2)
+        {
+            return [];
+        }
+
+        var first = toView.OfPoint(zoom[0]);
+        var second = toView.OfPoint(zoom[1]);
+        double left = Math.Min(first.X, second.X), right = Math.Max(first.X, second.X);
+        double bottom = Math.Min(first.Y, second.Y), top = Math.Max(first.Y, second.Y);
+        var framed = new List<string>();
+        foreach (var (elementRef, box) in boxes)
+        {
+            var center = toView.OfPoint(toWorld(box, (box.Min + box.Max) / 2));
+            if (center.X >= left && center.X <= right && center.Y >= bottom && center.Y <= top)
+            {
+                framed.Add(elementRef);
+            }
+        }
+
+        return framed;
+
+        static XYZ toWorld(BoundingBoxXYZ box, XYZ local) => (box.Transform ?? Transform.Identity).OfPoint(local);
     }
+
+    private static bool ShowsInView(View view, Element? element)
+    {
+        if (element is null || element.IsHidden(view))
+        {
+            return false;
+        }
+
+        if (element.Category is { } category
+            && view.CanCategoryBeHidden(category.Id)
+            && view.GetCategoryHidden(category.Id))
+        {
+            return false;
+        }
+
+        // No geometry in this view, for example outside the view range.
+        var box = element.get_BoundingBox(view);
+        if (box is null)
+        {
+            return false;
+        }
+
+        return !view.CropBoxActive || IntersectsCrop(view, box);
+    }
+
+    private static bool IntersectsCrop(View view, BoundingBoxXYZ box)
+    {
+        var crop = view.CropBox;
+        if (crop is null)
+        {
+            return true;
+        }
+
+        var toCrop = crop.Transform.Inverse;
+        double minX = double.MaxValue, minY = double.MaxValue, maxX = double.MinValue, maxY = double.MinValue;
+        foreach (var corner in Corners(box))
+        {
+            var point = toCrop.OfPoint(corner);
+            minX = Math.Min(minX, point.X);
+            minY = Math.Min(minY, point.Y);
+            maxX = Math.Max(maxX, point.X);
+            maxY = Math.Max(maxY, point.Y);
+        }
+
+        return maxX >= crop.Min.X && minX <= crop.Max.X && maxY >= crop.Min.Y && minY <= crop.Max.Y;
+    }
+
+    private static Transform ViewTransform(View view)
+    {
+        var transform = Transform.Identity;
+        transform.BasisX = view.RightDirection;
+        transform.BasisY = view.UpDirection;
+        transform.BasisZ = view.ViewDirection;
+        transform.Origin = view.Origin;
+        return transform;
+    }
+
+    /// <summary>The eight corners of the box in model coordinates.</summary>
+    private static IEnumerable<XYZ> Corners(BoundingBoxXYZ box)
+    {
+        var transform = box.Transform ?? Transform.Identity;
+        foreach (var x in new[] { box.Min.X, box.Max.X })
+        {
+            foreach (var y in new[] { box.Min.Y, box.Max.Y })
+            {
+                foreach (var z in new[] { box.Min.Z, box.Max.Z })
+                {
+                    yield return transform.OfPoint(new XYZ(x, y, z));
+                }
+            }
+        }
+    }
+
+    private IEnumerable<string> Signature(IEnumerable<Reference> references)
+    {
+        return references
+            .Select(reference =>
+            {
+                try
+                {
+                    return reference.ConvertToStableRepresentation(_document);
+                }
+                catch (Exception)
+                {
+                    return reference.ElementReferenceType + ":" + reference.ElementId + ":" + reference.LinkedElementId;
+                }
+            })
+            .OrderBy(text => text, StringComparer.Ordinal);
+    }
+
+    private sealed record RevitSelectionState(List<ElementId> Ids, List<Reference> References, bool HasNonHostReferences);
 
     private List<ElementId> Ids(IReadOnlyList<string> resolvedRefs)
     {

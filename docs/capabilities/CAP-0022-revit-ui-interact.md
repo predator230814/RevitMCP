@@ -68,7 +68,8 @@ Inside one EXEC-0001 Revit execution (the dispatcher), on the active `UIDocument
 
 - `select`: `Selection.SetElementIds(resolved ids)`, then the selection is **read back**. If the read-back set differs from the requested set, the previous selection is restored and the call fails with `UI_INTERACTION_UNVERIFIED` (`details.expected_selected_count`, `observed_selected_count`, `previous_selection_restored`). Success is never claimed because an API call returned.
 - `clear_selection`: `SetElementIds([])`, read back, must be empty.
-- `focus`: the active view must be a graphical, non-template view (floor/ceiling/structural/area plan, elevation, section, detail, 3D, drafting, legend, sheet); otherwise `UI_INTERACTION_VIEW_UNSUPPORTED`. The targets the active view shows are found with `FilteredElementCollector(document, activeView.Id)` filtered to the target ids. Only those are passed to `UIDocument.ShowElements`, so Revit never searches other views or opens one. If Revit changed the selection while zooming, the previous selection is restored. If the active view changed, the call fails with `UI_INTERACTION_UNVERIFIED`.
+- `focus`: the active view must be a graphical, non-template view (floor/ceiling/structural/area plan, elevation, section, detail, 3D, drafting, legend, sheet); otherwise `UI_INTERACTION_VIEW_UNSUPPORTED`. A target counts as shown only if it passes `FilteredElementCollector(document, activeView.Id)` with `ElementIdSetFilter` **and** is not hidden in the view (element or category), has view geometry, and intersects the crop box when the view's crop is active (the collector alone includes elements outside the crop region). The zoom is `ZoomAndCenterRectangle` on the **active `UIView`** over the shown targets, so Revit never searches other views or opens one (`UIDocument.ShowElements` is not used). The result is read back with `GetZoomCorners()`: `focused_count` is the number of targets whose box centre is inside the viewport after the zoom. If shown targets exist but none is observed in the viewport, the call fails with `UI_INTERACTION_UNVERIFIED` and claims no focus. If the active view changed, the call fails with `UI_INTERACTION_UNVERIFIED`.
+- Restoration is verified. The previous selection is captured as ids and as references; a selection with linked-model or subelement references is restored with `SetReferences`. After a restoration the selection is read back; `previous_selection_restored` is true only when it matches. During focus, a selection Revit changed that cannot be verified as restored fails the call with `UI_INTERACTION_UNVERIFIED` and `details.previous_selection_restored: false`.
 
 No transaction, sub-transaction or transaction group is opened. No controlled-write intent is created. No approval is requested.
 
@@ -94,7 +95,7 @@ No transaction, sub-transaction or transaction group is opened. No controlled-wr
 | `requested_count` / `unique_count` / `duplicate_count` | As received, after de-duplication, and the difference |
 | `previous_selected_count` | Selection size before the call (CAP-0010 resolution) |
 | `selected_count` | Selection size read back after the call |
-| `focused_count`, `not_visible_count`, `active_view_ref` | `focus` only (omitted otherwise) |
+| `focused_count`, `not_visible_count`, `active_view_ref` | `focus` only (omitted otherwise). `focused_count` is observed inside the viewport after the zoom; `not_visible_count` is the unique targets not observed there (hidden, cropped out, not drawn, or outside the viewport) |
 | `document_changed` | True if any `DocumentChanged` event was observed during the call. Expected false: selection and zoom raise none. Reported, not assumed |
 
 ## Errors
@@ -105,7 +106,7 @@ No transaction, sub-transaction or transaction group is opened. No controlled-wr
 | `UI_INTERACTION_TOO_MANY_TARGETS` | More than 2000 refs |
 | `DOCUMENT_CONTEXT_CHANGED` | `document_id` is not the active document |
 | `UI_INTERACTION_TARGETS_UNRESOLVED` | Any ref does not resolve (with reasons) |
-| `UI_INTERACTION_UNVERIFIED` | Read-back mismatch, or the active view changed during focus |
+| `UI_INTERACTION_UNVERIFIED` | Read-back mismatch; the active view changed during focus; shown targets not observed in the viewport; a changed selection that could not be verified as restored |
 | `UI_INTERACTION_VIEW_UNSUPPORTED` | `focus` in a schedule, browser, template, or no active view |
 | `NO_ACTIVE_DOCUMENT` | No active document |
 | `BRIDGE_PROTOCOL_INCOMPATIBLE` | The Revit add-in does not negotiate protocol 31 |
@@ -125,7 +126,7 @@ ADR-0030 freezes `selectedElements` at preview. `revit_ui_interact` may change t
 
 ## BIM-IT Assistant
 
-The Assistant admits this tool through a dedicated policy (ADR-0031), not the read policy (which requires `readOnlyHint: true`) and not the write facade. The model sees only `action` and `element_refs`. BIM-IT injects `instance_id`, and for `select`/`focus` the `document_id` of the conversation's most recent document-bound read (the source of the refs), not the document active now; `clear_selection` uses the active document read fresh. A model-supplied `instance_id` or `document_id` is refused.
+The Assistant admits this tool through a dedicated policy (ADR-0031), not the read policy (which requires `readOnlyHint: true`) and not the write facade. The model sees only `action` and `element_refs`. BIM-IT injects `instance_id`, and for `select`/`focus` the `document_id` the conversation's document-bound reads came from, not the document active now, but only while exactly one document has been read. After reads in two documents (UniqueIds are not guaranteed unique across documents or copies of a project) `select` and `focus` fail with `source_document_ambiguous` before any Revit call; the person starts a new chat in the document they want. `clear_selection` carries no references and uses the active document read fresh. A model-supplied `instance_id` or `document_id` is refused.
 
 ## Acceptance criteria
 

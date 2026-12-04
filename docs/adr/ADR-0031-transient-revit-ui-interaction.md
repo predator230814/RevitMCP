@@ -35,7 +35,15 @@ Targets are ADR-0006 `element_ref` values with the `document_id` they came from.
 
 ### 4. Focus stays in the active view
 
-To avoid Revit searching for and opening another view, the Addin passes to `ShowElements` only the targets the active view shows (`FilteredElementCollector(doc, activeView.Id)` with `ElementIdSetFilter`). Targets not shown are counted (`not_visible_count`), not searched for. If the active view changes, the call fails. Focus does not change the selection; if Revit changes it while zooming, it is restored. Focus requires a graphical, non-template view.
+`UIDocument.ShowElements` may search other views for an element and open one, and a post-call check can detect that but not prevent it. Focus therefore does not use it. The Addin zooms the **active `UIView`** only (`UIDocument.GetOpenUIViews()` entry for the active view, `ZoomAndCenterRectangle`), so no other view is searched or opened.
+
+What counts as shown is decided on the element, not on collector membership: `FilteredElementCollector(doc, activeView.Id)` with `ElementIdSetFilter` is only the first filter (it also returns elements outside the crop region). A target must also not be hidden in the view (`Element.IsHidden`, category hidden), have view geometry (`get_BoundingBox(view)`), and, when the view has an active crop, intersect the crop box. Targets that fail are counted in `not_visible_count`.
+
+The zoom rectangle is the union of the shown targets' boxes in the view's own coordinates, padded. After the zoom the Addin reads `UIView.GetZoomCorners()` and counts as `focused_count` only the targets whose box centre is inside that viewport. The result reports what was observed, not what the collector implied. If shown targets exist but none is observed in the viewport, the call fails with `UI_INTERACTION_UNVERIFIED` and claims no focus. If the active view changes, the call fails. Focus does not change the selection; if Revit changes it while zooming, it is restored and read back (see section 3a). Focus requires a graphical, non-template view.
+
+### 3a. Restoration is verified
+
+The previous selection is captured as element ids **and** as `Selection.GetReferences()`. A selection that holds linked-model or subelement references is restored with `SetReferences`, not ids, since ids alone would lose it. After every restoration the selection is read back and compared (same ids, and for a Reference-based selection the same stable references). `previous_selection_restored` is true only when that read-back matches. A restoration that cannot be verified is reported as false and, during focus, turns the call into `UI_INTERACTION_UNVERIFIED`. `previous_selected_count` counts host elements.
 
 ### 5. Practical bound
 
@@ -57,7 +65,14 @@ Bridge protocol 31 = protocol 30 + `revit.ui_interact`. Advertised only by a hos
 
 A dedicated policy admits exactly `revit_ui_interact`, and only with `readOnlyHint == false`, `destructiveHint == false`, `openWorldHint == false` (all explicit), the published `{action, element_refs}` model arguments, and a description. The read policy still requires `readOnlyHint: true` and refuses it; the generated-write facade does not see it; trusted-write tools stay refused. The model cannot pass `instance_id` or `document_id`.
 
-**Source document binding.** The read facade records the `document_id` it injected into each successful document-bound read. For `select` and `focus` the Assistant sends that recorded document, not the document active now. If the person switched documents, the Addin refuses the mismatch and the Assistant says so; refs are never rebound. Without an earlier document-bound read, the Assistant refuses (`no_source_document`). `clear_selection` uses the active document read fresh. New Chat resets the binding.
+**Source document binding, fail closed.** The read facade records every `document_id` it injected into a successful document-bound read. A Revit `UniqueId` is not guaranteed unique across independent documents or copies of one project, and a result does not say which earlier result a reference belongs to, so the Assistant cannot attribute references once two documents have been read.
+
+- Exactly one document observed: `select` and `focus` send that document, not the document active now. If the person switched documents, the Addin refuses the mismatch and the Assistant says so; refs are never rebound.
+- More than one document observed in the conversation: `select` and `focus` fail with `source_document_ambiguous` before any Revit call, and nothing changes. The person starts a new chat in the document they want and finds the elements again.
+- No document-bound read yet: `no_source_document`.
+- `clear_selection` carries no references, so it is never ambiguous and uses the active document read fresh.
+
+This is a deliberately conservative V1 conversation-level guard. It is not a result registry: it does not map individual references to documents. New Chat resets it.
 
 **Freshness (targeted NL-2 fix).** The CAP-0021 context validation found a long conversation answering "analyse the selection" from earlier turns with no tool call. The system prompt now states that the selection, active view, active document and model can change between turns and must be read in the turn, and every follow-up turn carries a short provider-only note repeating it. Earlier refs are reused only when the person refers to earlier results. This is not a conversation-state redesign.
 
@@ -66,7 +81,7 @@ A dedicated policy admits exactly `revit_ui_interact`, and only with `readOnlyHi
 - Agents can show results and set up `selectedElements` for CAP-0021 without generated UI access.
 - A selection changed between CAP-0021 preview and apply does not redirect the approved snapshot (ADR-0030 freezes it).
 - Linked-model elements cannot be selected or focused; that needs `Reference`-based selection and a later decision.
-- The recorded source document is the most recent document-bound read. If the person analysed document A, then ran a read in document B, then asks to select A's results, the Assistant sends B; A's refs do not resolve in B and the call fails closed (`not_found`). It never selects the wrong elements.
+- After reads in two documents in one conversation, select and focus are unavailable until a new chat (`source_document_ambiguous`). This costs convenience, not safety: references are never sent with a document they may not belong to. A per-result reference registry would remove the restriction and is deferred until it is justified.
 - Zoom is UI state. Revit may remember a view's last zoom when the model is next saved, as it does for manual zooming; it is not a document change and adds no Undo entry.
 - One more MCP tool (26) and one more protocol number (31).
 

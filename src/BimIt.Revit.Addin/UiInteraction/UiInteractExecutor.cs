@@ -47,15 +47,25 @@ internal interface IUiInteractHost
     /// <summary>Replace the selection with exactly these resolved refs. An empty list clears it.</summary>
     void ReplaceSelection(IReadOnlyList<string> resolvedRefs);
 
-    void RestoreSelection(UiSelectionSnapshot snapshot);
+    /// <summary>
+    /// Put the captured selection back and read it again. Returns true only when the read-back equals the snapshot,
+    /// including linked-model and subelement references. A call that returns is not a restoration.
+    /// </summary>
+    bool RestoreSelection(UiSelectionSnapshot snapshot);
 
     UiActiveView? ActiveView { get; }
 
-    /// <summary>The subset of resolved refs that the active view shows.</summary>
+    /// <summary>
+    /// The subset of resolved refs that the active view actually shows: not hidden, not cropped out, with geometry in
+    /// the view. Collector membership alone is not enough (it includes elements outside the crop region).
+    /// </summary>
     IReadOnlyList<string> VisibleInActiveView(IReadOnlyList<string> resolvedRefs);
 
-    /// <summary>Zoom the active view to refs it already shows. Never asks Revit to search other views.</summary>
-    void ShowInActiveView(IReadOnlyList<string> visibleRefs);
+    /// <summary>
+    /// Zoom the active UIView to these refs. Never asks Revit to search for or open another view. Returns the refs
+    /// observed inside the viewport after the zoom, read back from Revit. Not the refs that were asked for.
+    /// </summary>
+    IReadOnlyList<string> ZoomActiveView(IReadOnlyList<string> visibleRefs);
 }
 
 /// <summary>
@@ -144,16 +154,19 @@ internal static class UiInteractExecutor
 
         var selectionBefore = host.ReadSelectionRefs();
         var visible = host.VisibleInActiveView(request.Targets);
+        IReadOnlyList<string> framed = [];
         if (visible.Count > 0)
         {
-            host.ShowInActiveView(visible);
+            framed = host.ZoomActiveView(visible);
         }
 
-        // Focus is not selection. If Revit changed the selection while zooming, put the previous one back.
+        // Focus is not selection. If Revit changed the selection while zooming, put the previous one back and
+        // read it again. A restoration that cannot be verified is reported, never assumed.
         var selectionAfter = host.ReadSelectionRefs();
+        var selectionRestoreFailed = false;
         if (!selectionAfter.SetEquals(selectionBefore))
         {
-            host.RestoreSelection(previous);
+            selectionRestoreFailed = !TryRestore(host, previous);
         }
 
         var after = host.ActiveView;
@@ -161,12 +174,34 @@ internal static class UiInteractExecutor
         {
             throw new BridgeException(
                 CapabilityErrorCodes.UiInteractionUnverified,
-                "Revit changed the active view while focusing. Focus must stay in the active view.");
+                "Revit changed the active view while focusing. Focus must stay in the active view."
+                    + (selectionRestoreFailed ? " The previous selection could not be verified as restored." : ""));
         }
 
-        var outcome = visible.Count == 0
+        if (selectionRestoreFailed)
+        {
+            throw new BridgeException(
+                CapabilityErrorCodes.UiInteractionUnverified,
+                "Revit changed the selection while zooming and the previous selection could not be verified as restored.",
+                JsonSerializer.SerializeToElement(
+                    new Dictionary<string, object> { ["previous_selection_restored"] = false },
+                    ContractJson.Options));
+        }
+
+        if (visible.Count > 0 && framed.Count == 0)
+        {
+            throw new BridgeException(
+                CapabilityErrorCodes.UiInteractionUnverified,
+                "The active view shows " + visible.Count + " of the elements, but none was observed inside the viewport after zooming. No focus is claimed.",
+                JsonSerializer.SerializeToElement(
+                    new Dictionary<string, object> { ["shown_count"] = visible.Count, ["framed_count"] = 0 },
+                    ContractJson.Options));
+        }
+
+        // focused_count is what was observed inside the viewport, not what was asked for or what the view contains.
+        var outcome = framed.Count == 0
             ? UiInteractOutcomes.NotVisibleInActiveView
-            : visible.Count == request.Targets.Count
+            : framed.Count == request.Targets.Count
                 ? UiInteractOutcomes.Focused
                 : UiInteractOutcomes.PartiallyFocused;
         var selected = host.ReadSelectionRefs().Count;
@@ -178,8 +213,8 @@ internal static class UiInteractExecutor
             previous,
             selected,
             generation,
-            visible.Count,
-            request.Targets.Count - visible.Count,
+            framed.Count,
+            request.Targets.Count - framed.Count,
             view.ViewRef);
     }
 
@@ -231,17 +266,21 @@ internal static class UiInteractExecutor
             JsonSerializer.SerializeToElement(details, ContractJson.Options));
     }
 
-    private static BridgeException Unverified(IUiInteractHost host, UiSelectionSnapshot previous, int expected, int observed)
+    private static bool TryRestore(IUiInteractHost host, UiSelectionSnapshot snapshot)
     {
-        var restored = false;
         try
         {
-            host.RestoreSelection(previous);
-            restored = true;
+            return host.RestoreSelection(snapshot);
         }
         catch (Exception)
         {
+            return false;
         }
+    }
+
+    private static BridgeException Unverified(IUiInteractHost host, UiSelectionSnapshot previous, int expected, int observed)
+    {
+        var restored = TryRestore(host, previous);
 
         return new BridgeException(
             CapabilityErrorCodes.UiInteractionUnverified,

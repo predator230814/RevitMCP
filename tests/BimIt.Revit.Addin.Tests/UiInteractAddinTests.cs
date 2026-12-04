@@ -327,6 +327,68 @@ public sealed class UiInteractExecutorTests
     }
 
     [Fact]
+    public void Focus_counts_what_the_viewport_contains_not_what_the_view_shows()
+    {
+        var host = new FakeUiHost("doc-1", "a", "b", "c") { FramedOverride = ["a", "b"] };
+        host.Visible.UnionWith(["a", "b", "c"]);
+        var result = Execute(host, "focus", "doc-1", "a", "b", "c");
+
+        Assert.Equal(UiInteractOutcomes.PartiallyFocused, result.Outcome);
+        Assert.Equal(2, result.FocusedCount);
+        Assert.Equal(1, result.NotVisibleCount);
+    }
+
+    [Fact]
+    public void Focus_claims_nothing_when_shown_targets_are_not_observed_in_the_viewport()
+    {
+        var host = new FakeUiHost("doc-1", "a") { FramedOverride = [] };
+        host.Visible.Add("a");
+
+        var error = Assert.Throws<BridgeException>(() => Execute(host, "focus", "doc-1", "a"));
+
+        Assert.Equal(CapabilityErrorCodes.UiInteractionUnverified, error.ErrorCode);
+        Assert.Equal(1, error.Details!.Value.GetProperty("shown_count").GetInt32());
+        Assert.Equal(0, error.Details!.Value.GetProperty("framed_count").GetInt32());
+    }
+
+    [Fact]
+    public void Focus_does_not_report_success_when_the_selection_restoration_cannot_be_verified()
+    {
+        var host = new FakeUiHost("doc-1", "a", "b") { Selection = ["b"], SelectOnShow = true, RestoreVerified = false };
+        host.Visible.Add("a");
+
+        var error = Assert.Throws<BridgeException>(() => Execute(host, "focus", "doc-1", "a"));
+
+        Assert.Equal(CapabilityErrorCodes.UiInteractionUnverified, error.ErrorCode);
+        Assert.False(error.Details!.Value.GetProperty("previous_selection_restored").GetBoolean());
+        Assert.Equal(1, host.RestoreCalls);
+    }
+
+    [Fact]
+    public void A_restore_that_throws_is_reported_as_not_restored()
+    {
+        var host = new FakeUiHost("doc-1", "a", "b", "c") { Selection = ["c"], DropOnReplace = "b", RestoreThrows = true };
+
+        var error = Assert.Throws<BridgeException>(() => Execute(host, "select", "doc-1", "a", "b"));
+
+        Assert.Equal(CapabilityErrorCodes.UiInteractionUnverified, error.ErrorCode);
+        Assert.False(error.Details!.Value.GetProperty("previous_selection_restored").GetBoolean());
+        Assert.Contains("could not be restored", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_unverified_restore_after_a_select_mismatch_is_not_reported_as_restored()
+    {
+        // The previous selection may hold linked or subelement references that ids cannot bring back.
+        var host = new FakeUiHost("doc-1", "a", "b", "c") { Selection = ["c"], DropOnReplace = "b", RestoreVerified = false };
+
+        var error = Assert.Throws<BridgeException>(() => Execute(host, "select", "doc-1", "a", "b"));
+
+        Assert.False(error.Details!.Value.GetProperty("previous_selection_restored").GetBoolean());
+        Assert.DoesNotContain("was restored", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Select_does_not_touch_the_view()
     {
         var host = new FakeUiHost("doc-1", "a");
@@ -399,6 +461,13 @@ public sealed class UiInteractExecutorTests
 
         public int ResolveCalls { get; private set; }
 
+        public bool RestoreVerified { get; init; } = true;
+
+        public bool RestoreThrows { get; init; }
+
+        /// <summary>What the viewport is observed to contain after the zoom. Null means every shown target.</summary>
+        public IReadOnlyList<string>? FramedOverride { get; init; }
+
         public int ShowCalls { get; private set; }
 
         public int RestoreCalls { get; private set; }
@@ -437,16 +506,26 @@ public sealed class UiInteractExecutorTests
             }
         }
 
-        public void RestoreSelection(UiSelectionSnapshot snapshot)
+        public bool RestoreSelection(UiSelectionSnapshot snapshot)
         {
             RestoreCalls++;
-            Selection = ((string[])snapshot.Token).ToList();
+            if (RestoreThrows)
+            {
+                throw new InvalidOperationException("restore failed");
+            }
+
+            if (RestoreVerified)
+            {
+                Selection = ((string[])snapshot.Token).ToList();
+            }
+
+            return RestoreVerified;
         }
 
         public IReadOnlyList<string> VisibleInActiveView(IReadOnlyList<string> resolvedRefs) =>
             resolvedRefs.Where(Visible.Contains).ToArray();
 
-        public void ShowInActiveView(IReadOnlyList<string> visibleRefs)
+        public IReadOnlyList<string> ZoomActiveView(IReadOnlyList<string> visibleRefs)
         {
             ShowCalls++;
             LastShown = visibleRefs.ToArray();
@@ -459,6 +538,8 @@ public sealed class UiInteractExecutorTests
             {
                 View = new UiActiveView("view-other", true);
             }
+
+            return FramedOverride ?? visibleRefs;
         }
     }
 }
@@ -497,8 +578,16 @@ public sealed class UiInteractStructureTests
 
         var host = File.ReadAllText(Path.Combine(root, "src", "BimIt.Revit.Addin", "UiInteraction", "RevitUiInteractService.cs"));
         Assert.Contains("SetElementIds", host, StringComparison.Ordinal);
-        Assert.Contains("ShowElements", host, StringComparison.Ordinal);
         Assert.Contains("new ElementIdSetFilter", host, StringComparison.Ordinal);
+        // Focus is scoped to the active UIView. ShowElements may search for and open another view, so it is not used.
+        Assert.Contains("ZoomAndCenterRectangle", host, StringComparison.Ordinal);
+        Assert.Contains("GetOpenUIViews", host, StringComparison.Ordinal);
+        Assert.Contains("GetZoomCorners", host, StringComparison.Ordinal);
+        Assert.Contains("CropBoxActive", host, StringComparison.Ordinal);
+        Assert.Contains("IsHidden(view)", host, StringComparison.Ordinal);
+        Assert.Contains("SetReferences", host, StringComparison.Ordinal);
+        Assert.Contains("GetReferences", host, StringComparison.Ordinal);
+        Assert.DoesNotContain("ShowElements", string.Join("\n", File.ReadAllLines(Path.Combine(root, "src", "BimIt.Revit.Addin", "UiInteraction", "RevitUiInteractService.cs")).Where(line => !line.TrimStart().StartsWith("//", StringComparison.Ordinal))), StringComparison.Ordinal);
         Assert.Contains("DocumentChangeProbe.Generation", host, StringComparison.Ordinal);
         Assert.Contains("_dispatcher.EnqueueAsync", host, StringComparison.Ordinal);
     }

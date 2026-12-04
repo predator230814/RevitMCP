@@ -179,6 +179,15 @@ internal sealed class AssistantUiInteractionFacade
         var action = ActionOf(call);
         if (action is UiInteractActions.Select or UiInteractActions.Focus)
         {
+            if (_binding.IsAmbiguous)
+            {
+                // Reads in two documents happened in this conversation. A Revit UniqueId is not guaranteed unique
+                // across documents or copies of one project, so the refs cannot be attributed to one document.
+                return Fail(
+                    "source_document_ambiguous",
+                    "This conversation has read more than one Revit document, so BIM-IT cannot tell which document these element_refs came from. Nothing was changed. Start a new chat in the document you want, find the elements again, then select or zoom.");
+            }
+
             var source = _binding.SourceDocumentId;
             if (source is null)
             {

@@ -1,25 +1,41 @@
 namespace BimIt.Revit.Assistant;
 
 /// <summary>
-/// The Revit document that the conversation's analysis results came from. The read facade records the
+/// Which Revit documents the conversation's analysis results came from. The read facade records the
 /// <c>document_id</c> it injected into each successful document-bound read. The UI-interaction facade sends element
-/// references back with that recorded document, never with whatever document happens to be active, so a reference is
-/// never silently rebound to another document: the add-in compares it with the active document and refuses a mismatch.
-/// New Chat clears it.
+/// references back only while exactly one document has been observed.
+///
+/// A Revit <c>UniqueId</c> is not guaranteed unique across independent documents or copies of the same project, and a
+/// result does not say which earlier result its references belong to. Once reads in two different documents have
+/// happened in one conversation, the Assistant cannot tell whose references the model is passing, so select and focus
+/// fail closed (<see cref="IsAmbiguous"/>). This is a deliberately conservative V1 guard, not a result registry. New
+/// Chat clears it.
 /// </summary>
 internal sealed class AssistantDocumentBinding
 {
     private readonly object _gate = new();
-    private string? _sourceDocumentId;
+    private readonly HashSet<string> _documents = new(StringComparer.Ordinal);
 
-    /// <summary>The document of the most recent successful document-bound read in this conversation, or null.</summary>
+    /// <summary>The single document of this conversation's document-bound reads, or null when none or more than one.</summary>
     public string? SourceDocumentId
     {
         get
         {
             lock (_gate)
             {
-                return _sourceDocumentId;
+                return _documents.Count == 1 ? _documents.First() : null;
+            }
+        }
+    }
+
+    /// <summary>True when document-bound reads in this conversation touched more than one document.</summary>
+    public bool IsAmbiguous
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _documents.Count > 1;
             }
         }
     }
@@ -33,7 +49,7 @@ internal sealed class AssistantDocumentBinding
 
         lock (_gate)
         {
-            _sourceDocumentId = documentId;
+            _documents.Add(documentId);
         }
     }
 
@@ -41,7 +57,7 @@ internal sealed class AssistantDocumentBinding
     {
         lock (_gate)
         {
-            _sourceDocumentId = null;
+            _documents.Clear();
         }
     }
 }

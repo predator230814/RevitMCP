@@ -58,3 +58,23 @@ The remaining rows were run through BIM-IT Assistant at the Product Owner's requ
 
 - F11: with more than 2,000 matches the Assistant chose to change nothing rather than select the first 2,000. That is honest and within the contract; selecting a stated subset would also be acceptable.
 - C7: the Assistant reused the earlier result, met the deleted element, and selected the remaining 51 while stating that one no longer exists. No element was silently substituted.
+
+## Follow-up: Tech Lead review (source-document provenance, active-view focus)
+
+Revit 2026, Release add-in (protocol 31, 26 MCP tools), model `525413_E_EG_dave.otis_détaché`, active view `ÉCLAIRAGE - NIVEAU 2 - AILE D Copie 1` (ceiling plan with an active crop region and one hidden luminaire). External client: official MCP C# client over stdio, no BIM-IT Assistant involved.
+
+| Check | Result |
+| --- | --- |
+| External `select`, 5 refs + 1 duplicate | `selected`, requested 6, unique 5, duplicate 1, `selected_count` 5; Revit selection = 5 |
+| External `clear_selection` | `cleared`, previous 5, selected 0 |
+| External `focus`, 100 active-view refs (select of 3 first) | `focused`, `focused_count` 100; independent pyRevit read: 100/100 inside the crop box, none hidden, none outside; selection stayed 3, active view unchanged |
+| External `focus`, 3 targets inside the view | `focused`, focused 3, not_visible 0 |
+| External `focus`, 3 targets on the same level but cropped out | `not_visible_in_active_view`, focused 0, not_visible 3; no zoom, no other view opened |
+| External `focus`, 3 inside + 3 cropped out + 3 on other levels | `partially_focused`, focused 3, not_visible 6; selection stayed 3 |
+| After all calls | active view unchanged, selection unchanged (pyRevit) |
+
+Ground truth (pyRevit, same view): of 2,173 luminaires in the model, 243 are in the view's collector and all 243 are inside the crop; 1,930 are outside the crop; 442 are inside the crop footprint but on other levels. In this Revit build the view-scoped collector already left out cropped-out elements, so the crop-box intersection and `IsHidden` checks in the Addin are defence in depth, not the only line. A hidden element is not returned by the view collector either and is counted as not visible. Automated tests with a fake host cover the executor contract for targets the host reports as not visible; the host-side crop and hidden predicates themselves are verified live only (above).
+
+Not verified live: a view type other than the ceiling plan (3D, section, sheet); the zoom viewport observation on a view with a very different aspect ratio; selection restoration with a linked-model or subelement selection (automated fake-host tests only).
+
+Source-document provenance is covered by automated tests only (two documents with different `document_id` and identical `element_refs`: `select`/`focus` fail with `source_document_ambiguous` before any Revit call, `clear_selection` still works, same-document follow-ups still work, New Chat resets). It was not exercised through the live Assistant in this follow-up.
