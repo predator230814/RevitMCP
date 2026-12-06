@@ -113,17 +113,43 @@ internal sealed class AssistantShell : IApprovalPresentationTarget, IApprovalDel
         _ = _outcomeSender.Notify(snapshot: false);
     }
 
-    public void NoteApprovalDelivered()
+    public void NoteApprovalDelivered(string postedSnapshot)
     {
-        if (_approvalReview is not { } approval
-            || !approval.TryGetProperty("type", out var type)
-            || type.GetString() != "renderReview")
+        if (!TryReadPostedReviewSession(postedSnapshot, out var sessionRef))
         {
             return;
         }
 
-        var sessionRef = approval.TryGetProperty("sessionRef", out var session) ? session.GetString() : null;
         _approvalRuntime?.ConfirmDelivery(sessionRef);
+    }
+
+    internal static bool TryReadPostedReviewSession(string? postedSnapshot, out string? sessionRef)
+    {
+        sessionRef = null;
+        if (string.IsNullOrWhiteSpace(postedSnapshot))
+        {
+            return false;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(postedSnapshot);
+            if (!document.RootElement.TryGetProperty("approval", out var approval)
+                || approval.ValueKind != JsonValueKind.Object
+                || !approval.TryGetProperty("type", out var type)
+                || type.GetString() != "renderReview"
+                || !approval.TryGetProperty("sessionRef", out var session))
+            {
+                return false;
+            }
+
+            sessionRef = session.GetString();
+            return !string.IsNullOrEmpty(sessionRef);
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
     }
 
     public void NotifyApprovalSurfaceFailed() => _approvalRuntime?.FailDelivery();
@@ -1222,7 +1248,7 @@ internal sealed class AssistantShell : IApprovalPresentationTarget, IApprovalDel
         var json = SerializeSnapshot();
         if (_pane?.Post(json) == true)
         {
-            NoteApprovalDelivered();
+            NoteApprovalDelivered(json);
         }
     }
 

@@ -44,7 +44,7 @@ A delivered review stays the active session when the pane is hidden or shown aga
 
 The first time the pane is created, an approval show sets the open request before `Show()`, and attaching the pane host honors an open request that is already set. A `pageReady` message that arrives before navigation has completed is dropped. When navigation completes, the host posts the current snapshot again, including a review requested before the first open.
 
-The page being able to receive messages is not delivery. Delivery is recorded only when a posted snapshot contains that review's session. A different session in the snapshot does not confirm the current review.
+The page being able to receive messages is not delivery. Delivery is recorded only when a posted snapshot contains that review's session. A different session in the snapshot does not confirm the current review. A post that completes later confirms the `session_ref` in that posted snapshot. It does not read the review that is current when the post finishes.
 
 When the provider drops its active session because the intent expired, the active document changed, or the document closed, presentation publishes `expired` if the intent is no longer live and `stale` if it is, then clears the card. The next preview is not rejected by that obsolete render model. A session the provider still holds stays. An apply already in flight is left to finish once.
 

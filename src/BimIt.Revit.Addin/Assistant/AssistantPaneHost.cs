@@ -48,11 +48,12 @@ internal sealed class AssistantPaneHost : UserControl
     {
         if (!Dispatcher.CheckAccess())
         {
+            var postedSnapshot = json;
             Dispatcher.BeginInvoke(new Action(() =>
             {
-                if (Post(json))
+                if (Post(postedSnapshot))
                 {
-                    _shell.NoteApprovalDelivered();
+                    _shell.NoteApprovalDelivered(postedSnapshot);
                 }
             }));
             return false;

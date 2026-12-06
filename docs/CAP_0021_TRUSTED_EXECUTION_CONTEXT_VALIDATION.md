@@ -199,7 +199,7 @@ Committed HEAD at the start of the live pass: `b991230f93f870aa261e98298b880205a
 
 Tech Lead review of `6f78c23740ed888f3d4f443a2c9d44abeee8e941` left three reliability findings. The follow-up at `34966069fa23ca5f430b291f146d4cca9ba5a66c` keeps Bridge protocol 31, read policy 3, write policy 5, and 26 MCP tools.
 
-- Presentation reconciles with the provider session on expiry, document change, and document close, publishes `expired` or `stale`, and clears the obsolete card before the next preview. A ready page does not count as delivery until the posted snapshot contains that session. An apply already in flight is not cleared.
+- Presentation reconciles with the provider session on expiry, document change, and document close, publishes `expired` or `stale`, and clears the obsolete card before the next preview. A ready page does not count as delivery until the posted snapshot contains that session. A delayed post confirms the `session_ref` in that snapshot, not the review current when the post finishes. An apply already in flight is not cleared.
 - The outcome prompt includes only complete notices within 4000 characters and marks only those versions seen. A notice that changes between the read and the mark stays unseen.
 - The add-in outcome log uses the same rank rule as the Assistant ledger, so a delayed presentation notice cannot overwrite a terminal outcome in a later snapshot. An acknowledgement is sent only for an accepted payload. A flush that overlaps another is queued, not dropped.
 
