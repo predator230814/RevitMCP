@@ -1,6 +1,6 @@
 # CAP-0021 trusted execution context — live validation checklist
 
-- Status: **Run on 2026-12-03, HEAD c32ead0.** Priority rows PASS. B6, B8, D4 and live A2 are NOT RUN. Separate findings UI-1, UI-2, UI-3, NL-1, NL-2 and LIMIT-1 are recorded under Results. **UI-1 fixed and live-regressed on HEAD 164a10c** (see "UI-1 fix" and "Live regression" below). UI-2, UI-3, NL-1, and the 5000-id expected-count defect are addressed by LIFECYCLE-0005 on `feat/controlled-write-reliability`. Live regression of that slice was run on 2026-12-05 (see "Block B live regression" below). NL-2 and LIMIT-1 remain open. The 5000-id census was not repeated in Revit.
+- Status: **Run on 2026-12-03, HEAD c32ead0.** Priority rows PASS. B6, B8, D4 and live A2 are NOT RUN. Separate findings UI-1, UI-2, UI-3, NL-1, NL-2 and LIMIT-1 are recorded under Results. **UI-1 fixed and live-regressed on HEAD 164a10c** (see "UI-1 fix" and "Live regression" below). UI-2, UI-3, NL-1, and the 5000-id expected-count defect are addressed by LIFECYCLE-0005 on `feat/controlled-write-reliability`. Live regression of that slice was run on 2026-12-05 (see "Block B live regression" below). The review follow-up was run on 2026-12-06 (see "Review follow-up live regression" below). NL-2 and LIMIT-1 remain open. The 5000-id census was not repeated in Revit.
 - Architecture: [ADR-0030](adr/ADR-0030-trusted-revit-execution-context-for-generated-write.md)
 - Contract: [CAP-0021](capabilities/CAP-0021-controlled-generated-csharp-write.md) "Trusted execution context"; [BRIDGE-0026](bridge/BRIDGE-0026-generated-csharp-write-context-protocol.md)
 - Prior evidence for the unchanged mechanism: [CAP_0021_GENERATED_CSHARP_WRITE_VALIDATION.md](CAP_0021_GENERATED_CSHARP_WRITE_VALIDATION.md)
@@ -195,12 +195,22 @@ Committed HEAD at the start of the live pass: `b991230f93f870aa261e98298b880205a
 | First open, rebuilt binaries | Instance `903eea13-4552-48a9-873b-cadfecd53436`, document `b7203c47-da0d-476d-b520-87f25eca0239`, journal `journal.0074.txt`, PID 42752. The Assistant was not opened first. Preview intent `94474df92fae07fdfa1bf16ffaf5b34a7b8b9501e084b58d753fa8b34cac883b` returned `Requested`, rolled back, 0 created, 0 modified, 0 deleted, active view SYNCHRONISATION, empty selection. The card `Carte au premier affichage` was visible without Diagnostics. | PASS |
 | Zero-impact Undo sentence | Approve of that card titled the result `Modification appliquée`. It verified the created and deleted counts, said modified elements, categories, and parameter values are not verified, observed 0 created and 0 deleted, and said Revit may not offer Undo. The Undo menu had no `BIM-IT Generated C# Action`. | PASS |
 
-### Review follow-up (automated, live not run)
+### Review follow-up (automated, then live on 2026-12-06)
 
-Tech Lead review of `6f78c23740ed888f3d4f443a2c9d44abeee8e941` left three reliability findings. The follow-up keeps Bridge protocol 31, read policy 3, write policy 5, and 26 MCP tools.
+Tech Lead review of `6f78c23740ed888f3d4f443a2c9d44abeee8e941` left three reliability findings. The follow-up at `34966069fa23ca5f430b291f146d4cca9ba5a66c` keeps Bridge protocol 31, read policy 3, write policy 5, and 26 MCP tools.
 
 - Presentation reconciles with the provider session on expiry, document change, and document close, publishes `expired` or `stale`, and clears the obsolete card before the next preview. A ready page does not count as delivery until the posted snapshot contains that session. An apply already in flight is not cleared.
 - The outcome prompt includes only complete notices within 4000 characters and marks only those versions seen. A notice that changes between the read and the mark stays unseen.
 - The add-in outcome log uses the same rank rule as the Assistant ledger, so a delayed presentation notice cannot overwrite a terminal outcome in a later snapshot. An acknowledgement is sent only for an accepted payload. A flush that overlaps another is queued, not dropped.
 
-Targeted live regression of the approval lifecycle and NL-1 for this follow-up has not been run. NL-2, LIMIT-1, and the 5000-id census stay open.
+### Review follow-up live regression (2026-12-06)
+
+Revit 2026.5.10.38, `RevitAPI` 26.5.10.0, protocol 31, PID 48132, journal `journal.0075.txt`, instance `64cfcbc5-3022-4b44-9c33-a0ee75caa2d2`. The manifest loaded the Release add-in built 2026-12-05 20:11. Tester: Dave. Expiry was not waited out; document change was the lifecycle path. Nothing was approved or applied. NL-2, LIMIT-1, and the 5000-id census stay open.
+
+| Check | Evidence | Result |
+| --- | --- | --- |
+| First open on the follow-up build | Document `1ff95b2f-af2d-43f1-a89d-dbd3b10237bb`, `525413_E_EG_dave.otis_détaché`, view SYNCHRONISATION, empty selection. The Assistant was not opened first. Preview intent `a341a0f651d77b1dbb6eeea652f9ba7fb1baab653a4dabbe72f8f26a2ef58d29`, title `Suivi premiere ouverture`, returned `Requested`, rolled back, 0 created, 0 modified, 0 deleted. The card was visible without Diagnostics. | PASS |
+| Busy does not replace a visible card | A second preview, intent `89fe40805cf2fdb4d2f679ace77d2a288fb26c06b55e76b4ba198311c7c44cb1`, title `Deuxieme pendant la carte`, returned `Busy`. The card stayed `Suivi premiere ouverture`. | PASS |
+| Document change, then a new preview | Switching the active document removed that card. The new document was `80c27617-c875-44e1-9d28-93c56f161a6a`, Snowdon Towers Sample Electrical, view COVER SHEET. The next preview, intent `6bd8df572d3661d299682bf884c51cd789ddba895562f6122b2e84852d634e95`, title `Apercu apres changement`, returned `Started`, rolled back, 0 created, 0 modified, 0 deleted. The card was visible with COVER SHEET. | PASS |
+| Reject | Reject cleared the card and returned the normal page. Nothing was applied. | PASS |
+| NL-1, historical `presentation_busy` | On the next person-started turn, with no New Chat, the Assistant did not say a card was open. It described `presentation_busy` in the past: that preview was not shown because another review was already waiting. It also reported one `stale` notice and one `rejected` notice, and said neither was applied. It called the busy notice the last preview; the latest preview in the session was the rejected card. | PASS |
