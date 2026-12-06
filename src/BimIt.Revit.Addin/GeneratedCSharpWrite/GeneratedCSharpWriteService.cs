@@ -433,7 +433,8 @@ internal sealed class GeneratedCSharpWriteService : IRevitGeneratedCSharpWriteSe
             var summary = intent.Preview?.AppliedSummaryLines(
                 applyMilliseconds,
                 applied.ObservedAdded,
-                applied.ObservedDeleted)
+                applied.ObservedDeleted,
+                applied.ObservedModified)
                 ?? (IReadOnlyList<string>)
                 [
                     "La modification approuvée a été appliquée.",
@@ -848,7 +849,8 @@ internal sealed class GeneratedCSharpWriteService : IRevitGeneratedCSharpWriteSe
                     execution.ResultJson,
                     AuditTransactionStatus.Committed,
                     scope.Added.Total,
-                    scope.Deleted.Total);
+                    scope.Deleted.Total,
+                    scope.Modified.Total);
             }
 
             return new ApplyWork(
@@ -858,7 +860,8 @@ internal sealed class GeneratedCSharpWriteService : IRevitGeneratedCSharpWriteSe
                 execution.ResultJson,
                 AuditTransactionStatus.Committed,
                 scope.Added.Total,
-                scope.Deleted.Total);
+                scope.Deleted.Total,
+                scope.Modified.Total);
         }
         catch (Exception)
         {
@@ -957,7 +960,8 @@ internal sealed class GeneratedCSharpWriteService : IRevitGeneratedCSharpWriteSe
         string? ScriptResult,
         AuditTransactionStatus TransactionStatus = AuditTransactionStatus.None,
         int ObservedAdded = 0,
-        int ObservedDeleted = 0)
+        int ObservedDeleted = 0,
+        int ObservedModified = 0)
     {
         public static ApplyWork Failed(
             ApplyMutationKind kind,

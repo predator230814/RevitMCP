@@ -69,7 +69,7 @@ internal sealed class GeneratedWritePreview
 
     public long? AnalysisMilliseconds { get; init; }
 
-    public IReadOnlyList<string> AppliedSummaryLines(long? applyMilliseconds = null, int? observedAdded = null, int? observedDeleted = null)
+    public IReadOnlyList<string> AppliedSummaryLines(long? applyMilliseconds = null, int? observedAdded = null, int? observedDeleted = null, int? observedModified = null)
     {
         var lines = new List<string>
         {
@@ -104,7 +104,10 @@ internal sealed class GeneratedWritePreview
             lines.Add("Application au modèle : " + FormatDuration(applyMilliseconds.Value));
         }
 
-        lines.Add("Annuler disponible via l'Undo Revit.");
+        var nothingObserved = observedAdded == 0 && observedDeleted == 0 && observedModified == 0;
+        lines.Add(nothingObserved
+            ? "Aucun élément créé, modifié ou supprimé n'a été observé à l'application. Revit peut ne pas proposer d'Undo."
+            : "Annuler disponible via l'Undo Revit.");
         return lines;
     }
 

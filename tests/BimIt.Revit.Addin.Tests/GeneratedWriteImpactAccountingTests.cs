@@ -78,6 +78,22 @@ public sealed class GeneratedWriteImpactAccountingTests
         Assert.Contains("nombre d'éléments créés", text, StringComparison.Ordinal);
         Assert.Contains("ne sont pas une preuve", text, StringComparison.Ordinal);
         Assert.Contains("Observé à l'application : 0 créé(s), 0 supprimé(s).", text, StringComparison.Ordinal);
+        Assert.Contains("Annuler disponible via l'Undo Revit.", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_committed_apply_with_no_observed_elements_does_not_promise_undo()
+    {
+        var preview = GeneratedWritePreviewBuilder.Build(
+            [],
+            [],
+            [],
+            null,
+            otherDocumentsUnchanged: true);
+        var lines = preview.AppliedSummaryLines(10, observedAdded: 0, observedDeleted: 0, observedModified: 0);
+        var text = string.Join("\n", lines);
+        Assert.Contains("peut ne pas proposer d'Undo", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Annuler disponible via l'Undo Revit.", text, StringComparison.Ordinal);
     }
 
     [Fact]
