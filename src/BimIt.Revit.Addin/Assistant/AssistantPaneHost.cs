@@ -205,6 +205,7 @@ internal sealed class AssistantPaneHost : UserControl
 
         Volatile.Write(ref _contentReady, 1);
         _status.Visibility = Visibility.Collapsed;
+        _shell.NotifyContentReady();
     }
 
     private void OnWebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs args)

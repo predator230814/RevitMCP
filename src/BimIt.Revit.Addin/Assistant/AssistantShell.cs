@@ -124,6 +124,12 @@ internal sealed class AssistantShell : IApprovalPresentationTarget, IApprovalDel
 
     public void NotifyApprovalSurfaceFailed() => _approvalRuntime?.FailDelivery();
 
+    /// <summary>
+    /// The page can now receive messages. An earlier snapshot, including a review requested
+    /// before the first open, was dropped and must be sent again.
+    /// </summary>
+    public void NotifyContentReady() => PostSnapshot();
+
     public void OnRevitStartup()
     {
         _processes.OnRevitStartup();
