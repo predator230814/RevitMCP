@@ -42,7 +42,7 @@ An older Assistant that does not understand `writeOutcome` rejects the frame. Th
 
 A delivered review stays the active session when the pane is hidden or shown again. Reopening the Assistant republishes the same session. Hiding is not a decision.
 
-The first time the pane is created, an approval show sets the open request before `Show()`, and attaching the pane host honors an open request that is already set. A snapshot posted before the page is ready is kept and sent on `pageReady`.
+The first time the pane is created, an approval show sets the open request before `Show()`, and attaching the pane host honors an open request that is already set. A `pageReady` message that arrives before navigation has completed is dropped. When navigation completes, the host posts the current snapshot again, including a review requested before the first open.
 
 If the Assistant surface fails initialization while it is the presented target, the session ends with no decision. The intent stays eligible for a new preview.
 
@@ -72,6 +72,8 @@ Notices are ordered by a monotonic sequence. A duplicate sequence is ignored. A 
 6. `applied_verified`, `committed_unverified`, `failed`, `indeterminate`
 
 New Chat drops terminal notices (ranks 5 and 6) and keeps a still-pending review so the new conversation can see it. A provider session that is recreated after a timeout marks the current notices unseen, because that session no longer has the earlier turn. Assistant process restart takes a snapshot from the Addin on hello.
+
+`presentation_busy` and `presentation_unavailable` record that a preview was not shown at that moment. They do not mean a card is open now. Only the latest `awaiting_approval` notice means a card is still waiting.
 
 `applied_verified` means the apply transaction committed and the created and deleted counts matched the preview census. It does not prove the same modified elements or parameter values. It is not the current model after Undo or a later edit. The existing current-state freshness note stays in force.
 
