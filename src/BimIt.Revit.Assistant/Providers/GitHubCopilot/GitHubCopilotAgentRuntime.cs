@@ -153,7 +153,7 @@ internal sealed class GitHubCopilotAgentRuntime : IAssistantAgentRuntime
                 var attachment = _delivery.ShouldDeliver(request.Attachment) ? request.Attachment : null;
                 var skillSummaries = _skillDelivery.Take(request.Skills);
                 string? outcomeNote = null;
-                var outcomeIds = Array.Empty<int>();
+                var outcomeIds = Array.Empty<AssistantWriteOutcomeLedger.SeenNotice>();
                 if (_outcomes is not null)
                 {
                     outcomeNote = _outcomes.Peek(out outcomeIds);

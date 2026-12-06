@@ -209,7 +209,11 @@ internal static class AssistantHost
 
                 if (parsed.Message.Kind == AssistantIpcKind.WriteOutcome)
                 {
-                    outcomes.Accept(parsed.Message.InstanceId, parsed.Message.Text);
+                    if (!outcomes.Accept(parsed.Message.InstanceId, parsed.Message.Text))
+                    {
+                        continue;
+                    }
+
                     await WriteAsync(server, new AssistantIpcMessage(
                         AssistantIpcKind.WriteOutcomeAck,
                         null,

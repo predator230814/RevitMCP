@@ -16,7 +16,8 @@ internal sealed class ControlledWriteOutcomeLog
 
     public bool Record(string outcome, string? intentRef, string? documentId, string? summary)
     {
-        if (ControlledWriteOutcomeWire.Rank(outcome) < 0
+        var rank = ControlledWriteOutcomeWire.Rank(outcome);
+        if (rank < 0
             || string.IsNullOrWhiteSpace(intentRef)
             || string.IsNullOrWhiteSpace(documentId))
         {
@@ -36,8 +37,18 @@ internal sealed class ControlledWriteOutcomeLog
                 : summary[..ControlledWriteOutcomeWire.MaxSummaryChars];
         lock (_gate)
         {
+            var existing = _notices.FindIndex(notice => string.Equals(notice.IntentRef, boundedIntent, StringComparison.Ordinal));
+            if (existing >= 0 && rank < ControlledWriteOutcomeWire.Rank(_notices[existing].Outcome))
+            {
+                return false;
+            }
+
             _sequence++;
-            _notices.RemoveAll(notice => string.Equals(notice.IntentRef, boundedIntent, StringComparison.Ordinal));
+            if (existing >= 0)
+            {
+                _notices.RemoveAt(existing);
+            }
+
             _notices.Add(new ControlledWriteOutcomeWire.ControlledWriteOutcomeNotice(
                 _sequence,
                 outcome,

@@ -53,7 +53,7 @@ internal sealed class AssistantShell : IApprovalPresentationTarget, IApprovalDel
     private readonly GeneratedCSharpWriteEnablementStore _generatedWrite;
     private string? _generatedWriteError;
     private readonly ControlledWriteOutcomeLog _outcomes = new();
-    private int _outcomeFlush;
+    private readonly ControlledWriteOutcomeSender _outcomeSender;
 
     public AssistantShell(
         Func<string> instanceId,
@@ -71,6 +71,7 @@ internal sealed class AssistantShell : IApprovalPresentationTarget, IApprovalDel
         _revitIdentity = revitIdentity;
         _processes = new AssistantProcessSupervisor(processes);
         _link = link;
+        _outcomeSender = new ControlledWriteOutcomeSender(_outcomes, SendOutcomesAsync);
         _timeouts = timeouts ?? AssistantIpcTimeouts.Default;
         _documents = documentPicker ?? new AssistantOpenFilePicker();
         _folders = folderPicker ?? new AssistantOpenFolderPicker();
@@ -109,17 +110,20 @@ internal sealed class AssistantShell : IApprovalPresentationTarget, IApprovalDel
             return;
         }
 
-        _ = FlushOutcomesAsync(snapshot: false);
+        _ = _outcomeSender.Notify(snapshot: false);
     }
 
     public void NoteApprovalDelivered()
     {
-        if (_approvalReview is { } approval
-            && approval.TryGetProperty("type", out var type)
-            && type.GetString() == "renderReview")
+        if (_approvalReview is not { } approval
+            || !approval.TryGetProperty("type", out var type)
+            || type.GetString() != "renderReview")
         {
-            _approvalRuntime?.ConfirmDelivery();
+            return;
         }
+
+        var sessionRef = approval.TryGetProperty("sessionRef", out var session) ? session.GetString() : null;
+        _approvalRuntime?.ConfirmDelivery(sessionRef);
     }
 
     public void NotifyApprovalSurfaceFailed() => _approvalRuntime?.FailDelivery();
@@ -456,7 +460,7 @@ internal sealed class AssistantShell : IApprovalPresentationTarget, IApprovalDel
             if (_mcpState == "ready")
             {
                 StartProcessWatch();
-                await FlushOutcomesAsync(snapshot: true).ConfigureAwait(false);
+                await _outcomeSender.Notify(snapshot: true).ConfigureAwait(false);
             }
         }
         catch (Exception exception)
@@ -578,7 +582,7 @@ internal sealed class AssistantShell : IApprovalPresentationTarget, IApprovalDel
                 return;
             }
 
-            await FlushOutcomesAsync(snapshot: false).ConfigureAwait(false);
+            await _outcomeSender.Notify(snapshot: false).ConfigureAwait(false);
             using var chatTimeout = new CancellationTokenSource(_timeouts.Chat);
             var result = await _link.ChatAsync(requestId, text, chatTimeout.Token, activity => NoteActivity(requestId, activity)).ConfigureAwait(false);
             if (result is null || result.Kind != AssistantIpcKind.ChatResult)
@@ -1222,42 +1226,10 @@ internal sealed class AssistantShell : IApprovalPresentationTarget, IApprovalDel
         }
     }
 
-    private async Task FlushOutcomesAsync(bool snapshot)
+    private async Task<bool> SendOutcomesAsync(string payload, CancellationToken cancellationToken)
     {
-        if (Interlocked.Exchange(ref _outcomeFlush, 1) != 0)
-        {
-            return;
-        }
-
-        var acknowledged = false;
-        try
-        {
-            if (!_outcomes.TryTake(snapshot, out var generation, out var through, out var payload) || payload is null)
-            {
-                return;
-            }
-
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
-            var ack = await _link.PublishWriteOutcomesAsync(_instanceId(), payload, timeout.Token).ConfigureAwait(false);
-            if (ack?.Kind == AssistantIpcKind.WriteOutcomeAck)
-            {
-                _outcomes.MarkSent(generation, through);
-                acknowledged = true;
-            }
-        }
-        catch (Exception)
-        {
-            // The notice stays queued for the next chat or the next hello.
-        }
-        finally
-        {
-            Interlocked.Exchange(ref _outcomeFlush, 0);
-        }
-
-        if (acknowledged && _outcomes.HasUnsent)
-        {
-            _ = FlushOutcomesAsync(snapshot);
-        }
+        var ack = await _link.PublishWriteOutcomesAsync(_instanceId(), payload, cancellationToken).ConfigureAwait(false);
+        return ack?.Kind == AssistantIpcKind.WriteOutcomeAck;
     }
 
     internal string SerializeSnapshot()

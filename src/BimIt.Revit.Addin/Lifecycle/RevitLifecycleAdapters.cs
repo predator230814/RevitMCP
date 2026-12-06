@@ -196,22 +196,26 @@ internal sealed class RevitExecutionDispatcherLifetime : ILifecycleDispatcher
         var hasExistingDocumentId = _identity.TryDetach(document, out var documentId);
         var hasParameterRefs = _parameterRefs.TryDetach(document, out var parameterRefs);
         return new DetachedDocumentState(
-            forget: () => ApplySuccessfulDocumentClose(
-                hasExistingDocumentId,
-                documentId,
-                _approval.ForgetDocument,
-                _applyAttempts.ForgetDocument,
-                _intentStore.ForgetDocument,
-                () => hasParameterRefs,
-                () =>
-                {
-                    if (hasExistingDocumentId)
+            forget: () =>
+            {
+                ApplySuccessfulDocumentClose(
+                    hasExistingDocumentId,
+                    documentId,
+                    _approval.ForgetDocument,
+                    _applyAttempts.ForgetDocument,
+                    _intentStore.ForgetDocument,
+                    () => hasParameterRefs,
+                    () =>
                     {
-                        _revisions.Forget(documentId);
-                    }
+                        if (hasExistingDocumentId)
+                        {
+                            _revisions.Forget(documentId);
+                        }
 
-                    return hasExistingDocumentId;
-                }),
+                        return hasExistingDocumentId;
+                    });
+                ClearObsoleteApprovalCard();
+            },
             restore: () =>
             {
                 if (hasExistingDocumentId)
@@ -255,9 +259,18 @@ internal sealed class RevitExecutionDispatcherLifetime : ILifecycleDispatcher
         return forgotten || forgottenRefs || forgottenIdentity;
     }
 
+    private void ClearObsoleteApprovalCard()
+    {
+        _approvalUi?.ReconcileAuthoritativeSession();
+    }
+
     internal void ObserveMappedActiveDocument(bool hasExistingDocumentId, string? documentId)
     {
-        _approval.ObserveActiveDocument(hasExistingDocumentId ? documentId : null);
+        var observation = _approval.ObserveActiveDocument(hasExistingDocumentId ? documentId : null);
+        if (observation == ApprovalObservation.Ended)
+        {
+            _approvalUi?.ReconcileAuthoritativeSession();
+        }
     }
 
     public void Stop()

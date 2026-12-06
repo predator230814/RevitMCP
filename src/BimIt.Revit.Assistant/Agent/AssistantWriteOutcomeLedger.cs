@@ -81,7 +81,7 @@ internal sealed class AssistantWriteOutcomeLedger
         }
     }
 
-    public string? Peek(out int[] ids)
+    public string? Peek(out SeenNotice[] delivered)
     {
         lock (_gate)
         {
@@ -89,19 +89,26 @@ internal sealed class AssistantWriteOutcomeLedger
                 .Where(entry => entry.Epoch == _epoch && !entry.Seen)
                 .OrderBy(entry => entry.Sequence)
                 .ToArray();
-            ids = pending.Select(entry => entry.Id).ToArray();
-            return pending.Length == 0 ? null : AssistantWriteOutcomePrompt.Format(pending);
+            if (pending.Length == 0)
+            {
+                delivered = [];
+                return null;
+            }
+
+            var text = AssistantWriteOutcomePrompt.Format(pending, out var included);
+            delivered = pending.Take(included).Select(entry => new SeenNotice(entry.Id, entry.Sequence)).ToArray();
+            return text;
         }
     }
 
-    public void MarkSeen(IReadOnlyList<int> ids)
+    public void MarkSeen(IReadOnlyList<SeenNotice> delivered)
     {
         lock (_gate)
         {
-            foreach (var id in ids)
+            foreach (var notice in delivered)
             {
-                var entry = _entries.Values.FirstOrDefault(item => item.Id == id);
-                if (entry is not null && entry.Epoch == _epoch)
+                var entry = _entries.Values.FirstOrDefault(item => item.Id == notice.Id);
+                if (entry is not null && entry.Epoch == _epoch && entry.Sequence == notice.Sequence)
                 {
                     entry.Seen = true;
                 }
@@ -157,6 +164,8 @@ internal sealed class AssistantWriteOutcomeLedger
             Epoch = _epoch,
         };
     }
+
+    internal readonly record struct SeenNotice(int Id, int Sequence);
 
     internal sealed class Entry
     {

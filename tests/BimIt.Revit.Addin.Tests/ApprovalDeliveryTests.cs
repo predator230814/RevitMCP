@@ -38,7 +38,9 @@ public sealed class ApprovalDeliveryTests
         harness.Surface.Deliverable = true;
 
         var delivered = await harness.Present(first);
-        Assert.Equal(ApprovalPresentationDelivery.Delivered, delivered.Delivery);
+        Assert.Equal(ApprovalPresentationDelivery.Requested, delivered.Delivery);
+        harness.Ui.ConfirmDelivery(delivered.SessionRef);
+        Assert.Equal(ApprovalPresentationDelivery.Delivered, harness.Ui.Delivery);
         var before = harness.Surface.LastJson;
 
         var busy = await harness.Present(second);
@@ -46,7 +48,7 @@ public sealed class ApprovalDeliveryTests
         Assert.Null(busy.SessionRef);
         Assert.Equal(before, harness.Surface.LastJson);
         harness.Ui.ReportPreviewPresentation(busy, second, "doc-a");
-        Assert.Equal(("presentation_busy", second), harness.Publisher.Outcomes.Single());
+        Assert.Contains(("presentation_busy", second), harness.Publisher.Outcomes);
         Assert.Equal(ApprovalReviewStatus.AlreadyActive, harness.Controller.BeginReview(first, "doc-a", ControlledWriteIntentKind.GeneratedCSharpWrite).Status);
     }
 
@@ -71,9 +73,9 @@ public sealed class ApprovalDeliveryTests
         var harness = new Harness();
         var intent = harness.CreateIntent();
         harness.Surface.Deliverable = false;
-        await harness.Present(intent);
+        var started = await harness.Present(intent);
         harness.Surface.Deliverable = true;
-        harness.Ui.ConfirmDelivery();
+        harness.Ui.ConfirmDelivery(started.SessionRef);
         Assert.Equal(ApprovalPresentationDelivery.Delivered, harness.Ui.Delivery);
         Assert.Equal(("awaiting_approval", intent), harness.Publisher.Outcomes.Single());
 
@@ -114,6 +116,108 @@ public sealed class ApprovalDeliveryTests
         Assert.Contains("${escapeHtml(headingText)}", failure, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task A_ready_page_does_not_count_as_delivery_until_that_session_is_posted()
+    {
+        var harness = new Harness();
+        var intent = harness.CreateIntent();
+        harness.Surface.Deliverable = true;
+        var started = await harness.Present(intent);
+        Assert.Equal(ApprovalPresentationDelivery.Requested, started.Delivery);
+        harness.Ui.ConfirmDelivery("other-session");
+        Assert.Equal(ApprovalPresentationDelivery.Requested, harness.Ui.Delivery);
+        Assert.Empty(harness.Publisher.Outcomes);
+        harness.Ui.ConfirmDelivery(started.SessionRef);
+        Assert.Equal(ApprovalPresentationDelivery.Delivered, harness.Ui.Delivery);
+        Assert.Equal(("awaiting_approval", intent), harness.Publisher.Outcomes.Single());
+    }
+
+    [Fact]
+    public async Task A_document_change_clears_the_card_and_the_next_preview_starts()
+    {
+        var harness = new Harness();
+        var first = harness.CreateIntent();
+        var started = await harness.Present(first);
+        harness.Ui.ConfirmDelivery(started.SessionRef);
+
+        Assert.Equal(ApprovalObservation.Ended, harness.Provider.ObserveActiveDocument("doc-b"));
+        harness.Ui.ReconcileAuthoritativeSession();
+        Assert.Null(harness.Ui.Current);
+        Assert.Contains(("stale", first), harness.Publisher.Outcomes);
+
+        harness.Gate.DocumentId = "doc-b";
+        var second = harness.CreateIntent("doc-b");
+        var replacement = await harness.Present(second);
+        Assert.Equal(ApprovalReviewStatus.Started, replacement.Status);
+        Assert.Equal(replacement.SessionRef, harness.Ui.Current!.SessionRef);
+    }
+
+    [Fact]
+    public async Task An_expired_review_is_cleared_and_the_next_preview_starts()
+    {
+        var clock = new ManualTime();
+        var harness = new Harness(clock);
+        var first = harness.CreateIntent();
+        var started = await harness.Present(first);
+        harness.Ui.ConfirmDelivery(started.SessionRef);
+        clock.Advance(TimeSpan.FromMinutes(11));
+
+        var second = harness.CreateIntent();
+        var replacement = await harness.Present(second);
+        Assert.Equal(ApprovalReviewStatus.Started, replacement.Status);
+        Assert.Contains(("expired", first), harness.Publisher.Outcomes);
+        Assert.Equal(replacement.SessionRef, harness.Ui.Current!.SessionRef);
+    }
+
+    [Fact]
+    public async Task Closing_the_document_expires_the_card_without_a_new_preview()
+    {
+        var harness = new Harness();
+        var first = harness.CreateIntent();
+        var started = await harness.Present(first);
+        harness.Ui.ConfirmDelivery(started.SessionRef);
+        harness.Provider.ForgetDocument("doc-a");
+        harness.Store.ForgetDocument("doc-a");
+        harness.Ui.ReconcileAuthoritativeSession();
+        Assert.Null(harness.Ui.Current);
+        Assert.Contains(("expired", first), harness.Publisher.Outcomes);
+
+        harness.Gate.DocumentId = "doc-b";
+        var second = harness.CreateIntent("doc-b");
+        var replacement = await harness.Present(second);
+        Assert.Equal(ApprovalReviewStatus.Started, replacement.Status);
+    }
+
+    [Fact]
+    public async Task Reconciliation_during_apply_does_not_drop_the_recorded_decision()
+    {
+        var harness = new Harness();
+        var intent = harness.CreateIntent();
+        var started = await harness.Present(intent);
+        harness.Ui.ConfirmDelivery(started.SessionRef);
+        var calls = 0;
+        harness.Ui.BindGeneratedCSharpWriteApproveApply(new CallbackApply(() =>
+        {
+            calls++;
+            harness.Provider.ObserveActiveDocument(null);
+            harness.Ui.ReconcileAuthoritativeSession();
+            Assert.Equal(started.SessionRef, harness.Ui.Current?.SessionRef);
+        }));
+
+        var applied = harness.Ui.Dispatch(
+            "{\"type\":\"approveCurrent\",\"sessionRef\":\"" + started.SessionRef + "\"}",
+            "doc-a");
+        Assert.Equal(ApprovalUiDispatchKind.Applied, applied.Kind);
+        Assert.Equal(1, calls);
+        Assert.DoesNotContain(harness.Publisher.Outcomes, item => item.Outcome is "stale" or "expired");
+
+        var again = harness.Ui.Dispatch(
+            "{\"type\":\"approveCurrent\",\"sessionRef\":\"" + started.SessionRef + "\"}",
+            "doc-a");
+        Assert.Equal(ApprovalUiDispatchKind.Rejected, again.Kind);
+        Assert.Equal(1, calls);
+    }
+
     private static string RepoRoot()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
@@ -130,13 +234,40 @@ public sealed class ApprovalDeliveryTests
         throw new InvalidOperationException("Repository root was not found.");
     }
 
+    private sealed class ManualTime : TimeProvider
+    {
+        private long _timestamp;
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public override long GetTimestamp() => _timestamp;
+
+        public void Advance(TimeSpan by) => _timestamp += by.Ticks;
+    }
+
+    private sealed class CallbackApply : IGeneratedCSharpWriteApproveApply
+    {
+        private readonly Action _during;
+
+        public CallbackApply(Action during)
+        {
+            _during = during;
+        }
+
+        public GeneratedCSharpWriteApproveApplyResult ApplyApprovedLocally(string documentId, string intentRef, object revitApplication)
+        {
+            _during();
+            return GeneratedCSharpWriteApproveApplyResult.Ok(["ok"], "BIM-IT Generated C# Action", "Committed", new string('a', 64));
+        }
+    }
+
     private sealed class Harness
     {
-        public Harness()
+        public Harness(TimeProvider? clock = null)
         {
-            Store = new EphemeralWriteIntentStore();
-            var provider = new RevitLocalApprovalProviderStateMachine(Store, sessionRefFactory: () => "session-" + Guid.NewGuid().ToString("N"));
-            Controller = new RevitLocalApprovalInteractionController(Store, provider);
+            Store = new EphemeralWriteIntentStore(clock);
+            Provider = new RevitLocalApprovalProviderStateMachine(Store, sessionRefFactory: () => "session-" + Guid.NewGuid().ToString("N"));
+            Controller = new RevitLocalApprovalInteractionController(Store, Provider);
             Ui = new ApprovalUiRuntime();
             Surface = new DeliverySurface();
             Ui.RegisterPrimary(Surface);
@@ -149,6 +280,8 @@ public sealed class ApprovalDeliveryTests
 
         public EphemeralWriteIntentStore Store { get; }
 
+        public RevitLocalApprovalProviderStateMachine Provider { get; }
+
         public RevitLocalApprovalInteractionController Controller { get; }
 
         public ApprovalUiRuntime Ui { get; }
@@ -159,7 +292,7 @@ public sealed class ApprovalDeliveryTests
 
         public ScriptedGate Gate { get; }
 
-        public string CreateIntent()
+        public string CreateIntent(string documentId = "doc-a")
         {
             var preview = GeneratedWritePreviewBuilder.Build(
                 [new ObservedWriteObject { Kind = ObservedWriteKind.Element, Category = "Luminaires" }],
@@ -167,7 +300,7 @@ public sealed class ApprovalDeliveryTests
                 [],
                 null,
                 otherDocumentsUnchanged: true);
-            var created = Store.TryCreateGeneratedCSharpWrite("instance-a", "doc-a", new GeneratedCSharpWriteIntent
+            var created = Store.TryCreateGeneratedCSharpWrite("instance-a", documentId, new GeneratedCSharpWriteIntent
             {
                 Source = "return 1;",
                 SourceSha256 = new string('a', 64),
@@ -175,7 +308,7 @@ public sealed class ApprovalDeliveryTests
                 PolicyVersion = CompilerProtocol.GeneratedCSharpWritePolicyVersion,
                 Api = new RevitApiIdentity("RevitAPI", "26.5.10.0", "none", 1),
                 ChangeGeneration = 0,
-                Context = GeneratedWriteContextFixtures.Snapshot(),
+                Context = GeneratedWriteContextFixtures.Snapshot(documentId),
                 ExpectedAdded = 1,
                 ExpectedDeleted = 0,
                 ScriptResult = "{}",
@@ -219,18 +352,20 @@ public sealed class ApprovalDeliveryTests
     {
         public bool PrimarySucceeds { get; set; } = true;
 
+        public string DocumentId { get; set; } = "doc-a";
+
         public Task<ApprovalPresentationResult> InvokeAsync(
             CancellationToken cancellationToken,
             Func<string?, Func<bool>, Func<bool>, ApprovalPresentationResult> present)
         {
-            return Task.FromResult(present("doc-a", () => PrimarySucceeds, () => false));
+            return Task.FromResult(present(DocumentId, () => PrimarySucceeds, () => false));
         }
 
         public Task<ApprovalUiDispatchResult> DispatchAsync(
             CancellationToken cancellationToken,
             Func<object?, string?, ApprovalUiDispatchResult> dispatch)
         {
-            return Task.FromResult(dispatch(new object(), "doc-a"));
+            return Task.FromResult(dispatch(new object(), DocumentId));
         }
     }
 }

@@ -117,6 +117,11 @@ internal sealed class RevitLocalApprovalInteractionController
             && stored is not null;
     }
 
+    public bool SessionIsActive(string? sessionRef)
+    {
+        return _provider.HasActiveSession(sessionRef);
+    }
+
     private void FailClosed(string? sessionRef)
     {
         if (sessionRef is not null)

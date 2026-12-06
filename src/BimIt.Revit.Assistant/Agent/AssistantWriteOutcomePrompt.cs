@@ -16,8 +16,11 @@ internal static class AssistantWriteOutcomePrompt
         return string.IsNullOrEmpty(note) ? prompt : prompt + "\n\n" + note;
     }
 
-    public static string Format(IReadOnlyList<AssistantWriteOutcomeLedger.Entry> notices)
+    public const int MaxCharacters = 4_000;
+
+    public static string? Format(IReadOnlyList<AssistantWriteOutcomeLedger.Entry> notices, out int included)
     {
+        included = 0;
         var lines = new List<string>
         {
             "<bimit_write_outcome>",
@@ -26,11 +29,23 @@ internal static class AssistantWriteOutcomePrompt
         foreach (var notice in notices)
         {
             var summary = string.IsNullOrWhiteSpace(notice.Summary) ? "" : " " + notice.Summary.Trim();
-            lines.Add("- " + notice.Outcome + " intent " + notice.IntentRef + " document " + notice.DocumentId + "." + summary);
+            var line = "- " + notice.Outcome + " intent " + notice.IntentRef + " document " + notice.DocumentId + "." + summary;
+            var candidate = string.Join("\n", lines.Append(line).Append("</bimit_write_outcome>"));
+            if (candidate.Length > MaxCharacters)
+            {
+                break;
+            }
+
+            lines.Add(line);
+            included++;
+        }
+
+        if (included == 0)
+        {
+            return null;
         }
 
         lines.Add("</bimit_write_outcome>");
-        var text = string.Join("\n", lines);
-        return text.Length <= 4_000 ? text : text[..4_000];
+        return string.Join("\n", lines);
     }
 }

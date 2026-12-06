@@ -70,6 +70,7 @@ internal sealed class RevitLocalApprovalPresentationAdapter
     {
         _ui.ReleaseUndelivered();
         var review = _controller.BeginReview(intentRef, activeDocumentId, expectedKind);
+        _ui.ReconcileAuthoritativeSession();
         if (review.Status is not (ApprovalReviewStatus.Started or ApprovalReviewStatus.AlreadyActive)
             || review.RenderModel is not { } model)
         {

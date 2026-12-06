@@ -223,7 +223,7 @@ public sealed class IntentStoreLifecycleTests
         var closing = Slice(adapters, "private DetachedDocumentState DetachDocument(", "internal static bool ApplySuccessfulDocumentClose");
         var identityDetach = closing.IndexOf("_identity.TryDetach(document, out var documentId)", StringComparison.Ordinal);
         var parameterDetach = closing.IndexOf("_parameterRefs.TryDetach(document, out var parameterRefs)", StringComparison.Ordinal);
-        var forgetStart = closing.IndexOf("forget: () => ApplySuccessfulDocumentClose(", StringComparison.Ordinal);
+        var forgetStart = closing.IndexOf("forget: () =>", StringComparison.Ordinal);
         var restoreStart = closing.IndexOf("restore: () =>", StringComparison.Ordinal);
         Assert.True(identityDetach >= 0 && identityDetach < parameterDetach && parameterDetach < forgetStart && forgetStart < restoreStart);
         var forget = closing[forgetStart..restoreStart];

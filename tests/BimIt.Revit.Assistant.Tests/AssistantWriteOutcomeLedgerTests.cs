@@ -62,6 +62,62 @@ public sealed class AssistantWriteOutcomeLedgerTests
     }
 
     [Fact]
+    public void An_overflowing_batch_marks_only_the_complete_notices_that_fit()
+    {
+        var ledger = new AssistantWriteOutcomeLedger("instance-a");
+        var summary = new string('x', 500);
+        for (var index = 1; index <= 12; index++)
+        {
+            Assert.True(ledger.Accept("instance-a", Payload(false, Notice(index, "applied_verified", "intent-" + index.ToString("00"), summary))));
+        }
+
+        var first = ledger.Peek(out var firstIds);
+        Assert.NotNull(first);
+        Assert.True(first!.Length <= AssistantWriteOutcomePrompt.MaxCharacters);
+        Assert.EndsWith("</bimit_write_outcome>", first, StringComparison.Ordinal);
+        Assert.InRange(firstIds.Length, 1, 11);
+        Assert.DoesNotContain("intent-12", first, StringComparison.Ordinal);
+        ledger.MarkSeen(firstIds);
+
+        var second = ledger.Peek(out var secondIds);
+        Assert.NotNull(second);
+        Assert.Contains("intent-12", second, StringComparison.Ordinal);
+        Assert.DoesNotContain(secondIds.Select(item => item.Sequence), sequence => firstIds.Any(item => item.Sequence == sequence));
+    }
+
+    [Fact]
+    public void An_outcome_that_changes_between_peek_and_mark_seen_stays_unseen()
+    {
+        var ledger = new AssistantWriteOutcomeLedger("instance-a");
+        ledger.Accept("instance-a", Payload(false, Notice(1, "awaiting_approval", "intent-1")));
+        var first = ledger.Peek(out var seen);
+        Assert.Contains("awaiting_approval", first, StringComparison.Ordinal);
+        ledger.Accept("instance-a", Payload(false, Notice(2, "applied_verified", "intent-1")));
+        ledger.MarkSeen(seen);
+
+        var second = ledger.Peek(out _);
+        Assert.Contains("applied_verified", second, StringComparison.Ordinal);
+        Assert.DoesNotContain("awaiting_approval", second, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void New_chat_keeps_a_historical_busy_notice_and_drops_a_terminal_one()
+    {
+        var ledger = new AssistantWriteOutcomeLedger("instance-a");
+        ledger.Accept("instance-a", Payload(false,
+            Notice(1, "presentation_busy", "intent-busy"),
+            Notice(2, "applied_verified", "intent-done")));
+        ledger.Peek(out var seen);
+        ledger.MarkSeen(seen);
+        ledger.OnNewChat();
+
+        var note = ledger.Peek(out _);
+        Assert.Contains("presentation_busy", note, StringComparison.Ordinal);
+        Assert.Contains("intent-busy", note, StringComparison.Ordinal);
+        Assert.DoesNotContain("applied_verified", note, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void The_wire_round_trips_and_rejects_an_unknown_outcome()
     {
         var json = ControlledWriteOutcomeWire.Serialize(
@@ -82,8 +138,8 @@ public sealed class AssistantWriteOutcomeLedgerTests
         return ControlledWriteOutcomeWire.Serialize(notices, snapshot);
     }
 
-    private static ControlledWriteOutcomeWire.ControlledWriteOutcomeNotice Notice(int sequence, string outcome, string intent)
+    private static ControlledWriteOutcomeWire.ControlledWriteOutcomeNotice Notice(int sequence, string outcome, string intent, string? summary = null)
     {
-        return new ControlledWriteOutcomeWire.ControlledWriteOutcomeNotice(sequence, outcome, intent, "doc-a", null);
+        return new ControlledWriteOutcomeWire.ControlledWriteOutcomeNotice(sequence, outcome, intent, "doc-a", summary);
     }
 }

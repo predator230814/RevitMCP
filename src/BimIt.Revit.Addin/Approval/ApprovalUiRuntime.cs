@@ -113,15 +113,9 @@ internal sealed class ApprovalUiRuntime
             return false;
         }
 
-        if (_primary is IApprovalDeliveryTarget target && target.IsDeliverable)
+        if (_primary is not IApprovalDeliveryTarget target || target.IsDeliverable)
         {
-            _delivery = ApprovalPresentationDelivery.Delivered;
-            PublishOutcome("awaiting_approval", null);
-            return false;
-        }
-
-        if (_primary is not IApprovalDeliveryTarget)
-        {
+            // A page that can receive messages has not accepted this session.
             return false;
         }
 
@@ -129,9 +123,15 @@ internal sealed class ApprovalUiRuntime
         return true;
     }
 
-    public void ConfirmDelivery()
+    public void ConfirmDelivery(string? sessionRef)
     {
         if (_stopped || _current is null || _presentedOn != ApprovalPresentationRole.Primary)
+        {
+            return;
+        }
+
+        if (string.IsNullOrEmpty(sessionRef)
+            || !string.Equals(_current.SessionRef, sessionRef, StringComparison.Ordinal))
         {
             return;
         }
@@ -143,6 +143,30 @@ internal sealed class ApprovalUiRuntime
 
         _delivery = ApprovalPresentationDelivery.Delivered;
         PublishOutcome("awaiting_approval", null);
+    }
+
+    /// <summary>
+    /// Drops a card whose session the provider no longer holds.
+    /// An apply already in flight stays with that apply.
+    /// </summary>
+    public void ReconcileAuthoritativeSession()
+    {
+        if (_stopped || _current is null || _controller is null)
+        {
+            return;
+        }
+
+        if (Volatile.Read(ref _actionInFlight) != 0 || Volatile.Read(ref _generatedWriteApplyStarted) != 0)
+        {
+            return;
+        }
+
+        if (_controller.SessionIsActive(_current.SessionRef))
+        {
+            return;
+        }
+
+        EndPending(_controller.IntentIsLive(_presentedIntentRef) ? "stale" : "expired");
     }
 
     public void FailDelivery()
@@ -517,13 +541,11 @@ internal sealed class ApprovalUiRuntime
             return false;
         }
 
-        target.Publish(json);
         _presentedOn = role;
-        _delivery = role == ApprovalPresentationRole.Primary
-            && target is IApprovalDeliveryTarget delivery
-            && !delivery.IsDeliverable
+        _delivery = role == ApprovalPresentationRole.Primary && target is IApprovalDeliveryTarget
             ? ApprovalPresentationDelivery.Requested
             : ApprovalPresentationDelivery.Delivered;
+        target.Publish(json);
         return true;
     }
 
