@@ -194,3 +194,13 @@ Committed HEAD at the start of the live pass: `b991230f93f870aa261e98298b880205a
 | NL-1 on the committed build | After Retry, the next person-started turn distinguished the preview that was not shown from `applied_verified`, and did not treat `applied_verified` as the current model. It also described a historical `presentation_busy` notice as a card still waiting while the pane was the normal page. | PARTIAL; prompt wording fixed in source, not retested after the rebuild |
 | First open, rebuilt binaries | Instance `903eea13-4552-48a9-873b-cadfecd53436`, document `b7203c47-da0d-476d-b520-87f25eca0239`, journal `journal.0074.txt`, PID 42752. The Assistant was not opened first. Preview intent `94474df92fae07fdfa1bf16ffaf5b34a7b8b9501e084b58d753fa8b34cac883b` returned `Requested`, rolled back, 0 created, 0 modified, 0 deleted, active view SYNCHRONISATION, empty selection. The card `Carte au premier affichage` was visible without Diagnostics. | PASS |
 | Zero-impact Undo sentence | Approve of that card titled the result `Modification appliquée`. It verified the created and deleted counts, said modified elements, categories, and parameter values are not verified, observed 0 created and 0 deleted, and said Revit may not offer Undo. The Undo menu had no `BIM-IT Generated C# Action`. | PASS |
+
+### Review follow-up (automated, live not run)
+
+Tech Lead review of `6f78c23740ed888f3d4f443a2c9d44abeee8e941` left three reliability findings. The follow-up keeps Bridge protocol 31, read policy 3, write policy 5, and 26 MCP tools.
+
+- Presentation reconciles with the provider session on expiry, document change, and document close, publishes `expired` or `stale`, and clears the obsolete card before the next preview. A ready page does not count as delivery until the posted snapshot contains that session. An apply already in flight is not cleared.
+- The outcome prompt includes only complete notices within 4000 characters and marks only those versions seen. A notice that changes between the read and the mark stays unseen.
+- The add-in outcome log uses the same rank rule as the Assistant ledger, so a delayed presentation notice cannot overwrite a terminal outcome in a later snapshot. An acknowledgement is sent only for an accepted payload. A flush that overlaps another is queued, not dropped.
+
+Targeted live regression of the approval lifecycle and NL-1 for this follow-up has not been run. NL-2, LIMIT-1, and the 5000-id census stay open.

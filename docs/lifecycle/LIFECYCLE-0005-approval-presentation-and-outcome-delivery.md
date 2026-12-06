@@ -44,6 +44,10 @@ A delivered review stays the active session when the pane is hidden or shown aga
 
 The first time the pane is created, an approval show sets the open request before `Show()`, and attaching the pane host honors an open request that is already set. A `pageReady` message that arrives before navigation has completed is dropped. When navigation completes, the host posts the current snapshot again, including a review requested before the first open.
 
+The page being able to receive messages is not delivery. Delivery is recorded only when a posted snapshot contains that review's session. A different session in the snapshot does not confirm the current review.
+
+When the provider drops its active session because the intent expired, the active document changed, or the document closed, presentation publishes `expired` if the intent is no longer live and `stale` if it is, then clears the card. The next preview is not rejected by that obsolete render model. A session the provider still holds stays. An apply already in flight is left to finish once.
+
 If the Assistant surface fails initialization while it is the presented target, the session ends with no decision. The intent stays eligible for a new preview.
 
 ## 3. An undelivered review does not block the next one
@@ -74,6 +78,8 @@ Notices are ordered by a monotonic sequence. A duplicate sequence is ignored. A 
 New Chat drops terminal notices (ranks 5 and 6) and keeps a still-pending review so the new conversation can see it. A provider session that is recreated after a timeout marks the current notices unseen, because that session no longer has the earlier turn. Assistant process restart takes a snapshot from the Addin on hello.
 
 `presentation_busy` and `presentation_unavailable` record that a preview was not shown at that moment. They do not mean a card is open now. Only the latest `awaiting_approval` notice means a card is still waiting.
+
+The add-in log uses the same rank rule as the Assistant ledger. A delayed lower-rank notice does not replace a newer outcome, including in a later snapshot. The prompt stays within 4000 characters and contains only whole notices. Only those exact versions are marked seen. Notices that did not fit, and a version that changed after it was read, stay for a later turn. An acknowledgement is sent only after the Assistant accepts the payload. A flush that starts while another is sending is kept and runs after it.
 
 `applied_verified` means the apply transaction committed and the created and deleted counts matched the preview census. It does not prove the same modified elements or parameter values. It is not the current model after Undo or a later edit. The existing current-state freshness note stays in force.
 
