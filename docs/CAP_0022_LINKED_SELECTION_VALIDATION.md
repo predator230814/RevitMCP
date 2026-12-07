@@ -6,7 +6,8 @@
 - Capabilities: [CAP-0010](capabilities/CAP-0010-revit-get-selection.md), [CAP-0020](capabilities/CAP-0020-bounded-generated-csharp-read.md), [CAP-0022](capabilities/CAP-0022-revit-ui-interact.md)
 - API evidence: [LINKED_MODEL_REVIT_API_PROBES.md](LINKED_MODEL_REVIT_API_PROBES.md)
 - Revit: 2026.5 (26.5.10.38), a detached MEP-host model with two instances of one architecture link (identical linked `UniqueId` values).
-- Method: our own MCP Server driven over stdio by `tools/validation/RevitMCP.McpCall` (a development harness, not product code and not shipped). pyRevit was used only as a development-time API probe, never at runtime. BIM-IT Assistant validation is listed under "Not yet validated".
+- Method: our own MCP Server driven over stdio by `tools/validation/RevitMCP.McpCall` (a development harness, not product code and not shipped). pyRevit was used only as a development-time API probe, never at runtime.
+- Status at finalization (2026-12-07): the selection validation below is complete and passed. Live execution of generated C# (read policy 3 and policy 6) was **not** validated; see "Blocker". Remaining live checks are deferred by Product Owner decision.
 
 This record is updated as the validation progresses. Rows marked PASS describe what was observed in the session; raw tool output for cases 1 to 9 is in the Block C1 agent transcript, not reproduced here. Nothing here is a claim beyond them.
 
@@ -43,16 +44,35 @@ The Add-in builds for Revit 2025, 2026 and 2027 with 0 errors. GitHub CI at `885
 
 On the Product Owner's machine, one or two `BimIt.Revit.Compiler.Tests` cases that start the packaged `BimIt.Revit.CompilerHost.exe` intermittently time out or return an unexpected metadata message. Observed: `CompilerPolicyNumberCompatibilityTests.Addin_rejects_a_compiler_host_that_answers_with_a_historical_policy` (a "compiler host timed out" message instead of a metadata mismatch), `CompilerHostSliceTests.Supported_identity_reaches_the_client` and `Success_metadata_is_verified`. A different case fails on each run, they fail the same way on the committed baseline `921685c` with this slice's changes stashed, and a clean re-run passes (170 of 170, then 174 of 174). They are process start-up timing under load (the host has 5 s budgets in those cases), not a policy defect. No test was weakened, skipped or changed for this. GitHub CI is green. If it recurs, run the Compiler suite alone before concluding anything.
 
-## Not yet validated (planned, one test at a time with the Product Owner)
+## Blocker: live generated C# execution (policy 3 and policy 6) did not run
 
-- Read policy 6 live: `revit_run_csharp_query` on a protocol 32 connection calling `linkedElementRef` for a linked wall in both link instances, then selecting the returned refs with `revit_ui_interact`.
+**Not validated. No successful live execution of generated C# was obtained in this block, under either policy. The root cause was not established.**
+
+Observed on 2026-12-07 with the Release build of this branch (HEAD `411bd4c`) and Revit 2026.5 (26.5.10.38), the add-in registered at protocol 32:
+
+- Every `revit_run_csharp_query` call, including the trivial source `return 1;`, returned `CSHARP_QUERY_COMPILER_FAILED` after 200 to 560 ms, with an empty `source_sha256` in the error details. The same happened through our MCP Server (negotiated protocol 32) and through a typed Bridge client that advertised only protocol 31.
+- The error details carried `policy_version` 6 on protocol 32 connections and 3 on the connection pinned to protocol 31. This shows which policy the add-in selected for each negotiated protocol. It is **not** a validation of policy 3 or 6 execution, because no source compiled or ran.
+- Outside Revit, the packaged `BimIt.Revit.CompilerHost.exe` from the same build compiled `return 1;` successfully (outcome `success`) under both policy 3 and policy 6, against this machine's `RevitAPI.dll` 26.5.10.0, on .NET 10 and on .NET 8.0.34.
+- Windows Code Integrity (audit mode) logged `Revit.exe` creating the host process image. No enforced block, Defender or ASR event was found. A temporary logging wrapper placed in front of the host (since removed) recorded nothing, so the cause of the in-Revit failure is **unknown**. This record does not claim a cause.
+- Generated C# was validated on this workstation in earlier PRs (Product Owner statement), so a regression in this branch has **not** been excluded. A comparison against the PR #147 baseline (`41bcac2`) in the same environment was prepared (baseline built in a separate worktree) but was **not run**: the Product Owner stopped live testing before Revit was restarted with it.
+
+Automated coverage of policy 6 is unaffected: Compiler tests compile and execute policy 6 sources against the test stub (including `linkedElementRef` and `elementRef` ownership), Addin tests cover the kernel, helper and per-protocol policy selection, Bridge tests cover protocol 32 to policy 6 and 31 to policy 3, and Server tests cover the schema.
+
+Environment after the investigation (verified): the dev add-in manifest was restored to its original path, the baseline worktree was removed, the packaged host is the original (SHA-256 `291A5B26081C29FCD83645D1E5B5C6E8DDEC5B07E4D1A0FD60DC591DD6D5E402`, equal to the build output), and no shim, renamed host or diagnostic tool remains. No Defender, Fortinet, EDR or security setting, and no process privilege, was changed.
+
+## Deferred (Product Owner decision 2026-12-07)
+
+These were not run and are not claimed:
+
+- Read policy 6 live: `linkedElementRef` for a linked wall in both link instances and the round trip into `revit_ui_interact` `linked_element_refs`; `elementRef` returning `element-ref-foreign-document` for a linked element; protocol 31 with a policy 3 source returning `policy_version` 3.
 - Room and structural-element cases, and representative MEP coordination workflows.
-- The BIM-IT Assistant: linked selection analysis then select, mixed select, the refusal reasons shown to the person.
-- Link unload, reload and replacement: targeted final validation in a disposable detached model only, with explicit Product Owner approval at that time. Never a repeat of the `SetReferences` wrong-document crash.
+- The BIM-IT Assistant with linked selections.
+- Link unload, reload and replacement, including confirming that an old reference is refused before `SetReferences` when the linked source changes. Automated resolver tests cover `link_not_loaded` and `link_source_changed`; no live proof exists. Any future run is a disposable detached model with explicit approval, never a repeat of the `SetReferences` wrong-document crash.
 
 ## Limitations
 
 - Faces, edges and subelements of linked elements, and nested links, are outside C1. They are classified and refused by automated tests and the probe evidence. Live selection of a linked face was not verified (Product Owner decision 2026-12-07).
 - Handles live for the Add-in process. After a Revit restart, a stored linked reference is `link_not_found`.
+- Because live generated C# did not run, `linkedElementRef` and the host-bound `elementRef` are verified by automated tests only. Policy 6 must not be described as live-validated.
 - Mixed `SetReferences` was verified live on Revit 2026.5 only. Revit 2025 and 2027 builds compile and are covered by automated tests, not run.
 - A linked-only `select` result reports `linked_unique_count` but not the number of linked references requested, so a duplicate in the linked list is visible only as a smaller count.

@@ -94,6 +94,10 @@ Negative or open:
 - Linked faces, edges, nested links and linked types are classified and refused, not selectable. Live selection of a linked face was not verified: the Product Owner accepted it out of C1 scope.
 - `SetReferences` for a mixed selection is verified by a live test on Revit 2026.5 only. Revit 2025 and 2027 builds compile but are not run.
 
+### Validation status (2026-12-07)
+
+Whole-element linked select and read were validated live. Read policy 6 live execution, the Assistant with linked selections, and link unload, reload and replacement were not validated and are deferred. A generated-C# execution blocker on the validation machine is recorded, with no established cause, in [CAP_0022_LINKED_SELECTION_VALIDATION.md](../CAP_0022_LINKED_SELECTION_VALIDATION.md). This ADR stays Proposed.
+
 ## Non-goals
 
 Linked mutation, nested links, linked faces and edges as targets, agents loading, unloading or modifying links, a geometry or clash engine, approval redesign, additional providers, and the generated-write context extension (C2).
