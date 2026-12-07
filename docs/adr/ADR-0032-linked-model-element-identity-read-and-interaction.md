@@ -96,7 +96,7 @@ Negative or open:
 
 ### Validation status (2026-12-07)
 
-Whole-element linked select and read were validated live. Read policy 6 live execution, the Assistant with linked selections, and link unload, reload and replacement were not validated and are deferred. A generated-C# execution blocker on the validation machine is recorded, with no established cause, in [CAP_0022_LINKED_SELECTION_VALIDATION.md](../CAP_0022_LINKED_SELECTION_VALIDATION.md). This ADR stays Proposed.
+Whole-element linked select and read were validated live. Read policy 6 live execution, the Assistant with linked selections, and link unload, reload and replacement were not validated and are deferred. A generated-C# execution blocker is recorded in [CAP_0022_LINKED_SELECTION_VALIDATION.md](../CAP_0022_LINKED_SELECTION_VALIDATION.md): the production compile entry passed the policy number as the compiler timeout. That call is fixed. Live execution after the fix was not run. This ADR stays Proposed.
 
 ## Non-goals
 

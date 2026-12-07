@@ -38,7 +38,7 @@ Commit `885a6f0` (CAP-0022 linked select) and `11c9aad` (read policy 6). Debug, 
 | Server | 731 | 0 |
 | Assistant | 401 | 0 |
 
-The Add-in builds for Revit 2025, 2026 and 2027 with 0 errors. GitHub CI at `885a6f0` was green (5/5).
+The Add-in builds for Revit 2025, 2026 and 2027 with 0 errors. GitHub CI at `885a6f0` was green (5/5). After the compile-entry fix, the Compiler suite is 176 (the two `ReadPolicyCompilationEntryTests` cases) and the Add-in suite is 1122, both with no failures.
 
 ## Known local test issue: CompilerHost process tests
 
@@ -46,15 +46,15 @@ On the Product Owner's machine, one or two `BimIt.Revit.Compiler.Tests` cases th
 
 ## Blocker: live generated C# execution (policy 3 and policy 6) did not run
 
-**Not validated. No successful live execution of generated C# was obtained in this block, under either policy. The root cause was not established.**
+**Not validated. No successful live execution of generated C# was obtained in this block, under either policy. The call-site defect below was identified afterwards by review. The fix has not been run in Revit, so this record does not claim live execution.**
 
 Observed on 2026-12-07 with the Release build of this branch (HEAD `411bd4c`) and Revit 2026.5 (26.5.10.38), the add-in registered at protocol 32:
 
 - Every `revit_run_csharp_query` call, including the trivial source `return 1;`, returned `CSHARP_QUERY_COMPILER_FAILED` after 200 to 560 ms, with an empty `source_sha256` in the error details. The same happened through our MCP Server (negotiated protocol 32) and through a typed Bridge client that advertised only protocol 31.
-- The error details carried `policy_version` 6 on protocol 32 connections and 3 on the connection pinned to protocol 31. This shows which policy the add-in selected for each negotiated protocol. It is **not** a validation of policy 3 or 6 execution, because no source compiled or ran.
-- Outside Revit, the packaged `BimIt.Revit.CompilerHost.exe` from the same build compiled `return 1;` successfully (outcome `success`) under both policy 3 and policy 6, against this machine's `RevitAPI.dll` 26.5.10.0, on .NET 10 and on .NET 8.0.34.
-- Windows Code Integrity (audit mode) logged `Revit.exe` creating the host process image. No enforced block, Defender or ASR event was found. A temporary logging wrapper placed in front of the host (since removed) recorded nothing, so the cause of the in-Revit failure is **unknown**. This record does not claim a cause.
-- Generated C# was validated on this workstation in earlier PRs (Product Owner statement), so a regression in this branch has **not** been excluded. A comparison against the PR #147 baseline (`41bcac2`) in the same environment was prepared (baseline built in a separate worktree) but was **not run**: the Product Owner stopped live testing before Revit was restarted with it.
+- The error details carried `policy_version` 6 on protocol 32 connections and 3 on the connection pinned to protocol 31. That value is the policy the service was asked for. It is **not** evidence that the compiler ran that policy, and it is **not** a validation of policy 3 or 6 execution.
+- **Identified defect (Tech Lead review of `6a3dd98`).** `CSharpQueryCompilationService.Compile(string, int)` passed `readPolicyVersion` as the fourth argument of an overload whose fourth argument is `timeoutMilliseconds`, and that overload always compiles policy 3. A protocol 32 call therefore gave the compiler host a 6 ms timeout and a policy 3 request; a protocol 31 call gave it 3 ms and policy 3. The empty `source_sha256` is what that client returns when the host produces no accepted response. The call now uses the five-argument overload with `timeoutMilliseconds: CompilerProtocol.TimeoutMilliseconds` (30 s) and `readPolicyVersion:` set to the requested policy. `ReadPolicyCompilationEntryTests` covers that production entry for policy 3 and policy 6. Live execution after this fix was not run.
+- Outside Revit, the packaged `BimIt.Revit.CompilerHost.exe` from the `411bd4c` build compiled `return 1;` successfully (outcome `success`) under both policy 3 and policy 6, against this machine's `RevitAPI.dll` 26.5.10.0, on .NET 10 and on .NET 8.0.34. That did not exercise the Add-in call site above.
+- Windows Code Integrity (audit mode) logged `Revit.exe` creating the host process image. No enforced block, Defender or ASR event was found. The comparison against the PR #147 baseline was not run; the Product Owner stopped live testing before Revit was restarted with it. The defect is in this branch's call site, which did not exist on that baseline.
 
 Automated coverage of policy 6 is unaffected: Compiler tests compile and execute policy 6 sources against the test stub (including `linkedElementRef` and `elementRef` ownership), Addin tests cover the kernel, helper and per-protocol policy selection, Bridge tests cover protocol 32 to policy 6 and 31 to policy 3, and Server tests cover the schema.
 

@@ -112,7 +112,12 @@ internal sealed class CSharpQueryCompilationService : ICSharpQueryCompiler
     /// <summary>Compile under read policy 3 or 6 (ADR-0032). Any other number fails closed.</summary>
     public CSharpQueryCompilation Compile(string source, int readPolicyVersion)
     {
-        return Compile(source, LoadedRevitApi.FromCurrentProcess(), typeof(CSharpQueryCompilationService).Assembly.Location, readPolicyVersion);
+        return Compile(
+            source,
+            LoadedRevitApi.FromCurrentProcess(),
+            typeof(CSharpQueryCompilationService).Assembly.Location,
+            timeoutMilliseconds: CompilerProtocol.TimeoutMilliseconds,
+            readPolicyVersion: readPolicyVersion);
     }
 
     public CSharpQueryCompilation Compile(string source, LoadedRevitApi api, string productAssemblyLocation)
