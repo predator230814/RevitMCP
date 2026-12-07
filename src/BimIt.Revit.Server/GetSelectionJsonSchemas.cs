@@ -17,7 +17,8 @@ internal static class GetSelectionJsonSchemas
               "default": 25,
               "minimum": 1,
               "maximum": 100
-            }
+            },
+            "include_linked": { "type": ["boolean", "null"] }
           }
         }
         """);
@@ -44,6 +45,26 @@ internal static class GetSelectionJsonSchemas
               "type": "array",
               "maxItems": 100,
               "items": { "type": "string" }
+            },
+            "linked": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["selection_kind", "selected_count", "truncated", "linked_element_refs", "unsupported_count", "unsupported_reasons"],
+              "properties": {
+                "selection_kind": { "type": "string", "enum": ["empty", "host", "linked", "mixed"] },
+                "selected_count": { "type": "integer", "minimum": 0 },
+                "truncated": { "type": "boolean" },
+                "linked_element_refs": {
+                  "type": "array",
+                  "maxItems": 100,
+                  "items": { "type": "string" }
+                },
+                "unsupported_count": { "type": "integer", "minimum": 0 },
+                "unsupported_reasons": {
+                  "type": "object",
+                  "additionalProperties": { "type": "integer", "minimum": 1 }
+                }
+              }
             }
           }
         }

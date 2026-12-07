@@ -49,6 +49,33 @@ public static class UiInteractTargetReasons
 
     /// <summary>The reference is an element type, which is not a selectable model or annotation instance.</summary>
     public const string ElementType = "element_type";
+
+    /// <summary>A linked-element reference (<c>le1.</c>) was passed in the host-only <c>element_refs</c>. Use <c>linked_element_refs</c>.</summary>
+    public const string LinkedRefInElementRefs = "linked_ref_in_element_refs";
+
+    /// <summary>A <c>linked_element_refs</c> value is not a well-formed linked-element reference.</summary>
+    public const string LinkedRefMalformed = "linked_ref_malformed";
+
+    /// <summary>The link handle is unknown to this Revit session, or was issued for another host document.</summary>
+    public const string LinkNotFound = "link_not_found";
+
+    /// <summary>The link instance still exists but has no loaded linked document.</summary>
+    public const string LinkNotLoaded = "link_not_loaded";
+
+    /// <summary>The linked document is no longer the source the reference was issued for (replaced, or saved again).</summary>
+    public const string LinkSourceChanged = "link_source_changed";
+
+    /// <summary>The element no longer exists in the linked document.</summary>
+    public const string LinkedElementNotFound = "linked_element_not_found";
+
+    /// <summary>The linked element is an element type.</summary>
+    public const string LinkedElementType = "linked_element_type";
+
+    /// <summary>The linked element is a link instance of the linked model (nested links are out of scope).</summary>
+    public const string LinkedNestedLink = "linked_nested_link";
+
+    /// <summary>Revit cannot produce a selectable reference for the linked element.</summary>
+    public const string LinkedReferenceUnavailable = "linked_reference_unavailable";
 }
 
 /// <summary>
@@ -80,6 +107,14 @@ public sealed class UiInteractRequest
 
     [JsonPropertyName("element_refs")]
     public IReadOnlyList<string?>? ElementRefs { get; init; }
+
+    /// <summary>
+    /// ADR-0032, protocol 32. Whole elements of loaded top-level Revit links, as ADR-0032 linked-element references.
+    /// Never mixed into <see cref="ElementRefs"/>. Accepted by <c>select</c> only.
+    /// </summary>
+    [JsonPropertyName("linked_element_refs")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string?>? LinkedElementRefs { get; init; }
 }
 
 public sealed class UiInteractContext
@@ -142,4 +177,28 @@ public sealed class UiInteractResult
     /// </summary>
     [JsonPropertyName("document_changed")]
     public required bool DocumentChanged { get; init; }
+
+    /// <summary>
+    /// ADR-0032. Distinct linked-element references in the request, after de-duplication. Present only when the
+    /// request carried <c>linked_element_refs</c>.
+    /// </summary>
+    [JsonPropertyName("linked_unique_count")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? LinkedUniqueCount { get; init; }
+
+    /// <summary>
+    /// ADR-0032. Whole linked elements selected, read back from <c>Selection.GetReferences()</c>. Present when the
+    /// request carried <c>linked_element_refs</c> or the previous selection held linked-model references.
+    /// </summary>
+    [JsonPropertyName("linked_selected_count")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? LinkedSelectedCount { get; init; }
+
+    /// <summary>
+    /// ADR-0032. Linked-model references (whole elements and unsupported subelements) that were selected before the
+    /// call. Present when the request carried <c>linked_element_refs</c> or that count is not zero.
+    /// </summary>
+    [JsonPropertyName("previous_linked_selected_count")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? PreviousLinkedSelectedCount { get; init; }
 }

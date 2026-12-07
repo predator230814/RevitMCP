@@ -3,6 +3,7 @@ using Autodesk.Revit.UI;
 using BimIt.Revit.Addin.Execution;
 using BimIt.Revit.Addin.Identity;
 using BimIt.Revit.Addin.Inspection;
+using BimIt.Revit.Addin.LinkedModel;
 using BimIt.Revit.Bridge;
 using BimIt.Revit.Contracts;
 
@@ -13,12 +14,15 @@ internal sealed class RevitGetSelectionService : IRevitGetSelectionService
     private readonly RevitExecutionDispatcher _dispatcher;
     private readonly BridgeInstanceMetadata _metadata;
     private readonly OpenDocumentIdentityService _identity;
+    private readonly LinkedHandleRegistry _linkedHandles;
 
     public RevitGetSelectionService(
         RevitExecutionDispatcher dispatcher,
         BridgeInstanceMetadata metadata,
-        OpenDocumentIdentityService identity)
+        OpenDocumentIdentityService identity,
+        LinkedHandleRegistry? linkedHandles = null)
     {
+        _linkedHandles = linkedHandles ?? LinkedHandleRegistry.Shared;
         ArgumentNullException.ThrowIfNull(dispatcher);
         ArgumentNullException.ThrowIfNull(metadata);
         ArgumentNullException.ThrowIfNull(identity);
@@ -95,6 +99,18 @@ internal sealed class RevitGetSelectionService : IRevitGetSelectionService
         }
 
         var shaped = GetSelectionShaper.Shape(resolved, request.Limit);
+        LinkedSelectionInfo? linked = null;
+        if (request.IncludeLinked)
+        {
+            // ADR-0032: linked children are not in GetElementIds(). They are read through RevitLinkedSelection
+            // and never placed in the host-only element_refs array.
+            var resolver = new LinkedElementResolver(_linkedHandles, new RevitLinkedModelProbe(document, documentId));
+            linked = LinkedSelectionShaper.Shape(
+                shaped.SelectedCount,
+                RevitLinkedSelection.Read(uiDocument, resolver),
+                request.Limit);
+        }
+
         return new GetSelectionResult
         {
             Context = new GetSelectionContext
@@ -104,7 +120,8 @@ internal sealed class RevitGetSelectionService : IRevitGetSelectionService
             },
             SelectedCount = shaped.SelectedCount,
             Truncated = shaped.Truncated,
-            ElementRefs = shaped.ElementRefs
+            ElementRefs = shaped.ElementRefs,
+            Linked = linked
         };
     }
 }

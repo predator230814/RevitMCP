@@ -3,7 +3,7 @@ using BimIt.Revit.Contracts;
 
 namespace BimIt.Revit.Addin.Inspection;
 
-internal readonly record struct ValidatedGetSelectionRequest(string? DocumentId, int Limit);
+internal readonly record struct ValidatedGetSelectionRequest(string? DocumentId, int Limit, bool IncludeLinked = false);
 
 internal static class GetSelectionRequestValidator
 {
@@ -23,6 +23,6 @@ internal static class GetSelectionRequestValidator
                 "The selection request is invalid.");
         }
 
-        return new ValidatedGetSelectionRequest(request.DocumentId, limit);
+        return new ValidatedGetSelectionRequest(request.DocumentId, limit, request.IncludeLinked == true);
     }
 }

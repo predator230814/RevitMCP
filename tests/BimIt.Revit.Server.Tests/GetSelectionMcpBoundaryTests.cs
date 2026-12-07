@@ -17,7 +17,7 @@ public sealed class GetSelectionMcpBoundaryTests
         Assert.False(input.GetProperty("additionalProperties").GetBoolean());
         Assert.False(input.TryGetProperty("required", out _));
         Assert.Equal(
-            new[] { "instance_id", "document_id", "limit" },
+            new[] { "instance_id", "document_id", "limit", "include_linked" },
             input.GetProperty("properties").EnumerateObject().Select(property => property.Name).ToArray());
         TestSupport.AssertOptionalNullableInstanceId(input.GetProperty("properties").GetProperty("instance_id"));
         TestSupport.AssertOptionalNullableInstanceId(input.GetProperty("properties").GetProperty("document_id"));
@@ -26,6 +26,7 @@ public sealed class GetSelectionMcpBoundaryTests
         Assert.Equal(25, limit.GetProperty("default").GetInt32());
         Assert.Equal(1, limit.GetProperty("minimum").GetInt32());
         Assert.Equal(100, limit.GetProperty("maximum").GetInt32());
+        Assert.Equal(new[] { "boolean", "null" }, input.GetProperty("properties").GetProperty("include_linked").GetProperty("type").EnumerateArray().Select(value => value.GetString()).ToArray());
 
         var output = tool.OutputSchema!.Value;
         Assert.False(output.GetProperty("additionalProperties").GetBoolean());
@@ -42,6 +43,15 @@ public sealed class GetSelectionMcpBoundaryTests
         Assert.Equal("string", refs.GetProperty("items").GetProperty("type").GetString());
         Assert.False(refs.GetProperty("items").TryGetProperty("format", out _));
         Assert.False(refs.GetProperty("items").TryGetProperty("minLength", out _));
+
+        // The linked block is optional so a legacy host-only result stays valid and byte-identical.
+        Assert.DoesNotContain("linked", output.GetProperty("required").EnumerateArray().Select(value => value.GetString()), StringComparer.Ordinal);
+        var linked = output.GetProperty("properties").GetProperty("linked");
+        Assert.False(linked.GetProperty("additionalProperties").GetBoolean());
+        Assert.Equal(
+            new[] { "empty", "host", "linked", "mixed" },
+            linked.GetProperty("properties").GetProperty("selection_kind").GetProperty("enum").EnumerateArray().Select(value => value.GetString()).ToArray());
+        Assert.Equal(100, linked.GetProperty("properties").GetProperty("linked_element_refs").GetProperty("maxItems").GetInt32());
     }
 
     [Theory]
@@ -117,12 +127,80 @@ public sealed class GetSelectionMcpBoundaryTests
         Assert.True(structured.GetProperty("truncated").GetBoolean());
     }
 
+    [Fact]
+    public async Task Include_linked_reaches_the_capability_and_the_linked_block_is_returned_on_protocol_32()
+    {
+        var (tool, _, factory) = CreateInvocableTool(ready: true, selectedVersion: 32, linked: new LinkedSelectionInfo
+        {
+            SelectionKind = LinkedSelectionKinds.Mixed,
+            SelectedCount = 2,
+            Truncated = false,
+            LinkedElementRefs = ["le1.0123456789ab.abc"],
+            UnsupportedCount = 1,
+            UnsupportedReasons = new Dictionary<string, int> { [LinkedSelectionUnsupportedReasons.Subelement] = 1 },
+        });
+        var arguments = new Dictionary<string, JsonElement>(StringComparer.Ordinal) { ["include_linked"] = TestSupport.JsonValue("true") };
+
+        var result = await McpToolInvoke.InvokeAsync(tool, arguments);
+
+        Assert.False(result.IsError);
+        Assert.True(factory.Clients[0].LastGetSelectionRequest!.IncludeLinked);
+        var structured = result.StructuredContent!.Value;
+        Assert.Equal(["z-ref", "a-ref"], structured.GetProperty("element_refs").EnumerateArray().Select(item => item.GetString()!).ToArray());
+        var linked = structured.GetProperty("linked");
+        Assert.Equal("mixed", linked.GetProperty("selection_kind").GetString());
+        Assert.Equal(["le1.0123456789ab.abc"], linked.GetProperty("linked_element_refs").EnumerateArray().Select(item => item.GetString()!).ToArray());
+        Assert.Equal(1, linked.GetProperty("unsupported_reasons").GetProperty("subelement").GetInt32());
+    }
+
+    [Fact]
+    public async Task A_legacy_call_never_asks_for_linked_data_and_the_result_has_no_linked_block()
+    {
+        var (tool, _, factory) = CreateInvocableTool(ready: true, selectedVersion: 32);
+
+        var result = await McpToolInvoke.InvokeAsync(tool, new Dictionary<string, JsonElement>(StringComparer.Ordinal));
+
+        Assert.False(result.IsError);
+        Assert.Null(factory.Clients[0].LastGetSelectionRequest!.IncludeLinked);
+        Assert.False(result.StructuredContent!.Value.TryGetProperty("linked", out _));
+    }
+
+    [Theory]
+    [InlineData(13)]
+    [InlineData(30)]
+    [InlineData(31)]
+    public async Task Include_linked_is_refused_before_the_capability_when_the_addin_negotiated_less_than_32(int selectedVersion)
+    {
+        var (tool, _, factory) = CreateInvocableTool(ready: true, selectedVersion: selectedVersion);
+        var arguments = new Dictionary<string, JsonElement>(StringComparer.Ordinal) { ["include_linked"] = TestSupport.JsonValue("true") };
+
+        var result = await McpToolInvoke.InvokeAsync(tool, arguments);
+
+        Assert.True(result.IsError);
+        var text = Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text;
+        Assert.Contains("32", text, StringComparison.Ordinal);
+        Assert.Null(factory.Clients[0].LastGetSelectionRequest);
+    }
+
+    [Theory]
+    [InlineData("\"yes\"")]
+    [InlineData("1")]
+    public async Task A_non_boolean_include_linked_is_invalid_request_before_discovery(string json)
+    {
+        var (tool, discovery, _) = CreateInvocableTool(ready: true, selectedVersion: 32);
+        var arguments = new Dictionary<string, JsonElement>(StringComparer.Ordinal) { ["include_linked"] = TestSupport.JsonValue(json) };
+
+        var result = await McpToolInvoke.InvokeAsync(tool, arguments);
+
+        AssertInvalidRequest(result);
+        Assert.Equal(0, discovery.CallCount);
+    }
     private static Tool CreateProtocolTool()
     {
         return CreateInvocableTool(ready: false).Tool.ProtocolTool;
     }
 
-    private static (McpServerTool Tool, FakeDiscovery Discovery, RecordingBridgeClientFactory Factory) CreateInvocableTool(bool ready)
+    private static (McpServerTool Tool, FakeDiscovery Discovery, RecordingBridgeClientFactory Factory) CreateInvocableTool(bool ready, int selectedVersion = 13, LinkedSelectionInfo? linked = null)
     {
         var discovery = new FakeDiscovery();
         RecordingBridgeClientFactory factory;
@@ -136,7 +214,7 @@ public sealed class GetSelectionMcpBoundaryTests
                     var registration = TestSupport.CreateRegistration("only", pipe);
                     return Task.FromResult(new RecordingBridgeClient
                     {
-                        Handshake = (_, _) => Task.FromResult(TestSupport.CreateHandshake(registration, selectedProtocolVersion: 13)),
+                        Handshake = (_, _) => Task.FromResult(TestSupport.CreateHandshake(registration, selectedProtocolVersion: selectedVersion)),
                         GetSelection = (_, _, _) => Task.FromResult(new GetSelectionResult
                         {
                             Context = new GetSelectionContext
@@ -146,7 +224,8 @@ public sealed class GetSelectionMcpBoundaryTests
                             },
                             SelectedCount = 4,
                             Truncated = true,
-                            ElementRefs = ["z-ref", "a-ref"]
+                            ElementRefs = ["z-ref", "a-ref"],
+                            Linked = linked
                         })
                     });
                 }

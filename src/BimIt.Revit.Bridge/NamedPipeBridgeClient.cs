@@ -472,7 +472,7 @@ public sealed class NamedPipeBridgeClient : IRevitBridgeClient
                 request,
                 timeout,
                 cancellationToken,
-                EnsureGetSelectionAllowed,
+                () => EnsureGetSelectionAllowed(request),
                 "The Revit selection request timed out.",
                 "The Revit selection request could not be executed.")
             .ConfigureAwait(false);
@@ -599,9 +599,17 @@ public sealed class NamedPipeBridgeClient : IRevitBridgeClient
         }
     }
 
-    private void EnsureGetSelectionAllowed()
+    private void EnsureGetSelectionAllowed(GetSelectionRequest request)
     {
         EnsureCapabilityReady();
+        if (request.IncludeLinked == true
+            && (_selectedProtocolVersion is not int linkedVersion || !BridgeProtocol.SupportsLinkedSelection(linkedVersion)))
+        {
+            throw new BridgeException(
+                BridgeErrorCodes.ProtocolIncompatible,
+                "include_linked requires bridge protocol 32.");
+        }
+
         if (_selectedProtocolVersion is not int version || !BridgeProtocol.SupportsGetSelection(version))
         {
             throw new BridgeException(
@@ -692,7 +700,7 @@ public sealed class NamedPipeBridgeClient : IRevitBridgeClient
                 request,
                 timeout,
                 cancellationToken,
-                EnsureUiInteractAllowed,
+                () => EnsureUiInteractAllowed(request),
                 "The Revit UI interaction timed out.",
                 "The Revit UI interaction could not be completed.")
             .ConfigureAwait(false);
@@ -885,7 +893,7 @@ public sealed class NamedPipeBridgeClient : IRevitBridgeClient
         }
     }
 
-    private void EnsureUiInteractAllowed()
+    private void EnsureUiInteractAllowed(UiInteractRequest request)
     {
         EnsureCapabilityReady();
         if (_selectedProtocolVersion is not int version || !BridgeProtocol.SupportsUiInteract(version))
@@ -893,6 +901,13 @@ public sealed class NamedPipeBridgeClient : IRevitBridgeClient
             throw new BridgeException(
                 BridgeErrorCodes.ProtocolIncompatible,
                 "revit.ui_interact requires bridge protocol 31.");
+        }
+
+        if (request.LinkedElementRefs is not null && !BridgeProtocol.SupportsLinkedSelection(version))
+        {
+            throw new BridgeException(
+                BridgeErrorCodes.ProtocolIncompatible,
+                "linked_element_refs requires bridge protocol 32.");
         }
     }
 

@@ -9,15 +9,18 @@ namespace BimIt.Revit.Bridge.Tests;
 public sealed class UiInteractBridgeTests
 {
     [Fact]
-    public void Protocol_31_is_a_superset_of_30_and_only_31_carries_ui_interact()
+    public void Protocol_32_is_a_superset_of_31_and_only_31_and_32_carry_ui_interact()
     {
         Assert.Equal(31, BridgeProtocol.UiInteractVersion);
-        Assert.Equal(31, BridgeProtocol.CurrentVersion);
+        Assert.Equal(32, BridgeProtocol.LinkedSelectionVersion);
+        Assert.Equal(32, BridgeProtocol.CurrentVersion);
         Assert.Equal(new[] { 31 }.Concat(BridgeProtocol.GeneratedCSharpWriteContextVersions), BridgeProtocol.UiInteractVersions);
-        Assert.Equal(BridgeProtocol.UiInteractVersions, BridgeProtocol.SupportedVersions);
+        Assert.Equal(new[] { 32 }.Concat(BridgeProtocol.UiInteractVersions), BridgeProtocol.LinkedSelectionVersions);
+        Assert.Equal(BridgeProtocol.LinkedSelectionVersions, BridgeProtocol.SupportedVersions);
         for (var version = 0; version <= 40; version++)
         {
-            Assert.Equal(version == 31, BridgeProtocol.SupportsUiInteract(version));
+            Assert.Equal(version is 31 or 32, BridgeProtocol.SupportsUiInteract(version));
+            Assert.Equal(version == 32, BridgeProtocol.SupportsLinkedSelection(version));
         }
 
         Assert.True(BridgeProtocol.SupportsGeneratedCSharpWrite(31));
@@ -25,7 +28,7 @@ public sealed class UiInteractBridgeTests
         Assert.True(BridgeProtocol.SupportsGetContext(31));
         Assert.True(BridgeProtocol.SupportsGetSelection(31));
         Assert.True(BridgeProtocol.SupportsReadOperations(31));
-        Assert.False(BridgeProtocol.SupportsGetContext(32));
+        Assert.True(BridgeProtocol.SupportsGetContext(32)); Assert.False(BridgeProtocol.SupportsGetContext(33));
     }
 
     [Fact]
@@ -39,7 +42,8 @@ public sealed class UiInteractBridgeTests
 
         var with = Advertise(metadata, services, new CountingUiInteract());
         Assert.Equal(BridgeProtocol.SupportedVersions, with.SupportedProtocolVersions);
-        Assert.Equal(31, with.SupportedProtocolVersions[0]);
+        Assert.Equal(32, with.SupportedProtocolVersions[0]);
+        Assert.Contains(31, with.SupportedProtocolVersions);
 
         // ui_interact alone never lifts a host without the protocol-30 services to 31.
         var noWrite = Advertise(metadata, services, new CountingUiInteract(), includeWrite: false);
@@ -51,8 +55,8 @@ public sealed class UiInteractBridgeTests
     [InlineData(30)]
     [InlineData(29)]
     [InlineData(25)]
-    [InlineData(32)]
-    public async Task The_adapter_refuses_ui_interact_on_any_protocol_but_31(int selected)
+    [InlineData(33)]
+    public async Task The_adapter_refuses_ui_interact_on_any_protocol_but_31_and_32(int selected)
     {
         var ui = new CountingUiInteract();
         var adapter = new StreamJsonRpcBridgeAdapter(new SelectedVersionHandshake(selected), new FakeCapabilityService(), uiInteract: ui);
@@ -64,12 +68,14 @@ public sealed class UiInteractBridgeTests
         Assert.Equal(0, ui.Calls);
     }
 
-    [Fact]
-    public async Task The_adapter_runs_ui_interact_on_31_and_preserves_capability_errors_with_details()
+    [Theory]
+    [InlineData(31)]
+    [InlineData(32)]
+    public async Task The_adapter_runs_ui_interact_on_31_and_32_and_preserves_capability_errors_with_details(int selected)
     {
         var ui = new CountingUiInteract();
-        var adapter = new StreamJsonRpcBridgeAdapter(new SelectedVersionHandshake(31), new FakeCapabilityService(), uiInteract: ui);
-        await adapter.HandshakeAsync(Handshake(31), CancellationToken.None);
+        var adapter = new StreamJsonRpcBridgeAdapter(new SelectedVersionHandshake(selected), new FakeCapabilityService(), uiInteract: ui);
+        await adapter.HandshakeAsync(Handshake(selected), CancellationToken.None);
 
         var result = await adapter.UiInteractAsync(Select(), CancellationToken.None);
         Assert.Equal(UiInteractOutcomes.Selected, result.Outcome);
@@ -113,7 +119,7 @@ public sealed class UiInteractBridgeTests
         var ui = new CountingUiInteract();
         await using var host = await StartAsync(ui);
 
-        await using (var current = await ConnectAsync(host, BridgeProtocol.SupportedVersions, expected: 31))
+        await using (var current = await ConnectAsync(host, BridgeProtocol.SupportedVersions, expected: 32))
         {
             var result = await current.UiInteractAsync(Select(), TimeSpan.FromSeconds(3), CancellationToken.None);
             Assert.Equal(UiInteractOutcomes.Selected, result.Outcome);
@@ -127,6 +133,61 @@ public sealed class UiInteractBridgeTests
             older.UiInteractAsync(Select(), TimeSpan.FromSeconds(3), CancellationToken.None));
         Assert.Equal(BridgeErrorCodes.ProtocolIncompatible, error.ErrorCode);
         Assert.Equal(1, ui.Calls);
+    }
+
+    [Fact]
+    public async Task Linked_element_refs_need_protocol_32_in_the_adapter_and_the_client()
+    {
+        var ui = new CountingUiInteract();
+        var linked = new UiInteractRequest
+        {
+            Action = "select",
+            DocumentId = "doc",
+            LinkedElementRefs = ["le1.0123456789ab.abc"],
+        };
+
+        var on31 = new StreamJsonRpcBridgeAdapter(new SelectedVersionHandshake(31), new FakeCapabilityService(), uiInteract: ui);
+        await on31.HandshakeAsync(Handshake(31), CancellationToken.None);
+        var refused = await Assert.ThrowsAsync<LocalRpcException>(() => on31.UiInteractAsync(linked, CancellationToken.None));
+        Assert.Equal(BridgeErrorCodes.ProtocolIncompatible, Assert.IsType<BridgeError>(refused.ErrorData).Code);
+        Assert.Equal(0, ui.Calls);
+
+        var on32 = new StreamJsonRpcBridgeAdapter(new SelectedVersionHandshake(32), new FakeCapabilityService(), uiInteract: ui);
+        await on32.HandshakeAsync(Handshake(32), CancellationToken.None);
+        var result = await on32.UiInteractAsync(linked, CancellationToken.None);
+        Assert.Equal(UiInteractOutcomes.Selected, result.Outcome);
+        Assert.Equal(1, ui.Calls);
+    }
+
+    [Fact]
+    public async Task A_protocol_31_client_refuses_linked_refs_and_include_linked_locally_while_32_round_trips_them()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var ui = new CountingUiInteract();
+        await using var host = await StartAsync(ui);
+        var linked = new UiInteractRequest { Action = "select", DocumentId = "doc", LinkedElementRefs = ["le1.0123456789ab.abc"] };
+
+        await using (var on31 = await ConnectAsync(host, BridgeProtocol.UiInteractVersions, expected: 31))
+        {
+            var error = await Assert.ThrowsAsync<BridgeException>(() =>
+                on31.UiInteractAsync(linked, TimeSpan.FromSeconds(3), CancellationToken.None));
+            Assert.Equal(BridgeErrorCodes.ProtocolIncompatible, error.ErrorCode);
+            Assert.Contains("32", error.Message, StringComparison.Ordinal);
+
+            var selection = await Assert.ThrowsAsync<BridgeException>(() =>
+                on31.GetSelectionAsync(new GetSelectionRequest { IncludeLinked = true }, TimeSpan.FromSeconds(3), CancellationToken.None));
+            Assert.Equal(BridgeErrorCodes.ProtocolIncompatible, selection.ErrorCode);
+            Assert.Equal(0, ui.Calls);
+        }
+
+        await using var on32 = await ConnectAsync(host, BridgeProtocol.SupportedVersions, expected: 32);
+        var result = await on32.UiInteractAsync(linked, TimeSpan.FromSeconds(3), CancellationToken.None);
+        Assert.Equal(UiInteractOutcomes.Selected, result.Outcome);
+        Assert.Equal(new[] { "le1.0123456789ab.abc" }, ui.LastRequest!.LinkedElementRefs);
     }
 
     private static UiInteractRequest Select() => new() { Action = "select", DocumentId = "doc", ElementRefs = ["a", "a"] };
@@ -209,7 +270,7 @@ public sealed class UiInteractBridgeTests
             generatedCSharpWrite: services,
             uiInteract: ui,
             cancellationToken: CancellationToken.None);
-        Assert.Equal(31, host.Metadata.SupportedProtocolVersions[0]);
+        Assert.Equal(32, host.Metadata.SupportedProtocolVersions[0]);
         return new HostContext(host);
     }
 

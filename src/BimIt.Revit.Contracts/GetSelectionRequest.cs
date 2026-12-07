@@ -9,4 +9,9 @@ public sealed class GetSelectionRequest
 
     [JsonPropertyName("limit")]
     public int? Limit { get; init; }
+
+    /// <summary>ADR-0032. When true, the result also carries the <c>linked</c> block. Omitted or false: legacy host-only result.</summary>
+    [JsonPropertyName("include_linked")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? IncludeLinked { get; init; }
 }
