@@ -18,7 +18,8 @@ internal static class UiInteractToolMetadata
     public const string Description =
         "Changes what the person sees in Revit without changing the model. action select replaces the current Revit selection with exactly the given element_refs. action clear_selection empties the selection. action focus zooms the active view to the given elements that it actually shows (not hidden, not outside the crop region); it never opens or switches to another view and does not change the selection. focused_count is what was observed inside the viewport after the zoom. "
         + "Pass element_refs exactly as an earlier result returned them, with the document_id of that result; that document must still be the active one. Every element_ref must resolve to a host element of that document or nothing changes: there is never a partial selection. Stale, deleted, linked-model, and element-type references return UI_INTERACTION_TARGETS_UNRESOLVED with each reason. "
-        + "At most 2000 element_refs per call. A larger request returns UI_INTERACTION_TOO_MANY_TARGETS and is never truncated. Duplicates are ignored and counted. "
+        + "To select whole elements that live inside a loaded Revit link, pass linked_element_refs (select only), exactly as returned by revit_get_selection with include_linked or by a linked read; never put them in element_refs and never invent one from a UniqueId. element_refs and linked_element_refs can be combined in one select to build a mixed selection. A linked reference names the exact link instance, so two instances of the same link are never confused; a replaced, re-saved, unloaded or removed link, a deleted linked element, and a link instance or element type are refused with a precise reason and nothing changes. focus accepts host element_refs only. Linked faces and edges cannot be selected. "
+        + "At most 2000 element_refs plus linked_element_refs per call. A larger request returns UI_INTERACTION_TOO_MANY_TARGETS and is never truncated. Duplicates are ignored and counted. "
         + "The result reports requested_count, unique_count, duplicate_count, previous_selected_count, and selected_count read back from Revit; for focus also focused_count, not_visible_count, and outcome focused, partially_focused, or not_visible_in_active_view. "
         + "This opens no transaction, adds no Undo entry, and is not saved with the model. It does not approve or apply anything. If the analysis that produced the element_refs was truncated, only those returned elements can be selected: say how many matched in total.";
 }
@@ -36,6 +37,12 @@ internal static class UiInteractJsonSchemas
             "document_id": { "type": ["string", "null"] },
             "action": { "type": "string", "enum": ["select", "clear_selection", "focus"] },
             "element_refs": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": {{UiInteractBounds.MaxElementRefs}},
+              "items": { "type": "string", "minLength": 1, "maxLength": {{UiInteractBounds.MaxElementRefLength}} }
+            },
+            "linked_element_refs": {
               "type": "array",
               "minItems": 1,
               "maxItems": {{UiInteractBounds.MaxElementRefs}},
@@ -77,6 +84,9 @@ internal static class UiInteractJsonSchemas
             "focused_count": { "type": "integer", "minimum": 0 },
             "not_visible_count": { "type": "integer", "minimum": 0 },
             "active_view_ref": { "type": "string" },
+            "linked_unique_count": { "type": "integer", "minimum": 0 },
+            "linked_selected_count": { "type": "integer", "minimum": 0 },
+            "previous_linked_selected_count": { "type": "integer", "minimum": 0 },
             "document_changed": { "type": "boolean" }
           }
         }
@@ -104,11 +114,18 @@ internal sealed class UiInteractMcpTools
         string? instance_id = null,
         string? document_id = null,
         string[]? element_refs = null,
+        string[]? linked_element_refs = null,
         CancellationToken cancellationToken = default)
     {
         var outcome = await _application.ExecuteAsync(
             instance_id,
-            new UiInteractRequest { Action = action, DocumentId = document_id, ElementRefs = element_refs },
+            new UiInteractRequest
+            {
+                Action = action,
+                DocumentId = document_id,
+                ElementRefs = element_refs,
+                LinkedElementRefs = linked_element_refs
+            },
             cancellationToken).ConfigureAwait(false);
         return outcome.IsSuccess
             ? McpCallResultFactory.Success(outcome.Result!, server.NegotiatedProtocolVersion)
@@ -180,29 +197,37 @@ internal sealed class UiInteractBoundGuard : DelegatingMcpServerTool
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (request.Params?.Arguments is { } arguments
-            && arguments.TryGetValue("element_refs", out var refs)
-            && refs.ValueKind == JsonValueKind.Array
-            && refs.GetArrayLength() > UiInteractBounds.MaxElementRefs)
+        if (request.Params?.Arguments is { } arguments)
         {
-            return ValueTask.FromResult(McpCallResultFactory.Error(
-                CapabilityErrorCodes.UiInteractionTooManyTargets,
-                TooMany(refs.GetArrayLength()),
-                details: JsonSerializer.SerializeToElement(new Dictionary<string, int>
-                {
-                    ["requested_count"] = refs.GetArrayLength(),
-                    ["max_element_refs"] = UiInteractBounds.MaxElementRefs
-                })));
+            var total = ArrayLength(arguments, "element_refs") + ArrayLength(arguments, "linked_element_refs");
+            if (total > UiInteractBounds.MaxElementRefs)
+            {
+                return ValueTask.FromResult(McpCallResultFactory.Error(
+                    CapabilityErrorCodes.UiInteractionTooManyTargets,
+                    TooMany(total),
+                    details: JsonSerializer.SerializeToElement(new Dictionary<string, int>
+                    {
+                        ["requested_count"] = total,
+                        ["max_element_refs"] = UiInteractBounds.MaxElementRefs
+                    })));
+            }
         }
 
         return base.InvokeAsync(request, cancellationToken);
+    }
+
+    private static int ArrayLength(IDictionary<string, JsonElement> arguments, string name)
+    {
+        return arguments.TryGetValue(name, out var value) && value.ValueKind == JsonValueKind.Array
+            ? value.GetArrayLength()
+            : 0;
     }
 
     internal static string TooMany(int actual)
     {
         return "The request has "
             + actual.ToString(CultureInfo.InvariantCulture)
-            + " element_refs. The maximum is "
+            + " element_refs and linked_element_refs. The maximum is "
             + UiInteractBounds.MaxElementRefs.ToString(CultureInfo.InvariantCulture)
             + ". Nothing was changed. Narrow the request; it is never truncated.";
     }
@@ -226,6 +251,9 @@ internal sealed class UiInteractApplicationService
 
     public const string ProtocolRequiredMessage =
         "revit_ui_interact requires bridge protocol 31. The connected Revit add-in is older. Nothing was changed.";
+
+    public const string LinkedProtocolRequiredMessage =
+        "linked_element_refs requires bridge protocol 32. The connected Revit add-in is older. Nothing was changed.";
 
     private readonly IRevitInstanceDiscovery _discovery;
     private readonly IBridgeClientFactory _clients;
@@ -272,6 +300,11 @@ internal sealed class UiInteractApplicationService
             if (!BridgeProtocol.SupportsUiInteract(handshake.SelectedProtocolVersion))
             {
                 return UiInteractOutcome.Failure(BridgeErrorCodes.ProtocolIncompatible, ProtocolRequiredMessage);
+            }
+
+            if (request.LinkedElementRefs is not null && !BridgeProtocol.SupportsLinkedSelection(handshake.SelectedProtocolVersion))
+            {
+                return UiInteractOutcome.Failure(BridgeErrorCodes.ProtocolIncompatible, LinkedProtocolRequiredMessage);
             }
 
             var result = await client.UiInteractAsync(request, _timeouts.CapabilityTimeout, cancellationToken).ConfigureAwait(false);

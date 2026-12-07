@@ -35,7 +35,7 @@ public sealed class UiInteractMcpBoundaryTests
         Assert.Equal(new[] { "action" }, schema.GetProperty("required").EnumerateArray().Select(item => item.GetString()));
         var properties = schema.GetProperty("properties");
         Assert.Equal(
-            new[] { "action", "document_id", "element_refs", "instance_id" },
+            new[] { "action", "document_id", "element_refs", "instance_id", "linked_element_refs" },
             properties.EnumerateObject().Select(item => item.Name).Order(StringComparer.Ordinal));
         Assert.Equal(
             new[] { "select", "clear_selection", "focus" },
@@ -44,6 +44,11 @@ public sealed class UiInteractMcpBoundaryTests
         Assert.Equal(UiInteractBounds.MaxElementRefs, refs.GetProperty("maxItems").GetInt32());
         Assert.Equal(1, refs.GetProperty("minItems").GetInt32());
         Assert.Equal(UiInteractBounds.MaxElementRefLength, refs.GetProperty("items").GetProperty("maxLength").GetInt32());
+        var linked = properties.GetProperty("linked_element_refs");
+        Assert.Equal(UiInteractBounds.MaxElementRefs, linked.GetProperty("maxItems").GetInt32());
+        Assert.Equal(1, linked.GetProperty("minItems").GetInt32());
+        Assert.Equal(UiInteractBounds.MaxElementRefLength, linked.GetProperty("items").GetProperty("maxLength").GetInt32());
+        Assert.Equal(new[] { "action" }, schema.GetProperty("required").EnumerateArray().Select(item => item.GetString()));
     }
 
     [Fact]
@@ -105,6 +110,85 @@ public sealed class UiInteractMcpBoundaryTests
         Assert.Equal(new ServerTimeouts().CapabilityTimeout, factory.Clients.Single().LastUiInteractTimeout);
     }
 
+    [Fact]
+    public async Task Protocol_32_host_receives_linked_refs_in_their_own_list_and_the_linked_result_fields_are_returned()
+    {
+        UiInteractRequest? seen = null;
+        var (discovery, factory) = Host(32, (request, _, _) =>
+        {
+            seen = request;
+            return Task.FromResult(new UiInteractResult
+            {
+                Context = new UiInteractContext { InstanceId = "host", DocumentId = "doc" },
+                Action = "select",
+                Outcome = UiInteractOutcomes.Selected,
+                RequestedCount = 1,
+                UniqueCount = 1,
+                DuplicateCount = 0,
+                PreviousSelectedCount = 0,
+                SelectedCount = 1,
+                DocumentChanged = false,
+                LinkedUniqueCount = 2,
+                LinkedSelectedCount = 2,
+                PreviousLinkedSelectedCount = 0,
+            });
+        });
+
+        var outcome = await new UiInteractApplicationService(discovery, factory, new ServerTimeouts()).ExecuteAsync(
+            null,
+            new UiInteractRequest { Action = "select", DocumentId = "doc", ElementRefs = ["h"], LinkedElementRefs = ["le1.0123456789ab.x", "le1.0123456789ab.y"] },
+            CancellationToken.None);
+
+        Assert.True(outcome.IsSuccess);
+        Assert.Equal(new[] { "h" }, seen!.ElementRefs);
+        Assert.Equal(new[] { "le1.0123456789ab.x", "le1.0123456789ab.y" }, seen.LinkedElementRefs);
+        Assert.Equal(2, outcome.Result!.LinkedSelectedCount);
+    }
+
+    [Fact]
+    public async Task A_linked_request_on_a_protocol_31_add_in_is_refused_before_the_call_but_a_host_request_still_runs()
+    {
+        var (discovery, factory) = Host(31, (request, _, _) => Task.FromResult(Result(request)));
+        var service = new UiInteractApplicationService(discovery, factory, new ServerTimeouts());
+
+        var refused = await service.ExecuteAsync(
+            null,
+            new UiInteractRequest { Action = "select", DocumentId = "doc", LinkedElementRefs = ["le1.0123456789ab.x"] },
+            CancellationToken.None);
+        Assert.Equal(BridgeErrorCodes.ProtocolIncompatible, refused.ErrorCode);
+        Assert.Equal(UiInteractApplicationService.LinkedProtocolRequiredMessage, refused.ErrorMessage);
+        Assert.Equal(0, factory.Clients.Single().UiInteractCalls);
+
+        var legacy = await service.ExecuteAsync(
+            null,
+            new UiInteractRequest { Action = "select", DocumentId = "doc", ElementRefs = ["a"] },
+            CancellationToken.None);
+        Assert.True(legacy.IsSuccess);
+    }
+
+    [Fact]
+    public async Task The_bound_counts_element_refs_and_linked_element_refs_together_before_any_bridge_call()
+    {
+        var discovery = new FakeDiscovery();
+        var factory = new RecordingBridgeClientFactory();
+        var tool = Create(discovery, factory);
+        var half = UiInteractBounds.MaxElementRefs / 2;
+
+        var result = await McpToolInvoke.InvokeAsync(tool, new Dictionary<string, JsonElement>
+        {
+            ["action"] = Json("select"),
+            ["document_id"] = Json("doc"),
+            ["element_refs"] = JsonSerializer.SerializeToElement(Enumerable.Range(0, half).Select(index => "r" + index).ToArray()),
+            ["linked_element_refs"] = JsonSerializer.SerializeToElement(Enumerable.Range(0, half + 1).Select(index => "le1.0123456789ab.l" + index).ToArray()),
+        });
+
+        Assert.True(result.IsError);
+        using var body = JsonDocument.Parse(result.Content.OfType<TextContentBlock>().Single().Text!);
+        Assert.Equal(CapabilityErrorCodes.UiInteractionTooManyTargets, body.RootElement.GetProperty("code").GetString());
+        Assert.Equal(half * 2 + 1, body.RootElement.GetProperty("details").GetProperty("requested_count").GetInt32());
+        Assert.Equal(0, discovery.CallCount);
+        Assert.Empty(factory.RequestedPipes);
+    }
     [Theory]
     [InlineData(30)]
     [InlineData(29)]

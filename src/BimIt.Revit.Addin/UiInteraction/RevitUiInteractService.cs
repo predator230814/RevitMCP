@@ -2,6 +2,7 @@ using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using BimIt.Revit.Addin.Execution;
 using BimIt.Revit.Addin.Identity;
+using BimIt.Revit.Addin.LinkedModel;
 using BimIt.Revit.Bridge;
 using BimIt.Revit.Contracts;
 
@@ -92,6 +93,8 @@ internal sealed class RevitUiInteractHost : IUiInteractHost
     private readonly UIDocument _uiDocument;
     private readonly Document _document;
     private readonly Dictionary<string, ElementId> _resolved = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Reference> _linkedReferences = new(StringComparer.Ordinal);
+    private readonly LinkedElementResolver _linkedResolver;
     private List<Document>? _linkDocuments;
 
     public RevitUiInteractHost(UIDocument uiDocument, string documentId)
@@ -99,6 +102,7 @@ internal sealed class RevitUiInteractHost : IUiInteractHost
         _uiDocument = uiDocument;
         _document = uiDocument.Document;
         DocumentId = documentId;
+        _linkedResolver = new LinkedElementResolver(LinkedHandleRegistry.Shared, new RevitLinkedModelProbe(_document, documentId));
     }
 
     public string DocumentId { get; }
@@ -151,6 +155,59 @@ internal sealed class RevitUiInteractHost : IUiInteractHost
         _uiDocument.Selection.SetElementIds(Ids(resolvedRefs));
     }
 
+    /// <summary>
+    /// ADR-0032. Resolve the reference and create its Revit <see cref="Reference"/> now, before any selection change.
+    /// The reference is created only from the live linked element proved to belong to that instance's loaded document.
+    /// </summary>
+    public LinkedResolution ResolveLinked(string linkedElementRef)
+    {
+        var resolution = _linkedResolver.Resolve(linkedElementRef);
+        if (!resolution.IsResolved)
+        {
+            return resolution;
+        }
+
+        var reference = RevitLinkedSelection.TryCreateReference(
+            _document,
+            resolution.LinkInstanceUniqueId,
+            resolution.LinkedElementUniqueId);
+        if (reference is null)
+        {
+            return new LinkedResolution(LinkedResolveOutcome.ReferenceUnavailable);
+        }
+
+        _linkedReferences[linkedElementRef] = reference;
+        return resolution;
+    }
+
+    public LinkedSelectionReadout ReadLinkedSelection()
+    {
+        return RevitLinkedSelection.Read(_uiDocument, _linkedResolver);
+    }
+
+    public void ReplaceSelection(IReadOnlyList<string> resolvedRefs, IReadOnlyList<string> resolvedLinkedRefs)
+    {
+        if (resolvedLinkedRefs.Count == 0)
+        {
+            ReplaceSelection(resolvedRefs);
+            return;
+        }
+
+        // A mixed or linked selection is Reference-based. Every reference was created and proved during resolution.
+        var references = new List<Reference>(resolvedRefs.Count + resolvedLinkedRefs.Count);
+        foreach (var id in Ids(resolvedRefs))
+        {
+            references.Add(new Reference(_document.GetElement(id)));
+        }
+
+        foreach (var linkedRef in resolvedLinkedRefs)
+        {
+            references.Add(_linkedReferences[linkedRef]);
+        }
+
+        _uiDocument.Selection.SetReferences(references);
+    }
+
     public bool RestoreSelection(UiSelectionSnapshot snapshot)
     {
         var state = (RevitSelectionState)snapshot.Token;
@@ -170,8 +227,15 @@ internal sealed class RevitUiInteractHost : IUiInteractHost
             return false;
         }
 
-        return !state.HasNonHostReferences
-            || Signature(_uiDocument.Selection.GetReferences()).SequenceEqual(Signature(state.References), StringComparer.Ordinal);
+        if (!state.HasNonHostReferences)
+        {
+            return true;
+        }
+
+        // The same references, or no claim: a signature that cannot identify a reference exactly is not a restoration.
+        var now = Signature(_uiDocument.Selection.GetReferences());
+        var before = Signature(state.References);
+        return now is not null && before is not null && now.SequenceEqual(before, StringComparer.Ordinal);
     }
 
     public UiActiveView? ActiveView
@@ -360,21 +424,39 @@ internal sealed class RevitUiInteractHost : IUiInteractHost
         }
     }
 
-    private IEnumerable<string> Signature(IEnumerable<Reference> references)
+    /// <summary>
+    /// An exact, ordered identity for each reference, or null when one cannot be established. The stable representation
+    /// is preferred. A whole element (no subelement) is also identified exactly by its link instance and linked element
+    /// ids. A subelement is not: a coarse key could equate two different faces, so it makes the signature unavailable.
+    /// </summary>
+    private List<string>? Signature(IEnumerable<Reference> references)
     {
-        return references
-            .Select(reference =>
+        var signatures = new List<string>();
+        foreach (var reference in references)
+        {
+            string? text = null;
+            try
             {
-                try
+                text = reference.ConvertToStableRepresentation(_document);
+            }
+            catch (Exception)
+            {
+                if (reference.ElementReferenceType == ElementReferenceType.REFERENCE_TYPE_NONE)
                 {
-                    return reference.ConvertToStableRepresentation(_document);
+                    text = "whole:" + reference.ElementId + ":" + reference.LinkedElementId;
                 }
-                catch (Exception)
-                {
-                    return reference.ElementReferenceType + ":" + reference.ElementId + ":" + reference.LinkedElementId;
-                }
-            })
-            .OrderBy(text => text, StringComparer.Ordinal);
+            }
+
+            if (string.IsNullOrEmpty(text))
+            {
+                return null;
+            }
+
+            signatures.Add(text);
+        }
+
+        signatures.Sort(StringComparer.Ordinal);
+        return signatures;
     }
 
     private sealed record RevitSelectionState(List<ElementId> Ids, List<Reference> References, bool HasNonHostReferences);

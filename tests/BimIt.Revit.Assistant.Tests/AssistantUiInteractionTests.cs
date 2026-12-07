@@ -19,7 +19,7 @@ public sealed class AssistantUiInteractionTests
         Assert.False(descriptor.DestructiveHint);
         Assert.False(descriptor.OpenWorldHint);
         Assert.True(AssistantUiInteractionPolicy.TryCreate(descriptor, out var tool, out var reason), reason);
-        Assert.Equal(new[] { "action", "element_refs" }, tool!.Properties.Order(StringComparer.Ordinal));
+        Assert.Equal(new[] { "action", "element_refs", "linked_element_refs" }, tool!.Properties.Order(StringComparer.Ordinal));
         Assert.DoesNotContain("instance_id", tool.ProviderSchema.GetRawText(), StringComparison.Ordinal);
         Assert.DoesNotContain("document_id", tool.ProviderSchema.GetRawText(), StringComparison.Ordinal);
 
@@ -55,6 +55,110 @@ public sealed class AssistantUiInteractionTests
         }
     }
 
+    [Fact]
+    public void The_protocol_31_two_argument_shape_is_still_admitted_and_an_unknown_third_argument_is_not()
+    {
+        var published = ServerToolMetadata.Get("revit_ui_interact");
+        var legacy = JsonNode.Parse(published.InputSchema.GetRawText())!.AsObject();
+        legacy["properties"]!.AsObject().Remove("linked_element_refs");
+        Assert.True(AssistantUiInteractionPolicy.TryCreate(
+            published with { InputSchema = JsonSerializer.SerializeToElement(legacy) },
+            out var tool,
+            out var reason), reason);
+        Assert.Equal(new[] { "action", "element_refs" }, tool!.Properties.Order(StringComparer.Ordinal));
+
+        var swapped = JsonNode.Parse(published.InputSchema.GetRawText())!.AsObject();
+        var properties = swapped["properties"]!.AsObject();
+        properties.Remove("linked_element_refs");
+        properties["view_ref"] = new JsonObject { ["type"] = "string" };
+        Assert.False(AssistantUiInteractionPolicy.TryCreate(
+            published with { InputSchema = JsonSerializer.SerializeToElement(swapped) },
+            out _,
+            out var swappedReason));
+        Assert.Equal("arguments", swappedReason);
+    }
+
+    [Fact]
+    public async Task Linked_refs_are_sent_in_their_own_list_with_the_document_the_analysis_came_from()
+    {
+        var session = new ScriptedSession { ActiveDocument = "doc-analysed" };
+        var binding = new AssistantDocumentBinding();
+        var reads = new AssistantMcpReadFacade(session, InstanceId, ServerToolMetadata.Descriptors, binding: binding);
+        var interactions = new AssistantUiInteractionFacade(session, InstanceId, ServerToolMetadata.Descriptors, binding);
+        await reads.InvokeAsync("revit_get_selection", new Dictionary<string, object?>(), CancellationToken.None);
+        session.ActiveDocument = "doc-other";
+        session.Calls.Clear();
+
+        var result = await interactions.InvokeAsync(
+            "revit_ui_interact",
+            new Dictionary<string, object?>
+            {
+                ["action"] = "select",
+                ["element_refs"] = JsonSerializer.SerializeToElement(new[] { "host-1" }),
+                ["linked_element_refs"] = JsonSerializer.SerializeToElement(new[] { "le1.0123456789ab.wall-1" }),
+            },
+            CancellationToken.None);
+
+        Assert.Equal(true, result["ok"]);
+        var call = Assert.Single(session.Calls);
+        Assert.Equal("doc-analysed", call.Arguments["document_id"]);
+        Assert.Contains("linked_element_refs", call.Arguments.Keys);
+        Assert.Contains("element_refs", call.Arguments.Keys);
+    }
+
+    [Fact]
+    public async Task Linked_refs_are_refused_for_focus_and_clear_selection_before_any_call()
+    {
+        var session = new ScriptedSession { ActiveDocument = "doc-analysed" };
+        var binding = new AssistantDocumentBinding();
+        var reads = new AssistantMcpReadFacade(session, InstanceId, ServerToolMetadata.Descriptors, binding: binding);
+        var interactions = new AssistantUiInteractionFacade(session, InstanceId, ServerToolMetadata.Descriptors, binding);
+        await reads.InvokeAsync("revit_get_selection", new Dictionary<string, object?>(), CancellationToken.None);
+        session.Calls.Clear();
+
+        foreach (var action in new[] { "focus", "clear_selection" })
+        {
+            var refused = await interactions.InvokeAsync(
+                "revit_ui_interact",
+                new Dictionary<string, object?>
+                {
+                    ["action"] = action,
+                    ["linked_element_refs"] = JsonSerializer.SerializeToElement(new[] { "le1.0123456789ab.wall-1" }),
+                },
+                CancellationToken.None);
+
+            Assert.Equal(false, refused["ok"]);
+            Assert.Equal("invalid_arguments", refused["code"]);
+        }
+
+        Assert.Empty(session.Calls);
+    }
+
+    [Fact]
+    public async Task A_linked_only_select_is_refused_when_the_source_document_is_ambiguous_or_unknown()
+    {
+        var session = new ScriptedSession { ActiveDocument = "doc-A" };
+        var ambiguous = new AssistantDocumentBinding();
+        var reads = new AssistantMcpReadFacade(session, InstanceId, ServerToolMetadata.Descriptors, binding: ambiguous);
+        var interactions = new AssistantUiInteractionFacade(session, InstanceId, ServerToolMetadata.Descriptors, ambiguous);
+        await reads.InvokeAsync("revit_get_selection", new Dictionary<string, object?>(), CancellationToken.None);
+        session.ActiveDocument = "doc-B";
+        await reads.InvokeAsync("revit_get_selection", new Dictionary<string, object?>(), CancellationToken.None);
+        session.Calls.Clear();
+        var arguments = new Dictionary<string, object?>
+        {
+            ["action"] = "select",
+            ["linked_element_refs"] = JsonSerializer.SerializeToElement(new[] { "le1.0123456789ab.wall-1" }),
+        };
+
+        var refused = await interactions.InvokeAsync("revit_ui_interact", arguments, CancellationToken.None);
+        Assert.Equal("source_document_ambiguous", refused["code"]);
+
+        var unknown = new AssistantUiInteractionFacade(session, InstanceId, ServerToolMetadata.Descriptors, new AssistantDocumentBinding());
+        var none = await unknown.InvokeAsync("revit_ui_interact", arguments, CancellationToken.None);
+        Assert.Equal("no_source_document", none["code"]);
+        Assert.Empty(session.Calls);
+    }
     [Fact]
     public void A_schema_with_an_extra_argument_is_refused()
     {
