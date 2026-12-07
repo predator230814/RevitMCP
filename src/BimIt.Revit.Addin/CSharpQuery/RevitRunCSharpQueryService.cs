@@ -24,8 +24,16 @@ internal sealed class RevitRunCSharpQueryService : IRevitRunCSharpQueryService
         _executor = executor;
     }
 
+    public Task<RunCSharpQueryResult> RunCSharpQueryAsync(
+        RunCSharpQueryRequest request,
+        CancellationToken cancellationToken)
+    {
+        return RunCSharpQueryAsync(request, CompilerProtocol.PolicyVersion, cancellationToken);
+    }
+
     public async Task<RunCSharpQueryResult> RunCSharpQueryAsync(
         RunCSharpQueryRequest request,
+        int readPolicyVersion,
         CancellationToken cancellationToken)
     {
         if (!_enablement.IsEnabled())
@@ -33,15 +41,17 @@ internal sealed class RevitRunCSharpQueryService : IRevitRunCSharpQueryService
             throw Reject("CSHARP_QUERY_DISABLED", null);
         }
 
-        if (!TryValidate(request, out var documentId, out var source))
+        if (!CompilerProtocol.IsReadPolicy(readPolicyVersion) || !TryValidate(request, out var documentId, out var source))
         {
             throw Reject("INVALID_CSHARP_QUERY", null);
         }
 
-        var compilation = _compiler.Compile(source);
+        var compilation = readPolicyVersion == CompilerProtocol.PolicyVersion
+            ? _compiler.Compile(source)
+            : _compiler.Compile(source, readPolicyVersion);
         if (!compilation.Success || compilation.Pe is null)
         {
-            throw Reject(string.IsNullOrWhiteSpace(compilation.Code) ? "CSHARP_QUERY_COMPILER_FAILED" : compilation.Code, DetailsFrom(compilation, null));
+            throw Reject(string.IsNullOrWhiteSpace(compilation.Code) ? "CSHARP_QUERY_COMPILER_FAILED" : compilation.Code, DetailsFrom(compilation, null, readPolicyVersion));
         }
 
         var execution = await _executor.ExecuteAsync(documentId, compilation, cancellationToken).ConfigureAwait(false);
@@ -49,7 +59,7 @@ internal sealed class RevitRunCSharpQueryService : IRevitRunCSharpQueryService
         {
             throw Reject(
                 string.IsNullOrWhiteSpace(execution.Code) ? CSharpQueryCodes.ExecutionFailed : execution.Code,
-                DetailsFrom(compilation, execution));
+                DetailsFrom(compilation, execution, readPolicyVersion));
         }
 
         using var document = JsonDocument.Parse(execution.ResultJson);
@@ -94,7 +104,7 @@ internal sealed class RevitRunCSharpQueryService : IRevitRunCSharpQueryService
         return true;
     }
 
-    private static RunCSharpQueryErrorDetails DetailsFrom(CSharpQueryCompilation compilation, CSharpQueryExecution? execution)
+    private static RunCSharpQueryErrorDetails DetailsFrom(CSharpQueryCompilation compilation, CSharpQueryExecution? execution, int readPolicyVersion)
     {
         var diagnostics = compilation.Diagnostics
             .Take(CompilerProtocol.MaxDiagnostics)
@@ -110,7 +120,7 @@ internal sealed class RevitRunCSharpQueryService : IRevitRunCSharpQueryService
         {
             Reason = execution?.Reason,
             SourceSha256 = string.IsNullOrWhiteSpace(execution?.SourceSha256) ? compilation.SourceSha256 : execution.SourceSha256,
-            PolicyVersion = CompilerProtocol.PolicyVersion,
+            PolicyVersion = readPolicyVersion,
             RevitApi = compilation.Api is null && string.IsNullOrWhiteSpace(execution?.ApiName)
                 ? null
                 : new RunCSharpQueryApiIdentity

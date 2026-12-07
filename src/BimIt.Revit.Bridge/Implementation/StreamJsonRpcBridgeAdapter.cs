@@ -942,7 +942,9 @@ internal sealed class StreamJsonRpcBridgeAdapter
         try
         {
             ArgumentNullException.ThrowIfNull(request);
-            return await _runCSharpQuery.RunCSharpQueryAsync(request, cancellationToken).ConfigureAwait(false);
+            return await _runCSharpQuery
+                .RunCSharpQueryAsync(request, BridgeProtocol.ReadPolicyFor(Volatile.Read(ref _selectedProtocolVersion)), cancellationToken)
+                .ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {

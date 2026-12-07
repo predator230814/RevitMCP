@@ -28,6 +28,17 @@ public static class CSharpCompilationPipeline
         return CompileCore(request, testManifest: true, generatedCSharpWrite: true);
     }
 
+    /// <summary>CAP-0020 read policy 6 (ADR-0032): the policy 3 rules with the trusted <c>linkedElementRef</c> entry parameter.</summary>
+    public static CompilerResponse CompileLinkedRead(CompilerRequest request)
+    {
+        return CompileCore(request, testManifest: false, generatedCSharpWrite: false, linkedRead: true);
+    }
+
+    internal static CompilerResponse CompileLinkedReadForTestManifest(CompilerRequest request)
+    {
+        return CompileCore(request, testManifest: true, generatedCSharpWrite: false, linkedRead: true);
+    }
+
     internal static string InstrumentForTests(string source)
     {
         var tree = LoopChargeRewriter.Rewrite(Parse(Wrap(source, generatedCSharpWrite: false)));
@@ -39,19 +50,26 @@ public static class CSharpCompilationPipeline
         return Wrap(source, generatedCSharpWrite);
     }
 
+    internal static string WrapLinkedReadForTests(string source)
+    {
+        return Wrap(source, generatedCSharpWrite: false, linkedRead: true);
+    }
+
     [ThreadStatic]
     private static int _responsePolicyVersion;
 
-    private static CompilerResponse CompileCore(CompilerRequest request, bool testManifest, bool generatedCSharpWrite = false)
+    private static CompilerResponse CompileCore(CompilerRequest request, bool testManifest, bool generatedCSharpWrite = false, bool linkedRead = false)
     {
         ArgumentNullException.ThrowIfNull(request);
         var identity = request.RevitApi;
-        var policyVersion = generatedCSharpWrite ? CompilerProtocol.GeneratedCSharpWritePolicyVersion : CompilerProtocol.PolicyVersion;
+        var policyVersion = generatedCSharpWrite
+            ? CompilerProtocol.GeneratedCSharpWritePolicyVersion
+            : linkedRead ? CompilerProtocol.LinkedReadPolicyVersion : CompilerProtocol.PolicyVersion;
         var previousPolicy = _responsePolicyVersion;
         _responsePolicyVersion = policyVersion;
         try
         {
-            return CompileCore(request, testManifest, generatedCSharpWrite, policyVersion);
+            return CompileCore(request, testManifest, generatedCSharpWrite, linkedRead, policyVersion);
         }
         finally
         {
@@ -59,7 +77,7 @@ public static class CSharpCompilationPipeline
         }
     }
 
-    private static CompilerResponse CompileCore(CompilerRequest request, bool testManifest, bool generatedCSharpWrite, int policyVersion)
+    private static CompilerResponse CompileCore(CompilerRequest request, bool testManifest, bool generatedCSharpWrite, bool linkedRead, int policyVersion)
     {
         var identity = request.RevitApi;
         var hash = CompilerHashes.SourceSha256(request.Source ?? "");
@@ -112,7 +130,7 @@ public static class CSharpCompilationPipeline
         CSharpCompilation compilation;
         try
         {
-            tree = LoopChargeRewriter.Rewrite(Parse(Wrap(request.Source, generatedCSharpWrite)));
+            tree = LoopChargeRewriter.Rewrite(Parse(Wrap(request.Source, generatedCSharpWrite, linkedRead)));
             if (!HasClosedShape(tree))
             {
                 return Reject(CompilerOutcomes.InvalidRequest, CompilerResultCodes.InvalidSource, hash, cacheKey, identity, "source is not a method body");
@@ -232,10 +250,11 @@ public static class CSharpCompilationPipeline
 
     /// <summary>
     /// CAP-0020 read keeps <c>(Document doc, Func&lt;Element, string&gt; elementRef, Action charge)</c>.
-    /// Generated write (policy 3) adds the trusted execution context between elementRef and charge:
+    /// Generated write (policy 5) adds the trusted execution context between elementRef and charge:
     /// <c>IReadOnlyList&lt;Element&gt; selectedElements</c> and <c>View activeView</c>.
+    /// Read policy 6 (ADR-0032) adds <c>Func&lt;RevitLinkInstance, Element, string&gt; linkedElementRef</c> in the same place.
     /// </summary>
-    private static string Wrap(string source, bool generatedCSharpWrite)
+    private static string Wrap(string source, bool generatedCSharpWrite, bool linkedRead = false)
     {
         var builder = new StringBuilder();
         builder.AppendLine("using System;");
@@ -252,6 +271,11 @@ public static class CSharpCompilationPipeline
         {
             builder.Append("System.Collections.Generic.IReadOnlyList<Element> ").Append(CompilerProtocol.SelectedElementsIdentifier).Append(", ");
             builder.Append("View ").Append(CompilerProtocol.ActiveViewIdentifier).Append(", ");
+        }
+
+        if (linkedRead)
+        {
+            builder.Append("System.Func<RevitLinkInstance, Element, string> ").Append(CompilerProtocol.LinkedElementRefIdentifier).Append(", ");
         }
 
         builder.Append("System.Action ").Append(CompilerProtocol.ChargeIdentifier).AppendLine(")");

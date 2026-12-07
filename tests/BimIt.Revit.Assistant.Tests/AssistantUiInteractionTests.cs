@@ -160,6 +160,25 @@ public sealed class AssistantUiInteractionTests
         Assert.Empty(session.Calls);
     }
     [Fact]
+    public async Task The_read_facade_passes_include_linked_to_the_selection_read_and_binds_the_source_document()
+    {
+        var session = new ScriptedSession { ActiveDocument = "doc-analysed" };
+        var binding = new AssistantDocumentBinding();
+        var reads = new AssistantMcpReadFacade(session, InstanceId, ServerToolMetadata.Descriptors, binding: binding);
+
+        var read = await reads.InvokeAsync(
+            "revit_get_selection",
+            new Dictionary<string, object?> { ["include_linked"] = true },
+            CancellationToken.None);
+
+        Assert.Equal(true, read["ok"]);
+        var call = session.Calls.Last();
+        Assert.Equal("revit_get_selection", call.Tool);
+        Assert.Equal(true, call.Arguments["include_linked"]);
+        Assert.Equal("doc-analysed", binding.SourceDocumentId);
+    }
+
+    [Fact]
     public void A_schema_with_an_extra_argument_is_refused()
     {
         var published = ServerToolMetadata.Get("revit_ui_interact");

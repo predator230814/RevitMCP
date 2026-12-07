@@ -190,6 +190,39 @@ public sealed class UiInteractBridgeTests
         Assert.Equal(new[] { "le1.0123456789ab.abc" }, ui.LastRequest!.LinkedElementRefs);
     }
 
+    [Fact]
+    public async Task The_trusted_adapter_picks_read_policy_6_on_a_32_connection_and_3_on_older_ones()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var services = new Unused();
+        await using var host = await StartAsync(new CountingUiInteract(), services);
+        var request = new RunCSharpQueryRequest { DocumentId = "doc", Source = "return 1;" };
+
+        await using (var on32 = await ConnectAsync(host, BridgeProtocol.SupportedVersions, expected: 32))
+        {
+            var result = await on32.RunCSharpQueryAsync(request, TimeSpan.FromSeconds(3), CancellationToken.None);
+            Assert.Equal(6, result.PolicyVersion);
+        }
+
+        await using (var on31 = await ConnectAsync(host, BridgeProtocol.UiInteractVersions, expected: 31))
+        {
+            var result = await on31.RunCSharpQueryAsync(request, TimeSpan.FromSeconds(3), CancellationToken.None);
+            Assert.Equal(3, result.PolicyVersion);
+        }
+
+        await using (var on30 = await ConnectAsync(host, BridgeProtocol.GeneratedCSharpWriteContextVersions, expected: 30))
+        {
+            var result = await on30.RunCSharpQueryAsync(request, TimeSpan.FromSeconds(3), CancellationToken.None);
+            Assert.Equal(3, result.PolicyVersion);
+        }
+
+        Assert.Equal(new[] { 6, 3, 3 }, services.ReadPolicies);
+    }
+
     private static UiInteractRequest Select() => new() { Action = "select", DocumentId = "doc", ElementRefs = ["a", "a"] };
 
     private static BridgeHandshakeRequest Handshake(int version) => new()
@@ -233,7 +266,7 @@ public sealed class UiInteractBridgeTests
             uiInteract);
     }
 
-    private static async Task<HostContext> StartAsync(IRevitUiInteractService ui)
+    private static async Task<HostContext> StartAsync(IRevitUiInteractService ui, Unused? supplied = null)
     {
         var process = Process.GetCurrentProcess();
         var metadata = TestSupport.CreateMetadata(
@@ -241,7 +274,7 @@ public sealed class UiInteractBridgeTests
             startTime: new DateTimeOffset(process.StartTime).ToUniversalTime(),
             sessionId: process.SessionId);
         var store = new FileRegistrationStore(Path.Combine(Path.GetTempPath(), "RevitMCP.Tests", Guid.NewGuid().ToString("N")));
-        var services = new Unused();
+        var services = supplied ?? new Unused();
         var host = await NamedPipeBridgeHost.StartAsync(
             metadata,
             store,
@@ -400,7 +433,26 @@ public sealed class UiInteractBridgeTests
 
         public Task<ReadOperationResult> ReadOperationAsync(ReadOperationRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
 
+        public List<int> ReadPolicies { get; } = [];
+
         public Task<RunCSharpQueryResult> RunCSharpQueryAsync(RunCSharpQueryRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        Task<RunCSharpQueryResult> IRevitRunCSharpQueryService.RunCSharpQueryAsync(RunCSharpQueryRequest request, int readPolicyVersion, CancellationToken cancellationToken)
+        {
+            ReadPolicies.Add(readPolicyVersion);
+            using var document = System.Text.Json.JsonDocument.Parse("1");
+            return Task.FromResult(new RunCSharpQueryResult
+            {
+                Result = document.RootElement.Clone(),
+                SourceSha256 = "hash",
+                CacheKey = "cache",
+                PolicyVersion = readPolicyVersion,
+                RevitApi = new RunCSharpQueryApiIdentity { Name = "RevitAPI", Version = "26.5.10.0" },
+                CompileOutcome = "success",
+                DurationMs = 1,
+                ResultCharacters = 1,
+            });
+        }
 
         public Task<PreviewGeneratedCSharpWriteResult> PreviewAsync(PreviewGeneratedCSharpWriteRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
 

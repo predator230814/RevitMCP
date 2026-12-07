@@ -12,8 +12,10 @@ internal sealed class CSharpQueryCompilation
         string cacheKey,
         RevitApiIdentity? api,
         IReadOnlyList<CompilerDiagnostic> diagnostics,
-        string? compileOutcome)
+        string? compileOutcome,
+        int policyVersion)
     {
+        PolicyVersion = policyVersion;
         Success = success;
         Code = code;
         Pe = pe;
@@ -23,6 +25,9 @@ internal sealed class CSharpQueryCompilation
         Diagnostics = diagnostics;
         CompileOutcome = compileOutcome;
     }
+
+    /// <summary>The CAP-0020 read policy (3 or 6) or the write policy this compilation was requested under.</summary>
+    public int PolicyVersion { get; }
 
     public bool Success { get; }
 
@@ -40,7 +45,7 @@ internal sealed class CSharpQueryCompilation
 
     public string? CompileOutcome { get; }
 
-    public static CSharpQueryCompilation Failed(string code, string source, RevitApiIdentity? api)
+    public static CSharpQueryCompilation Failed(string code, string source, RevitApiIdentity? api, int policyVersion = CompilerProtocol.PolicyVersion)
     {
         var text = source ?? "";
         var identity = api ?? new RevitApiIdentity("", "", "", 0);
@@ -49,13 +54,14 @@ internal sealed class CSharpQueryCompilation
             code,
             null,
             text.Length == 0 ? "" : CompilerHashes.SourceSha256(text),
-            text.Length == 0 ? "" : CompilerHashes.CacheKey(text, identity, CompilerProtocol.PolicyVersion),
+            text.Length == 0 ? "" : CompilerHashes.CacheKey(text, identity, policyVersion),
             api,
             [],
-            null);
+            null,
+            policyVersion);
     }
 
-    public static CSharpQueryCompilation From(CompilerCallResult result)
+    public static CSharpQueryCompilation From(CompilerCallResult result, int policyVersion = CompilerProtocol.PolicyVersion)
     {
         var response = result.Response;
         return new CSharpQueryCompilation(
@@ -66,7 +72,8 @@ internal sealed class CSharpQueryCompilation
             response?.CacheKey ?? "",
             response?.RevitApi,
             response?.Diagnostics ?? [],
-            string.IsNullOrWhiteSpace(response?.Outcome) ? null : response.Outcome);
+            string.IsNullOrWhiteSpace(response?.Outcome) ? null : response.Outcome,
+            policyVersion);
     }
 }
 
@@ -99,7 +106,13 @@ internal sealed class CSharpQueryCompilationService : ICSharpQueryCompiler
 {
     public CSharpQueryCompilation Compile(string source)
     {
-        return Compile(source, LoadedRevitApi.FromCurrentProcess(), typeof(CSharpQueryCompilationService).Assembly.Location);
+        return Compile(source, CompilerProtocol.PolicyVersion);
+    }
+
+    /// <summary>Compile under read policy 3 or 6 (ADR-0032). Any other number fails closed.</summary>
+    public CSharpQueryCompilation Compile(string source, int readPolicyVersion)
+    {
+        return Compile(source, LoadedRevitApi.FromCurrentProcess(), typeof(CSharpQueryCompilationService).Assembly.Location, readPolicyVersion);
     }
 
     public CSharpQueryCompilation Compile(string source, LoadedRevitApi api, string productAssemblyLocation)
@@ -109,32 +122,39 @@ internal sealed class CSharpQueryCompilationService : ICSharpQueryCompiler
 
     internal CSharpQueryCompilation Compile(string source, LoadedRevitApi api, string productAssemblyLocation, int timeoutMilliseconds)
     {
+        return Compile(source, api, productAssemblyLocation, timeoutMilliseconds, CompilerProtocol.PolicyVersion);
+    }
+
+    internal CSharpQueryCompilation Compile(string source, LoadedRevitApi api, string productAssemblyLocation, int timeoutMilliseconds, int readPolicyVersion)
+    {
         ArgumentNullException.ThrowIfNull(api);
-        if (string.IsNullOrWhiteSpace(source) || source.Length > CompilerProtocol.MaxReadSourceCharacters)
+        if (!CompilerProtocol.IsReadPolicy(readPolicyVersion)
+            || string.IsNullOrWhiteSpace(source)
+            || source.Length > CompilerProtocol.MaxReadSourceCharacters)
         {
-            return CSharpQueryCompilation.Failed(CompilerResultCodes.InvalidSource, source ?? "", api.Identity);
+            return CSharpQueryCompilation.Failed(CompilerResultCodes.InvalidSource, source ?? "", api.Identity, readPolicyVersion);
         }
 
         if (!api.Identity.IsSupportedApiIdentity)
         {
-            return CSharpQueryCompilation.Failed(CompilerResultCodes.ApiUnsupported, source, api.Identity);
+            return CSharpQueryCompilation.Failed(CompilerResultCodes.ApiUnsupported, source, api.Identity, readPolicyVersion);
         }
 
         if (!CompilerHostLocation.TryResolve(productAssemblyLocation, out var executable))
         {
-            return CSharpQueryCompilation.Failed(CompilerResultCodes.CompilerFailed, source, api.Identity);
+            return CSharpQueryCompilation.Failed(CompilerResultCodes.CompilerFailed, source, api.Identity, readPolicyVersion);
         }
 
         var request = new CompilerRequest
         {
             ContractVersion = CompilerProtocol.ContractVersion,
-            PolicyVersion = CompilerProtocol.PolicyVersion,
+            PolicyVersion = readPolicyVersion,
             Source = source,
             RevitApiPath = api.Path,
             RevitApi = api.Identity
         };
         var result = CompilerHostClient.Run(executable, request, timeoutMilliseconds);
-        return CSharpQueryCompilation.From(result);
+        return CSharpQueryCompilation.From(result, readPolicyVersion);
     }
 
     public CSharpQueryCompilation CompileGeneratedCSharpWrite(string source)

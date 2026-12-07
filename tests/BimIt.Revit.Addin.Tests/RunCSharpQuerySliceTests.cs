@@ -158,19 +158,86 @@ public sealed class RunCSharpQuerySliceTests
         return new RevitRunCSharpQueryService(new CSharpQueryEnablementStore(root), compiler, executor);
     }
 
+    [Fact]
+    public async Task The_connection_read_policy_reaches_the_compiler_and_the_result_and_error_details()
+    {
+        var root = NewRoot();
+        Write(root, """{"schema_version":1,"csharp_query_enabled":true}""");
+        var compiler = new RecordingCompiler();
+        var executor = new RecordingExecutor();
+        var service = new RevitRunCSharpQueryService(new CSharpQueryEnablementStore(root), compiler, executor);
+
+        // The two-argument call is the policy 3 call of every connection negotiated at 29 to 31.
+        compiler.Result = SuccessCompilation(3);
+        executor.Result = SuccessExecution(compiler.Result);
+        var legacy = await service.RunCSharpQueryAsync(Valid(), CancellationToken.None);
+        Assert.Equal(3, compiler.LastPolicy);
+        Assert.Equal(3, legacy.PolicyVersion);
+
+        // A protocol 32 connection runs policy 6.
+        compiler.Result = SuccessCompilation(6);
+        executor.Result = SuccessExecution(compiler.Result);
+        var linked = await ((IRevitRunCSharpQueryService)service).RunCSharpQueryAsync(Valid(), 6, CancellationToken.None);
+        Assert.Equal(6, compiler.LastPolicy);
+        Assert.Equal(6, linked.PolicyVersion);
+
+        compiler.Result = CSharpQueryCompilation.Failed("CSHARP_QUERY_COMPILE_FAILED", "return 1;", null, 6);
+        var failed = await Assert.ThrowsAsync<BridgeException>(() =>
+            ((IRevitRunCSharpQueryService)service).RunCSharpQueryAsync(Valid(), 6, CancellationToken.None));
+        using var details = JsonDocument.Parse(failed.Details!.Value.GetRawText());
+        Assert.Equal(6, details.RootElement.GetProperty("policy_version").GetInt32());
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(7)]
+    public async Task Only_the_two_current_read_policy_numbers_are_accepted_and_nothing_is_compiled_otherwise(int policy)
+    {
+        var root = NewRoot();
+        Write(root, """{"schema_version":1,"csharp_query_enabled":true}""");
+        var compiler = new RecordingCompiler();
+        var executor = new RecordingExecutor();
+        var service = new RevitRunCSharpQueryService(new CSharpQueryEnablementStore(root), compiler, executor);
+
+        var error = await Assert.ThrowsAsync<BridgeException>(() =>
+            ((IRevitRunCSharpQueryService)service).RunCSharpQueryAsync(Valid(), policy, CancellationToken.None));
+
+        Assert.Equal("INVALID_CSHARP_QUERY", error.ErrorCode);
+        Assert.Equal(0, compiler.Calls);
+        Assert.Equal(0, executor.Calls);
+    }
+
+    [Fact]
+    public void A_compiler_that_does_not_know_policy_6_fails_closed_instead_of_compiling_policy_3()
+    {
+        ICSharpQueryCompiler legacyOnly = new LegacyOnlyCompiler();
+
+        Assert.NotNull(legacyOnly.Compile("return 1;", 3));
+        Assert.Throws<NotSupportedException>(() => legacyOnly.Compile("return 1;", 6));
+    }
+
+    private sealed class LegacyOnlyCompiler : ICSharpQueryCompiler
+    {
+        public CSharpQueryCompilation Compile(string source) => CSharpQueryCompilation.Failed("INVALID_CSHARP_QUERY", source, null);
+    }
+
     private static RunCSharpQueryRequest Valid() => new() { DocumentId = "doc", Source = "return 1;" };
 
-    private static CSharpQueryCompilation SuccessCompilation()
+    private static CSharpQueryCompilation SuccessCompilation(int policy = 3)
     {
         return CSharpQueryCompilation.From(CompilerCallResult.Ok(new CompilerResponse
         {
             Outcome = CompilerOutcomes.Success,
-            PolicyVersion = 3,
+            PolicyVersion = policy,
             SourceSha256 = "abc",
             CacheKey = "cache",
             RevitApi = new RevitApiIdentity("RevitAPI", "26.5.0.0", "", 4),
             Pe = new byte[64]
-        }));
+        }), policy);
     }
 
     private static CSharpQueryExecution SuccessExecution(CSharpQueryCompilation compilation)
@@ -197,9 +264,19 @@ public sealed class RunCSharpQuerySliceTests
 
         public CSharpQueryCompilation Result { get; set; } = CSharpQueryCompilation.Failed("INVALID_CSHARP_QUERY", "", null);
 
+        public int? LastPolicy { get; private set; }
+
         public CSharpQueryCompilation Compile(string source)
         {
             Calls++;
+            LastPolicy = BimIt.Revit.Compiler.CompilerProtocol.PolicyVersion;
+            return Result;
+        }
+
+        public CSharpQueryCompilation Compile(string source, int readPolicyVersion)
+        {
+            Calls++;
+            LastPolicy = readPolicyVersion;
             return Result;
         }
     }

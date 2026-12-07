@@ -897,4 +897,18 @@ public static class BridgeProtocol
     /// </summary>
     public static bool SupportsLinkedSelection(int version) =>
         version is LinkedSelectionVersion;
+
+    /// <summary>CAP-0020 read policy of connections negotiated at 29 to 31 (and the default).</summary>
+    public const int ReadPolicyVersion = 3;
+
+    /// <summary>CAP-0020 read policy 6 (ADR-0032, BRIDGE-0028): policy 3 plus the trusted <c>linkedElementRef</c> entry parameter.</summary>
+    public const int LinkedReadPolicyVersion = 6;
+
+    /// <summary>
+    /// The read policy a connection runs under, decided from the negotiated protocol version alone. Protocol 32 runs
+    /// policy 6. Every older or unknown version keeps policy 3, so an older Server sees the same entry shape, the same
+    /// <c>policy_version</c> and the same output schema as before.
+    /// </summary>
+    public static int ReadPolicyFor(int negotiatedVersion) =>
+        SupportsLinkedSelection(negotiatedVersion) ? LinkedReadPolicyVersion : ReadPolicyVersion;
 }

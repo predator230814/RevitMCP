@@ -12,6 +12,22 @@ public static class CompilerProtocol
     /// </summary>
     public const int PolicyVersion = 3;
 
+    /// <summary>
+    /// CAP-0020 read policy 6 (ADR-0032, BRIDGE-0028, protocol 32). Every policy 3 rule, plus the trusted entry parameter
+    /// <see cref="LinkedElementRefIdentifier"/>: <c>doc, elementRef, linkedElementRef, charge</c>. Policy 3 stays the
+    /// read policy of connections negotiated at protocol 29 to 31. The CompilerHost dispatches on the number alone.
+    /// </summary>
+    public const int LinkedReadPolicyVersion = 6;
+
+    /// <summary>Injected read input (policy 6): <c>Func&lt;RevitLinkInstance, Element, string&gt;</c> that issues an ADR-0032 linked reference.</summary>
+    public const string LinkedElementRefIdentifier = "linkedElementRef";
+
+    /// <summary>True for the two CAP-0020 read policy numbers that current binaries compile.</summary>
+    public static bool IsReadPolicy(int policyVersion)
+    {
+        return policyVersion is PolicyVersion or LinkedReadPolicyVersion;
+    }
+
     /// <summary>Historical CAP-0020 policy (BRIDGE-0023, protocol 27). Current binaries do not compile it.</summary>
     public const int HistoricalReadPolicyVersion2 = 2;
 
