@@ -69,10 +69,26 @@ internal sealed class GeneratedWritePreview
 
     public long? AnalysisMilliseconds { get; init; }
 
-    public IReadOnlyList<string> AppliedSummaryLines(long? applyMilliseconds = null)
+    public IReadOnlyList<string> AppliedSummaryLines(long? applyMilliseconds = null, int? observedAdded = null, int? observedDeleted = null, int? observedModified = null)
     {
-        var lines = new List<string>(ImpactLines);
-        if (lines.Count == 0)
+        var lines = new List<string>
+        {
+            "Vérifié à l'application : le nombre d'éléments créés et le nombre d'éléments supprimés correspondent au preview.",
+            "Non vérifié : les éléments modifiés, les catégories et les valeurs de paramètres observés au preview ne sont pas une preuve après application.",
+        };
+        if (observedAdded is int added && observedDeleted is int deleted)
+        {
+            lines.Add(
+                "Observé à l'application : "
+                + added.ToString(CultureInfo.InvariantCulture)
+                + " créé(s), "
+                + deleted.ToString(CultureInfo.InvariantCulture)
+                + " supprimé(s).");
+        }
+
+        lines.Add("Impact observé au preview");
+        lines.AddRange(ImpactLines);
+        if (ImpactLines.Count == 0)
         {
             lines.AddRange(PrimaryLines.Where(line => !string.Equals(line, GeneratedWritePreviewBuilder.NotAppliedYet, StringComparison.Ordinal)));
         }
@@ -88,7 +104,10 @@ internal sealed class GeneratedWritePreview
             lines.Add("Application au modèle : " + FormatDuration(applyMilliseconds.Value));
         }
 
-        lines.Add("Annuler disponible via l'Undo Revit.");
+        var nothingObserved = observedAdded == 0 && observedDeleted == 0 && observedModified == 0;
+        lines.Add(nothingObserved
+            ? "Aucun élément créé, modifié ou supprimé n'a été observé à l'application. Revit peut ne pas proposer d'Undo."
+            : "Annuler disponible via l'Undo Revit.");
         return lines;
     }
 
@@ -232,7 +251,10 @@ internal static class GeneratedWritePreviewBuilder
             ? templateTotal.ToString(CultureInfo.InvariantCulture) + " gabarits — afficher la liste"
             : null;
 
-        var primary = BuildPrimary(createdGroups, modifiedGroups, deletedGroups);
+        var primary = BuildPrimary(createdGroups, modifiedGroups, deletedGroups).ToList();
+        AddTruncationNote(primary, "créés", created.Count, totalCreated);
+        AddTruncationNote(primary, "modifiés", modified.Count, totalModified);
+        AddTruncationNote(primary, "supprimés", deleted.Count, totalDeleted);
         return new GeneratedWritePreview
         {
             Title = TitleText,

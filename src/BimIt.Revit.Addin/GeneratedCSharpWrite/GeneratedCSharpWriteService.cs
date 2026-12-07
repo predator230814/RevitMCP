@@ -119,7 +119,8 @@ internal sealed class GeneratedCSharpWriteService : IRevitGeneratedCSharpWriteSe
                 preview.IntentRef,
                 ControlledWriteIntentKind.GeneratedCSharpWrite,
                 cancellationToken).ConfigureAwait(false);
-            presentation = presented.Status.ToString();
+            presentation = PresentationStatus(presented);
+            _approvalUi.ReportPreviewPresentation(presented, preview.IntentRef, documentId);
         }
 
         var accepted = new PreviewGeneratedCSharpWriteResult
@@ -429,7 +430,11 @@ internal sealed class GeneratedCSharpWriteService : IRevitGeneratedCSharpWriteSe
                 "approve_apply committed transaction=" + ApplyTransactionName
                 + " status=Committed verified=true sha=" + intent.SourceSha256
                 + " apply_ms=" + applyMilliseconds);
-            var summary = intent.Preview?.AppliedSummaryLines(applyMilliseconds)
+            var summary = intent.Preview?.AppliedSummaryLines(
+                applyMilliseconds,
+                applied.ObservedAdded,
+                applied.ObservedDeleted,
+                applied.ObservedModified)
                 ?? (IReadOnlyList<string>)
                 [
                     "La modification approuvée a été appliquée.",
@@ -453,7 +458,8 @@ internal sealed class GeneratedCSharpWriteService : IRevitGeneratedCSharpWriteSe
                 + " apply_ms=" + applyMilliseconds);
             result = GeneratedCSharpWriteApproveApplyResult.Fail(
                 applied.Code ?? "CSHARP_WRITE_EXECUTION_FAILED",
-                HumanApplyFailure(applied.Code, applied.Message));
+                HumanApplyFailure(applied.Code, applied.Message),
+                FailurePresentation(applied));
         }
 
         return GeneratedCSharpWriteApplyGuard.Finish(
@@ -468,6 +474,38 @@ internal sealed class GeneratedCSharpWriteService : IRevitGeneratedCSharpWriteSe
             verificationStatus,
             result,
             emitCompletion);
+    }
+
+    private static string PresentationStatus(ApprovalPresentationResult presented)
+    {
+        if (presented.Status is ApprovalReviewStatus.Started or ApprovalReviewStatus.AlreadyActive
+            && presented.Delivery == ApprovalPresentationDelivery.Requested)
+        {
+            return "Requested";
+        }
+
+        return presented.Status.ToString();
+    }
+
+    private static GeneratedWriteFailurePresentation FailurePresentation(ApplyWork applied)
+    {
+        if (applied.Kind == ApplyMutationKind.CommittedUnverified)
+        {
+            return GeneratedWriteFailurePresentation.CommittedUnverified;
+        }
+
+        if (applied.TransactionStatus == AuditTransactionStatus.RolledBack)
+        {
+            return GeneratedWriteFailurePresentation.NotApplied;
+        }
+
+        if (applied.Kind is ApplyMutationKind.Indeterminate or ApplyMutationKind.Pending
+            || applied.TransactionStatus is AuditTransactionStatus.Unknown or AuditTransactionStatus.Pending)
+        {
+            return GeneratedWriteFailurePresentation.Indeterminate;
+        }
+
+        return GeneratedWriteFailurePresentation.NotApplied;
     }
 
     private static string HumanApplyFailure(string? code, string? message)
@@ -635,8 +673,8 @@ internal sealed class GeneratedCSharpWriteService : IRevitGeneratedCSharpWriteSe
             Api = compilation.Api!,
             ChangeGeneration = outcome.Generation,
             Context = context,
-            ExpectedAdded = host.Created.Count,
-            ExpectedDeleted = host.Deleted.Count,
+            ExpectedAdded = outcome.Scope.Added.Total,
+            ExpectedDeleted = outcome.Scope.Deleted.Total,
             ScriptResult = execution.ResultJson ?? "",
             Lines = lines,
             Preview = preview,
@@ -669,9 +707,9 @@ internal sealed class GeneratedCSharpWriteService : IRevitGeneratedCSharpWriteSe
             null,
             created.IntentRef,
             execution.ResultJson,
-            host.Created.Count,
-            host.Modified.Count,
-            host.Deleted.Count,
+            outcome.Scope.Added.Total,
+            outcome.Scope.Modified.Total,
+            outcome.Scope.Deleted.Total,
             outcome.Generation,
             lines,
             GeneratedCSharpWriteRuntimeReport.DeveloperText(life),
@@ -786,11 +824,14 @@ internal sealed class GeneratedCSharpWriteService : IRevitGeneratedCSharpWriteSe
             var committed = transaction.Commit();
             if (committed != TransactionStatus.Committed)
             {
+                var rolledBack = committed is TransactionStatus.RolledBack;
                 return ApplyWork.Failed(
-                    ApplyMutationKind.TransactionFailed,
+                    rolledBack ? ApplyMutationKind.TransactionFailed : ApplyMutationKind.Indeterminate,
                     "CSHARP_WRITE_EXECUTION_FAILED",
-                    "BIM-IT did not commit the C# generated C# write transaction.",
-                    AuditTransactionStatus.Unknown);
+                    rolledBack
+                        ? "BIM-IT did not commit the C# generated C# write transaction."
+                        : "BIM-IT could not confirm whether the apply transaction committed.",
+                    rolledBack ? AuditTransactionStatus.RolledBack : AuditTransactionStatus.Unknown);
             }
 
             DocumentChangeProbe.Freeze();
@@ -806,7 +847,10 @@ internal sealed class GeneratedCSharpWriteService : IRevitGeneratedCSharpWriteSe
                     "CSHARP_WRITE_UNVERIFIED",
                     "Host DocumentChanged impact did not match the preview intent.",
                     execution.ResultJson,
-                    AuditTransactionStatus.Committed);
+                    AuditTransactionStatus.Committed,
+                    scope.Added.Total,
+                    scope.Deleted.Total,
+                    scope.Modified.Total);
             }
 
             return new ApplyWork(
@@ -814,7 +858,10 @@ internal sealed class GeneratedCSharpWriteService : IRevitGeneratedCSharpWriteSe
                 null,
                 null,
                 execution.ResultJson,
-                AuditTransactionStatus.Committed);
+                AuditTransactionStatus.Committed,
+                scope.Added.Total,
+                scope.Deleted.Total,
+                scope.Modified.Total);
         }
         catch (Exception)
         {
@@ -911,7 +958,10 @@ internal sealed class GeneratedCSharpWriteService : IRevitGeneratedCSharpWriteSe
         string? Code,
         string? Message,
         string? ScriptResult,
-        AuditTransactionStatus TransactionStatus = AuditTransactionStatus.None)
+        AuditTransactionStatus TransactionStatus = AuditTransactionStatus.None,
+        int ObservedAdded = 0,
+        int ObservedDeleted = 0,
+        int ObservedModified = 0)
     {
         public static ApplyWork Failed(
             ApplyMutationKind kind,

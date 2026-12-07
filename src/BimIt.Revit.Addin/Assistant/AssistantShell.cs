@@ -9,7 +9,7 @@ using BimIt.Revit.Assistant.Ipc;
 
 namespace BimIt.Revit.Addin.Assistant;
 
-internal sealed class AssistantShell : IApprovalPresentationTarget
+internal sealed class AssistantShell : IApprovalPresentationTarget, IApprovalDeliveryTarget, IControlledWriteOutcomePublisher
 {
     private readonly Func<string> _instanceId;
     private readonly Func<bool> _bridgeReady;
@@ -52,6 +52,8 @@ internal sealed class AssistantShell : IApprovalPresentationTarget
     private Task _sequence = Task.CompletedTask;
     private readonly GeneratedCSharpWriteEnablementStore _generatedWrite;
     private string? _generatedWriteError;
+    private readonly ControlledWriteOutcomeLog _outcomes = new();
+    private readonly ControlledWriteOutcomeSender _outcomeSender;
 
     public AssistantShell(
         Func<string> instanceId,
@@ -69,6 +71,7 @@ internal sealed class AssistantShell : IApprovalPresentationTarget
         _revitIdentity = revitIdentity;
         _processes = new AssistantProcessSupervisor(processes);
         _link = link;
+        _outcomeSender = new ControlledWriteOutcomeSender(_outcomes, SendOutcomesAsync);
         _timeouts = timeouts ?? AssistantIpcTimeouts.Default;
         _documents = documentPicker ?? new AssistantOpenFilePicker();
         _folders = folderPicker ?? new AssistantOpenFolderPicker();
@@ -85,12 +88,77 @@ internal sealed class AssistantShell : IApprovalPresentationTarget
     {
         ArgumentNullException.ThrowIfNull(approval);
         _approvalRuntime = approval;
+        approval.BindOutcomePublisher(this);
     }
 
     public void AttachPane(AssistantPaneHost pane)
     {
         _pane = pane;
+        if (_openRequested)
+        {
+            pane.NotifyOpened();
+            PostSnapshot();
+        }
     }
+
+    public bool IsDeliverable => _pane?.ContentReady == true;
+
+    public void Publish(string outcome, string? intentRef, string? documentId, string? summary)
+    {
+        if (!_outcomes.Record(outcome, intentRef, documentId, summary))
+        {
+            return;
+        }
+
+        _ = _outcomeSender.Notify(snapshot: false);
+    }
+
+    public void NoteApprovalDelivered(string postedSnapshot)
+    {
+        if (!TryReadPostedReviewSession(postedSnapshot, out var sessionRef))
+        {
+            return;
+        }
+
+        _approvalRuntime?.ConfirmDelivery(sessionRef);
+    }
+
+    internal static bool TryReadPostedReviewSession(string? postedSnapshot, out string? sessionRef)
+    {
+        sessionRef = null;
+        if (string.IsNullOrWhiteSpace(postedSnapshot))
+        {
+            return false;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(postedSnapshot);
+            if (!document.RootElement.TryGetProperty("approval", out var approval)
+                || approval.ValueKind != JsonValueKind.Object
+                || !approval.TryGetProperty("type", out var type)
+                || type.GetString() != "renderReview"
+                || !approval.TryGetProperty("sessionRef", out var session))
+            {
+                return false;
+            }
+
+            sessionRef = session.GetString();
+            return !string.IsNullOrEmpty(sessionRef);
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    public void NotifyApprovalSurfaceFailed() => _approvalRuntime?.FailDelivery();
+
+    /// <summary>
+    /// The page can now receive messages. An earlier snapshot, including a review requested
+    /// before the first open, was dropped and must be sent again.
+    /// </summary>
+    public void NotifyContentReady() => PostSnapshot();
 
     public void OnRevitStartup()
     {
@@ -121,6 +189,8 @@ internal sealed class AssistantShell : IApprovalPresentationTarget
     public bool ShowForApproval(UIApplication application)
     {
         ArgumentNullException.ThrowIfNull(application);
+        var alreadyOpen = _openRequested;
+        _openRequested = true;
         try
         {
             var pane = application.GetDockablePane(new DockablePaneId(AssistantPaneIds.PaneId));
@@ -128,10 +198,10 @@ internal sealed class AssistantShell : IApprovalPresentationTarget
         }
         catch (Exception)
         {
+            _openRequested = alreadyOpen;
             return false;
         }
 
-        _openRequested = true;
         _pane?.NotifyOpened();
         PostSnapshot();
         return true;
@@ -416,6 +486,7 @@ internal sealed class AssistantShell : IApprovalPresentationTarget
             if (_mcpState == "ready")
             {
                 StartProcessWatch();
+                await _outcomeSender.Notify(snapshot: true).ConfigureAwait(false);
             }
         }
         catch (Exception exception)
@@ -537,6 +608,7 @@ internal sealed class AssistantShell : IApprovalPresentationTarget
                 return;
             }
 
+            await _outcomeSender.Notify(snapshot: false).ConfigureAwait(false);
             using var chatTimeout = new CancellationTokenSource(_timeouts.Chat);
             var result = await _link.ChatAsync(requestId, text, chatTimeout.Token, activity => NoteActivity(requestId, activity)).ConfigureAwait(false);
             if (result is null || result.Kind != AssistantIpcKind.ChatResult)
@@ -1173,7 +1245,17 @@ internal sealed class AssistantShell : IApprovalPresentationTarget
 
     private void PostSnapshot()
     {
-        _pane?.Post(SerializeSnapshot());
+        var json = SerializeSnapshot();
+        if (_pane?.Post(json) == true)
+        {
+            NoteApprovalDelivered(json);
+        }
+    }
+
+    private async Task<bool> SendOutcomesAsync(string payload, CancellationToken cancellationToken)
+    {
+        var ack = await _link.PublishWriteOutcomesAsync(_instanceId(), payload, cancellationToken).ConfigureAwait(false);
+        return ack?.Kind == AssistantIpcKind.WriteOutcomeAck;
     }
 
     internal string SerializeSnapshot()

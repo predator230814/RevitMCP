@@ -68,21 +68,29 @@ internal sealed class RevitLocalApprovalPresentationAdapter
         Func<bool> showPrimary,
         Func<bool> showFallback)
     {
+        _ui.ReleaseUndelivered();
         var review = _controller.BeginReview(intentRef, activeDocumentId, expectedKind);
+        _ui.ReconcileAuthoritativeSession();
         if (review.Status is not (ApprovalReviewStatus.Started or ApprovalReviewStatus.AlreadyActive)
             || review.RenderModel is not { } model)
         {
             return new ApprovalPresentationResult(review.Status, null);
         }
 
+        _ui.RememberPresentedIntent(intentRef, activeDocumentId, model.GeneratedCSharpWrite is not null);
         if (!_ui.TryPresent(model, showPrimary, showFallback))
         {
-            _controller.DismissCurrent(model.SessionRef);
-            _ui.ClearReview();
-            return new ApprovalPresentationResult(ApprovalReviewStatus.Unavailable, null);
+            if (review.Status == ApprovalReviewStatus.Started)
+            {
+                _controller.DismissCurrent(model.SessionRef);
+                _ui.ClearReview();
+                return new ApprovalPresentationResult(ApprovalReviewStatus.Unavailable, null);
+            }
+
+            return new ApprovalPresentationResult(ApprovalReviewStatus.AlreadyActive, model.SessionRef, _ui.Delivery);
         }
 
-        return new ApprovalPresentationResult(review.Status, model.SessionRef);
+        return new ApprovalPresentationResult(review.Status, model.SessionRef, _ui.Delivery);
     }
 }
 

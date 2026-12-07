@@ -34,6 +34,11 @@ internal sealed class ApprovalUiRuntime
     private IApprovalPresentationTarget? _fallback;
     private ApprovalReviewRenderModel? _current;
     private ApprovalPresentationRole _presentedOn;
+    private ApprovalPresentationDelivery _delivery;
+    private string? _presentedIntentRef;
+    private string? _presentedDocumentId;
+    private bool _presentedIsGeneratedWrite;
+    private IControlledWriteOutcomePublisher? _outcomes;
     private bool _unavailable;
     private bool _stopped;
     private bool _showRequested;
@@ -45,6 +50,8 @@ internal sealed class ApprovalUiRuntime
     public bool IsStopped => _stopped;
 
     public bool ShowRequested => _showRequested;
+
+    public ApprovalPresentationDelivery Delivery => _delivery;
 
     public ApprovalReviewRenderModel? Current => _current;
 
@@ -80,6 +87,125 @@ internal sealed class ApprovalUiRuntime
     {
         ArgumentNullException.ThrowIfNull(apply);
         _generatedWriteApproveApply = apply;
+    }
+
+    public void BindOutcomePublisher(IControlledWriteOutcomePublisher publisher)
+    {
+        ArgumentNullException.ThrowIfNull(publisher);
+        _outcomes = publisher;
+    }
+
+    public void RememberPresentedIntent(string? intentRef, string? documentId, bool generatedWrite)
+    {
+        _presentedIntentRef = intentRef;
+        _presentedDocumentId = documentId;
+        _presentedIsGeneratedWrite = generatedWrite;
+    }
+
+    /// <summary>
+    /// Drops a review that was never delivered and still cannot be delivered.
+    /// A delivered review stays so the person can decide it.
+    /// </summary>
+    public bool ReleaseUndelivered()
+    {
+        if (_stopped || _current is null || _delivery != ApprovalPresentationDelivery.Requested)
+        {
+            return false;
+        }
+
+        if (_primary is not IApprovalDeliveryTarget target || target.IsDeliverable)
+        {
+            // A page that can receive messages has not accepted this session.
+            return false;
+        }
+
+        EndPending("presentation_unavailable");
+        return true;
+    }
+
+    public void ConfirmDelivery(string? sessionRef)
+    {
+        if (_stopped || _current is null || _presentedOn != ApprovalPresentationRole.Primary)
+        {
+            return;
+        }
+
+        if (string.IsNullOrEmpty(sessionRef)
+            || !string.Equals(_current.SessionRef, sessionRef, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        if (_delivery == ApprovalPresentationDelivery.Delivered)
+        {
+            return;
+        }
+
+        _delivery = ApprovalPresentationDelivery.Delivered;
+        PublishOutcome("awaiting_approval", null);
+    }
+
+    /// <summary>
+    /// Drops a card whose session the provider no longer holds.
+    /// An apply already in flight stays with that apply.
+    /// </summary>
+    public void ReconcileAuthoritativeSession()
+    {
+        if (_stopped || _current is null || _controller is null)
+        {
+            return;
+        }
+
+        if (Volatile.Read(ref _actionInFlight) != 0 || Volatile.Read(ref _generatedWriteApplyStarted) != 0)
+        {
+            return;
+        }
+
+        if (_controller.SessionIsActive(_current.SessionRef))
+        {
+            return;
+        }
+
+        EndPending(_controller.IntentIsLive(_presentedIntentRef) ? "stale" : "expired");
+    }
+
+    public void FailDelivery()
+    {
+        if (_stopped || _current is null || _presentedOn != ApprovalPresentationRole.Primary)
+        {
+            return;
+        }
+
+        EndPending("presentation_unavailable");
+    }
+
+    public void ReportPreviewPresentation(ApprovalPresentationResult presented, string intentRef, string documentId)
+    {
+        var outcome = presented.Status switch
+        {
+            ApprovalReviewStatus.Busy => "presentation_busy",
+            ApprovalReviewStatus.Unavailable => "presentation_unavailable",
+            ApprovalReviewStatus.Terminal => "stale",
+            ApprovalReviewStatus.Started or ApprovalReviewStatus.AlreadyActive
+                when presented.Delivery == ApprovalPresentationDelivery.Requested => "presentation_requested",
+            ApprovalReviewStatus.Started or ApprovalReviewStatus.AlreadyActive => "awaiting_approval",
+            _ => null,
+        };
+        if (outcome is null)
+        {
+            return;
+        }
+
+        var summary = outcome switch
+        {
+            "presentation_busy" => "Un autre aperçu attend déjà une décision. Celui-ci n'est pas affiché.",
+            "presentation_unavailable" => "L'aperçu n'a pas pu être présenté.",
+            "presentation_requested" => "La demande d'affichage est en cours. L'aperçu n'est pas encore confirmé à l'écran.",
+            "awaiting_approval" => "L'aperçu est affiché et attend l'approbation de la personne.",
+            "stale" => "Cet aperçu n'est plus actionnable.",
+            _ => null,
+        };
+        _outcomes?.Publish(outcome, intentRef, documentId, summary);
     }
 
     public void Detach()
@@ -162,7 +288,7 @@ internal sealed class ApprovalUiRuntime
             return false;
         }
 
-        DismissPendingWithoutDecision();
+        EndPending("dismissed");
         return true;
     }
 
@@ -176,6 +302,14 @@ internal sealed class ApprovalUiRuntime
             return false;
         }
 
+        if (_current is not null && !string.Equals(_current.SessionRef, model.SessionRef, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var previous = _current;
+        var previousRole = _presentedOn;
+        var previousDelivery = _delivery;
         _current = model;
         _showRequested = true;
         Interlocked.Exchange(ref _generatedWriteApplyStarted, 0);
@@ -189,16 +323,14 @@ internal sealed class ApprovalUiRuntime
         if (TryOne(_fallback, showFallback, model, json, ApprovalPresentationRole.Fallback))
         {
             _primary?.Clear();
+            _delivery = ApprovalPresentationDelivery.Delivered;
             return true;
         }
 
-        if (_current is null || string.Equals(_current.SessionRef, model.SessionRef, StringComparison.Ordinal))
-        {
-            _current = null;
-            _showRequested = false;
-            _presentedOn = ApprovalPresentationRole.None;
-        }
-
+        _current = previous;
+        _presentedOn = previousRole;
+        _delivery = previousDelivery;
+        _showRequested = previous is not null;
         return false;
     }
 
@@ -207,6 +339,10 @@ internal sealed class ApprovalUiRuntime
         _current = null;
         _showRequested = false;
         _presentedOn = ApprovalPresentationRole.None;
+        _delivery = ApprovalPresentationDelivery.None;
+        _presentedIntentRef = null;
+        _presentedDocumentId = null;
+        _presentedIsGeneratedWrite = false;
         _primary?.Clear();
         _fallback?.Clear();
     }
@@ -215,7 +351,7 @@ internal sealed class ApprovalUiRuntime
     {
         if (_presentedOn != ApprovalPresentationRole.Primary)
         {
-            DismissPendingWithoutDecision();
+            EndPending("presentation_unavailable");
         }
     }
 
@@ -225,7 +361,7 @@ internal sealed class ApprovalUiRuntime
         _fallback = null;
         if (_presentedOn == ApprovalPresentationRole.Fallback)
         {
-            DismissPendingWithoutDecision();
+            EndPending("presentation_unavailable");
         }
     }
 
@@ -275,6 +411,19 @@ internal sealed class ApprovalUiRuntime
             var presentedOn = _presentedOn;
             if (!result.ReviewRemains && result.Kind is not (ApprovalUiDispatchKind.Applied or ApprovalUiDispatchKind.ApplyFailed))
             {
+                if (result.Kind == ApprovalUiDispatchKind.Dismissed)
+                {
+                    PublishOutcome("dismissed", null);
+                }
+                else if (result.Kind == ApprovalUiDispatchKind.Recorded)
+                {
+                    PublishOutcome("rejected", null);
+                }
+                else if (result.Kind == ApprovalUiDispatchKind.Unavailable)
+                {
+                    PublishOutcome(_controller?.IntentIsLive(_presentedIntentRef) == true ? "stale" : "expired", null);
+                }
+
                 ClearReview();
                 // Clear already wiped the Assistant card. Keep actionResult on the fallback pane only.
                 if (presentedOn == ApprovalPresentationRole.Fallback)
@@ -290,8 +439,11 @@ internal sealed class ApprovalUiRuntime
                 // Drop review authority, but keep the terminal phase visible on the presented surface.
                 _current = null;
                 _showRequested = false;
+                _delivery = ApprovalPresentationDelivery.None;
                 PublishDispatch(presentedOn, result);
                 _presentedOn = ApprovalPresentationRole.None;
+                _presentedIntentRef = null;
+                _presentedIsGeneratedWrite = false;
                 return result;
             }
 
@@ -325,12 +477,14 @@ internal sealed class ApprovalUiRuntime
 
         if (Interlocked.Exchange(ref _generatedWriteApplyStarted, 1) != 0)
         {
+            PublishOutcome("failed", "Une application est déjà en cours ou a déjà été tentée pour ce preview.");
             return ApprovalUiDispatchResult.ApplyFailed(
                 "La modification n'a pas été appliquée",
                 "Une application est déjà en cours ou a déjà été tentée pour ce preview.",
                 ["Une application est déjà en cours ou a déjà été tentée pour ce preview."]);
         }
 
+        PublishOutcome("applying", "BIM-IT applique exactement le preview approuvé.");
         Post(ApprovalUiDispatchResult.Applying());
         GeneratedCSharpWriteApproveApplyResult outcome;
         try
@@ -342,17 +496,21 @@ internal sealed class ApprovalUiRuntime
         }
         catch (Exception)
         {
-            return ApprovalUiDispatchResult.ApplyFailed(
-                "La modification n'a pas été appliquée",
-                "BIM-IT n'a pas pu appliquer la modification approuvée.",
-                ["BIM-IT n'a pas pu appliquer la modification approuvée."]);
+            var unknown = GeneratedCSharpWriteApproveApplyResult.Fail(
+                "CSHARP_WRITE_INDETERMINATE",
+                "BIM-IT n'a pas pu confirmer le résultat de l'application.",
+                GeneratedWriteFailurePresentation.Indeterminate);
+            PublishOutcome(unknown.OutcomeToken ?? "indeterminate", unknown.Message);
+            return ApprovalUiDispatchResult.ApplyFailed(unknown.Title, unknown.Message, unknown.SummaryLines);
         }
 
         if (outcome.Applied)
         {
+            PublishOutcome(outcome.OutcomeToken ?? "applied_verified", outcome.Message);
             return ApprovalUiDispatchResult.Applied(outcome.Title, outcome.SummaryLines);
         }
 
+        PublishOutcome(outcome.OutcomeToken ?? "failed", string.IsNullOrWhiteSpace(outcome.Message) ? null : outcome.Message);
         return ApprovalUiDispatchResult.ApplyFailed(outcome.Title, outcome.Message, outcome.SummaryLines);
     }
 
@@ -383,17 +541,24 @@ internal sealed class ApprovalUiRuntime
             return false;
         }
 
-        target.Publish(json);
         _presentedOn = role;
+        _delivery = role == ApprovalPresentationRole.Primary && target is IApprovalDeliveryTarget
+            ? ApprovalPresentationDelivery.Requested
+            : ApprovalPresentationDelivery.Delivered;
+        target.Publish(json);
         return true;
     }
 
-    private void DismissPendingWithoutDecision()
+    private void EndPending(string outcome)
     {
+        PublishOutcome(outcome, null);
         var session = _current?.SessionRef;
         _current = null;
         _showRequested = false;
         _presentedOn = ApprovalPresentationRole.None;
+        _delivery = ApprovalPresentationDelivery.None;
+        _presentedIntentRef = null;
+        _presentedIsGeneratedWrite = false;
         if (_stopped || _controller is null || session is null)
         {
             return;
@@ -402,6 +567,16 @@ internal sealed class ApprovalUiRuntime
         _controller.DismissCurrent(session);
         _primary?.Clear();
         _fallback?.Clear();
+    }
+
+    private void PublishOutcome(string outcome, string? summary)
+    {
+        if (!_presentedIsGeneratedWrite || string.IsNullOrWhiteSpace(_presentedIntentRef))
+        {
+            return;
+        }
+
+        _outcomes?.Publish(outcome, _presentedIntentRef, _presentedDocumentId, summary);
     }
 
     private sealed class ApprovalPanePresentationTarget : IApprovalPresentationTarget

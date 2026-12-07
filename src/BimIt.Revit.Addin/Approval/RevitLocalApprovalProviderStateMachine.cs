@@ -153,6 +153,14 @@ internal sealed class RevitLocalApprovalProviderStateMachine
         }
     }
 
+    public bool HasActiveSession(string? sessionRef)
+    {
+        lock (_gate)
+        {
+            return _session is not null && string.Equals(_session.SessionRef, sessionRef, StringComparison.Ordinal);
+        }
+    }
+
     public ApprovalCommandResult ApproveCurrent(string? sessionRef, string? activeDocumentId)
     {
         return Decide(sessionRef, activeDocumentId, approved: true);

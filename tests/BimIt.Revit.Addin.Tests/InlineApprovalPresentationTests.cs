@@ -128,6 +128,39 @@ public sealed class InlineApprovalPresentationTests
     }
 
     [Fact]
+    public async Task Delayed_post_confirms_the_posted_session_not_the_later_card()
+    {
+        var harness = Harness(ParameterIntent());
+        var presented = await harness.Adapter.PresentReviewAsync(harness.IntentRef, CancellationToken.None);
+        var posted = harness.Shell.SerializeSnapshot();
+        Assert.Equal(ApprovalPresentationDelivery.Requested, harness.Ui.Delivery);
+        Assert.True(AssistantShell.TryReadPostedReviewSession(posted, out var postedSession));
+        Assert.Equal(presented.SessionRef, postedSession);
+
+        var pending = new Queue<string>();
+        pending.Enqueue("""{"type":"snapshot","approval":{"type":"renderReview","sessionRef":"earlier-session"}}""");
+        pending.Enqueue("""{"type":"snapshot","approval":{"type":"generatedCSharpWritePhase","sessionRef":"phase-session","phase":"applying"}}""");
+        pending.Enqueue(posted);
+
+        ((IApprovalPresentationTarget)harness.Shell).Publish(
+            """{"type":"renderReview","sessionRef":"later-session","title":"Later"}""");
+        Assert.Contains("later-session", harness.Shell.SerializeSnapshot(), StringComparison.Ordinal);
+
+        harness.Shell.NoteApprovalDelivered(pending.Dequeue());
+        Assert.Equal(ApprovalPresentationDelivery.Requested, harness.Ui.Delivery);
+        harness.Shell.NoteApprovalDelivered(pending.Dequeue());
+        Assert.Equal(ApprovalPresentationDelivery.Requested, harness.Ui.Delivery);
+
+        harness.Shell.NoteApprovalDelivered(pending.Dequeue());
+
+        Assert.Equal(ApprovalPresentationDelivery.Delivered, harness.Ui.Delivery);
+        Assert.Equal(presented.SessionRef, harness.Ui.Current!.SessionRef);
+        var host = File.ReadAllText(Path.Combine(RepoRoot(), "src", "BimIt.Revit.Addin", "Assistant", "AssistantPaneHost.cs"));
+        Assert.Contains("_shell.NoteApprovalDelivered(postedSnapshot)", host, StringComparison.Ordinal);
+        Assert.DoesNotContain("_shell.NoteApprovalDelivered()", host, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Dismiss_clears_the_inline_card_without_a_decision()
     {
         var harness = Harness(ParameterIntent());

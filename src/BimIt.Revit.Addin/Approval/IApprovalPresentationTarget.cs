@@ -10,3 +10,16 @@ internal interface IApprovalPresentationTarget
 
     void Clear();
 }
+
+/// <summary>
+/// A surface whose show call can succeed before the person can see the review.
+/// </summary>
+internal interface IApprovalDeliveryTarget : IApprovalPresentationTarget
+{
+    bool IsDeliverable { get; }
+}
+
+internal interface IControlledWriteOutcomePublisher
+{
+    void Publish(string outcome, string? intentRef, string? documentId, string? summary);
+}
