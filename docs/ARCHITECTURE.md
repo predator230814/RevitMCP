@@ -89,6 +89,8 @@ The production approval presentation exists: a DockablePane, a WPF host, and a b
 
 [ADR-0031](adr/ADR-0031-transient-revit-ui-interaction.md) is **Accepted**. It applies ADR-0009 section 5: select, clear selection, and focus within the active view are transient human interaction, distinct from read and from persistent write. One generic tool, `revit_ui_interact` ([CAP-0022](capabilities/CAP-0022-revit-ui-interact.md)), runs in trusted Addin code on Bridge protocol 31. It opens no transaction and needs no approval. Generated C# still has no UI access. The BIM-IT Assistant admits it through a dedicated policy; the read policy keeps requiring `readOnlyHint: true`.
 
+[ADR-0032](adr/ADR-0032-linked-model-element-identity-read-and-interaction.md) (Proposed) extends this to elements of loaded Revit links on Bridge protocol 32: an opaque `linked_element_ref`, ownership proof before any Revit `Reference`, a linked selection read in CAP-0010, linked select in CAP-0022, and CAP-0020 read policy 6. The linked model stays read-only and the host stays the only mutation target.
+
 Still unauthorized: MCP Apps, app-only tools, Streamable HTTP, MRTR, an SDK upgrade, automatic apply after approval, temporary hide/isolate classification, model-supplied code other than CAP-0020, and any write path other than the accepted parameter-apply path and this typed MEP placement path. ADR-0016 Slice 2B does not add a Server, Bridge, or Revit capability.
 
 ## Decisions intentionally not made yet
