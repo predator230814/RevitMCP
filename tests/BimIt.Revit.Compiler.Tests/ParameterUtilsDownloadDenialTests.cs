@@ -24,6 +24,7 @@ public sealed class ParameterUtilsDownloadDenialTests
             public class SharedParameterElement : Element { }
             public class ParameterDownloadOptions { }
             public class View : Element { }
+            public class RevitLinkInstance : Element { }
             public class FilteredElementCollector
             {
                 public FilteredElementCollector(Document document) { }

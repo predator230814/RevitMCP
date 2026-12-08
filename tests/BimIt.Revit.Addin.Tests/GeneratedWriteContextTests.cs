@@ -1,8 +1,11 @@
 using System.Runtime.CompilerServices;
+using System.Security.Cryptography;
+using System.Text;
 using Autodesk.Revit.DB;
 using BimIt.Revit.Addin.CSharpQuery;
 using BimIt.Revit.Addin.GeneratedCSharpWrite;
 using BimIt.Revit.Addin.Intents;
+using BimIt.Revit.Addin.LinkedModel;
 using BimIt.Revit.Compiler;
 using Xunit;
 
@@ -83,13 +86,13 @@ public sealed class GeneratedWriteContextTests
     }
 
     [Fact]
-    public void Capture_fails_closed_on_linked_model_selection()
+    public void Capture_fails_closed_when_a_linked_reference_has_no_facts()
     {
         Assert.False(Capture(["link-instance"], [new SelectionReferenceObservation(Linked: true, Subelement: false)], out var snapshot, out var failure));
 
         Assert.Null(snapshot);
         Assert.Equal(GeneratedWriteContextCodes.Unavailable, failure.Code);
-        Assert.Contains("linked model", failure.Message, StringComparison.Ordinal);
+        Assert.Equal(1, failure.UnsupportedReasons![GeneratedWriteContextReasons.ReferenceUnavailable]);
     }
 
     [Fact]
@@ -234,7 +237,7 @@ public sealed class GeneratedWriteContextTests
         Assert.NotEqual(first.IntentFingerprint, otherView.IntentFingerprint);
         Assert.True(store.TryGetControlled(first.IntentRef!, out var stored));
         Assert.Equal(EphemeralWriteIntentStore.GeneratedCSharpWriteFingerprintSchemaVersion, stored!.Binding.FingerprintSchemaVersion);
-        Assert.Equal(2, stored.Binding.FingerprintSchemaVersion);
+        Assert.Equal(3, stored.Binding.FingerprintSchemaVersion);
         Assert.Same(stored.GeneratedCSharpWrite!.Context, stored.GeneratedCSharpWrite.Context);
         Assert.Equal(["e1"], stored.GeneratedCSharpWrite.Context.SelectedElementRefs.ToArray());
     }
@@ -261,6 +264,12 @@ public sealed class GeneratedWriteContextTests
         Assert.Equal(
             "Contexte figé au preview : 1 élément sélectionné, vue active capturée.",
             GeneratedWritePreviewBuilder.ContextLine(1, null));
+        Assert.Equal(
+            "Contexte figé au preview : 2 éléments sélectionnés, 3 éléments liés sélectionnés dans 2 instances de lien, vue active « Level 1 ».",
+            GeneratedWritePreviewBuilder.ContextLine(2, "Level 1", 3, 2));
+        Assert.Equal(
+            "Contexte figé au preview : aucun élément sélectionné, 1 élément lié sélectionné dans 1 instance de lien, vue active « Plan ».",
+            GeneratedWritePreviewBuilder.ContextLine(0, "Plan", 1, 1));
 
         var preview = GeneratedWritePreviewBuilder.Build([], [], [], null, otherDocumentsUnchanged: true, contextLine: "ctx");
         Assert.Equal("ctx", preview.ContextLine);
@@ -272,7 +281,8 @@ public sealed class GeneratedWriteContextTests
     {
         var inputs = new GeneratedWriteExecutionInputs(
             Array.AsReadOnly(Array.Empty<Element>()),
-            (View)RuntimeHelpers.GetUninitializedObject(typeof(View)));
+            (View)RuntimeHelpers.GetUninitializedObject(typeof(View)),
+            Array.AsReadOnly(Array.Empty<(RevitLinkInstance, Element)>()));
 
         var evidence = CSharpQueryExecutionKernel.ExecuteWrite(
             Fixture("return-one.dll"),
@@ -288,12 +298,13 @@ public sealed class GeneratedWriteContextTests
     [Fact]
     public void Write_policy_version_does_not_collide_with_the_read_policy_or_the_historical_write_policy()
     {
-        Assert.Equal(5, CompilerProtocol.GeneratedCSharpWritePolicyVersion);
+        Assert.Equal(7, CompilerProtocol.GeneratedCSharpWritePolicyVersion);
         Assert.NotEqual(CompilerProtocol.PolicyVersion, CompilerProtocol.GeneratedCSharpWritePolicyVersion);
         Assert.DoesNotContain(CompilerProtocol.GeneratedCSharpWritePolicyVersion, CompilerProtocol.ReservedPolicyVersions);
-        Assert.Equal(new[] { 1, 2, 4 }, CompilerProtocol.ReservedPolicyVersions.ToArray());
+        Assert.Equal(new[] { 1, 2, 4, 5 }, CompilerProtocol.ReservedPolicyVersions.ToArray());
         Assert.Equal("selectedElements", CompilerProtocol.SelectedElementsIdentifier);
         Assert.Equal("activeView", CompilerProtocol.ActiveViewIdentifier);
+        Assert.Equal("linkedSelection", CompilerProtocol.LinkedSelectionIdentifier);
     }
 
     [Fact]
@@ -317,6 +328,9 @@ public sealed class GeneratedWriteContextTests
         }
 
         Assert.Contains("CSharpQueryExecutionKernel.ExecuteWrite(", apply, StringComparison.Ordinal);
+        Assert.Contains("contextFailure.StaleReason", approve, StringComparison.Ordinal);
+        Assert.Contains("contextFailure.StaleReason", apply, StringComparison.Ordinal);
+        Assert.Contains("LinkedSelectedCount = preview.LinkedCount", service, StringComparison.Ordinal);
         Assert.DoesNotContain("CSharpQueryExecutionKernel.Execute(", service, StringComparison.Ordinal);
 
         // The context check runs before the approval is consumed, and freshness still runs first.
@@ -355,6 +369,204 @@ public sealed class GeneratedWriteContextTests
             _ => throw new InvalidOperationException("revit"),
             out _,
             out _));
+    }
+
+    [Fact]
+    public void Capture_accepts_linked_pairs_and_orders_them_without_merging_host_elements()
+    {
+        var first = Facts("link-b", "elem-a");
+        var second = Facts("link-a", "elem-b");
+        var duplicate = Facts("link-a", "elem-b");
+
+        Assert.True(Capture(
+            ["host-b", "host-a"],
+            [
+                new SelectionReferenceObservation(false, false, "host-b"),
+                new SelectionReferenceObservation(true, false, "link-b", first),
+                new SelectionReferenceObservation(true, false, "link-a", second),
+                new SelectionReferenceObservation(true, false, "link-a", duplicate),
+            ],
+            out var snapshot,
+            out var failure));
+
+        Assert.Null(failure.Code);
+        Assert.Equal(["host-a", "host-b"], snapshot!.SelectedElementRefs.ToArray());
+        Assert.Equal(["link-a", "link-b"], snapshot.LinkedSelection.Select(entry => entry.LinkInstanceUniqueId).ToArray());
+        Assert.Equal("elem-b", snapshot.LinkedSelection[0].LinkedElementUniqueId);
+        Assert.Equal(2, snapshot.LinkedCount);
+        Assert.Equal(2, snapshot.LinkInstanceCount);
+    }
+
+    [Fact]
+    public void Capture_counts_every_unsupported_reason_and_keeps_nothing()
+    {
+        Assert.False(Capture(
+            ["host"],
+            [
+                new SelectionReferenceObservation(false, true, "host"),
+                new SelectionReferenceObservation(true, true, "link"),
+                new SelectionReferenceObservation(true, false, "missing", Facts("missing", "e", LinkedLinkStatus.NotFound)),
+                new SelectionReferenceObservation(true, false, "unloaded", Facts("unloaded", "e", LinkedLinkStatus.NotLoaded)),
+                new SelectionReferenceObservation(true, false, "typed", Facts("typed", "e", element: LinkedElementKind.ElementType)),
+                new SelectionReferenceObservation(true, false, "nested", Facts("nested", "e", element: LinkedElementKind.NestedLink)),
+                new SelectionReferenceObservation(true, false, "gone", Facts("gone", "e", element: LinkedElementKind.NotFound)),
+                new SelectionReferenceObservation(true, false, "bad", Facts("bad id", "e")),
+                new SelectionReferenceObservation(true, false, "moved", Facts("moved", "e", transform: new PatternLinkTransform(double.NaN, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1))),
+            ],
+            out var snapshot,
+            out var failure));
+
+        Assert.Null(snapshot);
+        var reasons = failure.UnsupportedReasons!;
+        Assert.Equal(2, reasons[GeneratedWriteContextReasons.Subelement]);
+        Assert.Equal(1, reasons[GeneratedWriteContextReasons.LinkNotFound]);
+        Assert.Equal(1, reasons[GeneratedWriteContextReasons.LinkNotLoaded]);
+        Assert.Equal(1, reasons[GeneratedWriteContextReasons.ElementType]);
+        Assert.Equal(1, reasons[GeneratedWriteContextReasons.NestedLink]);
+        Assert.Equal(1, reasons[GeneratedWriteContextReasons.ElementNotFound]);
+        Assert.Equal(1, reasons[GeneratedWriteContextReasons.ReferenceUnavailable]);
+        Assert.Equal(1, reasons[GeneratedWriteContextReasons.TransformUnavailable]);
+    }
+
+    [Fact]
+    public void Capture_rejects_a_link_instance_substituted_for_its_linked_child()
+    {
+        Assert.False(Capture(
+            ["link-a"],
+            [new SelectionReferenceObservation(true, false, "link-a", Facts("link-a", "elem"))],
+            out _,
+            out var failure));
+
+        Assert.Equal(1, failure.UnsupportedReasons![GeneratedWriteContextReasons.SelectionInconsistent]);
+    }
+
+    [Fact]
+    public void Snapshot_digest_covers_linked_identity_and_canonicalizes_negative_zero()
+    {
+        var negativeZero = new PatternLinkTransform(-0.0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1);
+        var positive = GeneratedWriteContextSnapshot.Create("doc-a", "view", "Name", ["h"], [Entry("link-a", "fp", PatternLinkTransform.Identity, "elem")]);
+        var signed = GeneratedWriteContextSnapshot.Create("doc-a", "view", "Other", ["h"], [Entry("link-a", "fp", negativeZero, "elem")]);
+        var moved = GeneratedWriteContextSnapshot.Create("doc-a", "view", "Name", ["h"], [Entry("link-a", "fp", new PatternLinkTransform(1, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1), "elem")]);
+        var otherElement = GeneratedWriteContextSnapshot.Create("doc-a", "view", "Name", ["h"], [Entry("link-a", "fp", PatternLinkTransform.Identity, "other")]);
+
+        Assert.Equal(positive.Digest, signed.Digest);
+        Assert.NotEqual(positive.Digest, moved.Digest);
+        Assert.NotEqual(positive.Digest, otherElement.Digest);
+        Assert.Equal(2, GeneratedWriteContextSnapshot.DigestSchemaVersion);
+        var text = "bimit.generated_write_context.v2\ndocument\ndoc-a\nactive_view\nview\nselected\n1\nh\nlinked\n1\nlink-a\nfp\n"
+            + LinkTransformCanonical.Format(PatternLinkTransform.Identity) + "\nelem\n";
+        Assert.Equal(Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text))).ToLowerInvariant(), positive.Digest);
+    }
+
+    [Fact]
+    public void Resolve_returns_linked_pairs_in_snapshot_order_and_reuses_one_instance()
+    {
+        var model = new FakeHostModel();
+        model.AddView(GeneratedWriteContextFixtures.ViewRef);
+        var linked = new FakeLinkedLookup();
+        var snapshot = GeneratedWriteContextSnapshot.Create(
+            "doc-a",
+            GeneratedWriteContextFixtures.ViewRef,
+            "Level 1",
+            [],
+            [Entry("link-a", "fp", PatternLinkTransform.Identity, "elem-b"), Entry("link-a", "fp", PatternLinkTransform.Identity, "elem-a")]);
+
+        Assert.True(GeneratedWriteContextRules.TryResolve(snapshot, "doc-a", model.Lookup, out var inputs, out _, linked));
+
+        Assert.Equal(2, inputs!.LinkedSelection.Count);
+        Assert.Same(linked.Instance, inputs.LinkedSelection[0].LinkInstance);
+        Assert.Same(linked.Instance, inputs.LinkedSelection[1].LinkInstance);
+        Assert.Equal(1, linked.InstanceReads);
+        Assert.Empty(inputs.SelectedElements);
+    }
+
+    [Theory]
+    [InlineData("NotFound", "fp", false, "Element", GeneratedWriteContextReasons.StaleLinkNotFound)]
+    [InlineData("NotLoaded", "", false, "Element", GeneratedWriteContextReasons.StaleLinkNotLoaded)]
+    [InlineData("Loaded", "other", false, "Element", GeneratedWriteContextReasons.LinkSourceChanged)]
+    [InlineData("Loaded", "fp", true, "Element", GeneratedWriteContextReasons.LinkTransformChanged)]
+    [InlineData("Loaded", "fp", false, "NotFound", GeneratedWriteContextReasons.LinkedElementNotFound)]
+    [InlineData("Loaded", "fp", false, "ElementType", GeneratedWriteContextReasons.LinkedElementType)]
+    [InlineData("Loaded", "fp", false, "NestedLink", GeneratedWriteContextReasons.LinkedNestedLink)]
+    public void Resolve_reports_the_first_linked_stale_reason(
+        string status,
+        string fingerprint,
+        bool moved,
+        string kind,
+        string reason)
+    {
+        var model = new FakeHostModel();
+        model.AddView(GeneratedWriteContextFixtures.ViewRef);
+        var linked = new FakeLinkedLookup
+        {
+            Status = Enum.Parse<LinkedLinkStatus>(status),
+            Fingerprint = fingerprint,
+            Transform = moved ? new PatternLinkTransform(2, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1) : PatternLinkTransform.Identity,
+            Kind = Enum.Parse<LinkedElementKind>(kind),
+        };
+        var snapshot = GeneratedWriteContextSnapshot.Create(
+            "doc-a",
+            GeneratedWriteContextFixtures.ViewRef,
+            "Level 1",
+            [],
+            [Entry("link-a", "fp", PatternLinkTransform.Identity, "elem")]);
+
+        Assert.False(GeneratedWriteContextRules.TryResolve(snapshot, "doc-a", model.Lookup, out var inputs, out var failure, linked));
+
+        Assert.Null(inputs);
+        Assert.Equal(GeneratedWriteContextCodes.Stale, failure.Code);
+        Assert.Equal(reason, failure.StaleReason);
+    }
+
+    [Fact]
+    public void Resolve_names_document_view_and_host_element_failures()
+    {
+        var model = new FakeHostModel();
+        Assert.Equal(GeneratedWriteContextReasons.DocumentMismatch, StaleReason(GeneratedWriteContextFixtures.Snapshot(), "doc-b", model));
+
+        model.AddElement("not-a-view");
+        Assert.Equal(
+            GeneratedWriteContextReasons.ActiveViewNotFound,
+            StaleReason(GeneratedWriteContextFixtures.Snapshot(activeViewRef: "not-a-view"), "doc-a", model));
+
+        model.AddView(GeneratedWriteContextFixtures.ViewRef);
+        Assert.Equal(
+            GeneratedWriteContextReasons.HostElementNotFound,
+            StaleReason(GeneratedWriteContextFixtures.Snapshot(selected: ["missing"]), "doc-a", model));
+    }
+
+    [Fact]
+    public void Intent_fingerprint_changes_when_only_the_linked_context_changes()
+    {
+        var store = new EphemeralWriteIntentStore();
+        var host = store.TryCreateGeneratedCSharpWrite("instance-a", "doc-a", Intent(GeneratedWriteContextFixtures.Snapshot()));
+        var linked = store.TryCreateGeneratedCSharpWrite(
+            "instance-a",
+            "doc-a",
+            Intent(GeneratedWriteContextSnapshot.Create("doc-a", GeneratedWriteContextFixtures.ViewRef, "Level 1", [], [Entry("link-a", "fp", PatternLinkTransform.Identity, "elem")])));
+
+        Assert.NotEqual(host.IntentFingerprint, linked.IntentFingerprint);
+    }
+
+    private static string StaleReason(GeneratedWriteContextSnapshot snapshot, string documentId, FakeHostModel model)
+    {
+        Assert.False(GeneratedWriteContextRules.TryResolve(snapshot, documentId, model.Lookup, out _, out var failure));
+        return failure.StaleReason!;
+    }
+
+    private static LinkedReferenceFacts Facts(
+        string instanceId,
+        string elementId,
+        LinkedLinkStatus link = LinkedLinkStatus.Loaded,
+        LinkedElementKind element = LinkedElementKind.Element,
+        PatternLinkTransform? transform = null)
+    {
+        return new LinkedReferenceFacts(link, link == LinkedLinkStatus.Loaded ? "fp" : "", element, instanceId, elementId, transform ?? PatternLinkTransform.Identity);
+    }
+
+    private static LinkedContextEntry Entry(string instanceId, string fingerprint, PatternLinkTransform transform, string elementId)
+    {
+        return new LinkedContextEntry(instanceId, fingerprint, transform, elementId);
     }
 
     private static bool Capture(
@@ -431,6 +643,45 @@ public sealed class GeneratedWriteContextTests
         }
 
         return directory?.FullName ?? throw new InvalidOperationException("Repository root was not found.");
+    }
+
+    private sealed class FakeLinkedLookup : IGeneratedWriteLinkedLookup
+    {
+        public RevitLinkInstance Instance { get; } = (RevitLinkInstance)RuntimeHelpers.GetUninitializedObject(typeof(RevitLinkInstance));
+
+        public Element Element { get; } = (Element)RuntimeHelpers.GetUninitializedObject(typeof(Element));
+
+        public LinkedLinkStatus Status { get; set; } = LinkedLinkStatus.Loaded;
+
+        public string Fingerprint { get; set; } = "fp";
+
+        public PatternLinkTransform Transform { get; set; } = PatternLinkTransform.Identity;
+
+        public LinkedElementKind Kind { get; set; } = LinkedElementKind.Element;
+
+        public int InstanceReads { get; private set; }
+
+        public RevitLinkInstance? GetInstance(string linkInstanceUniqueId)
+        {
+            InstanceReads++;
+            return Status == LinkedLinkStatus.NotFound ? null : Instance;
+        }
+
+        public LinkedLinkFacts GetLink(string linkInstanceUniqueId)
+        {
+            return new LinkedLinkFacts(Status, Status == LinkedLinkStatus.Loaded ? Fingerprint : "");
+        }
+
+        public PatternLinkTransform? GetTransform(string linkInstanceUniqueId)
+        {
+            return Transform;
+        }
+
+        public LinkedElementKind GetElement(string linkInstanceUniqueId, string linkedElementUniqueId, out Element? element)
+        {
+            element = Kind == LinkedElementKind.Element ? Element : null;
+            return Kind;
+        }
     }
 
     private sealed class FakeHostModel

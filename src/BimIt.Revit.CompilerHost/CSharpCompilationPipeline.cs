@@ -250,8 +250,9 @@ public static class CSharpCompilationPipeline
 
     /// <summary>
     /// CAP-0020 read keeps <c>(Document doc, Func&lt;Element, string&gt; elementRef, Action charge)</c>.
-    /// Generated write (policy 5) adds the trusted execution context between elementRef and charge:
-    /// <c>IReadOnlyList&lt;Element&gt; selectedElements</c> and <c>View activeView</c>.
+    /// Generated write (policy 7) adds the trusted execution context between elementRef and charge:
+    /// <c>IReadOnlyList&lt;Element&gt; selectedElements</c>, <c>View activeView</c> and
+    /// <c>IReadOnlyList&lt;(RevitLinkInstance LinkInstance, Element Element)&gt; linkedSelection</c>.
     /// Read policy 6 (ADR-0032) adds <c>Func&lt;RevitLinkInstance, Element, string&gt; linkedElementRef</c> in the same place.
     /// </summary>
     private static string Wrap(string source, bool generatedCSharpWrite, bool linkedRead = false)
@@ -271,6 +272,8 @@ public static class CSharpCompilationPipeline
         {
             builder.Append("System.Collections.Generic.IReadOnlyList<Element> ").Append(CompilerProtocol.SelectedElementsIdentifier).Append(", ");
             builder.Append("View ").Append(CompilerProtocol.ActiveViewIdentifier).Append(", ");
+            builder.Append("System.Collections.Generic.IReadOnlyList<(RevitLinkInstance LinkInstance, Element Element)> ")
+                .Append(CompilerProtocol.LinkedSelectionIdentifier).Append(", ");
         }
 
         if (linkedRead)

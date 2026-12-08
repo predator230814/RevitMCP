@@ -97,13 +97,13 @@ public sealed class GetSelectionBridgeTests
         Assert.True(BridgeProtocol.SupportsApplyMepDevicePlacements(17));
         Assert.True(BridgeProtocol.SupportsGetSelection(17));
         Assert.False(BridgeProtocol.SupportsGetRoomLayouts(16));
-        Assert.True(BridgeProtocol.SupportsGetSelection(20)); Assert.True(BridgeProtocol.SupportsGetSelection(21)); Assert.True(BridgeProtocol.SupportsGetSelection(22)); Assert.True(BridgeProtocol.SupportsGetSelection(23)); Assert.True(BridgeProtocol.SupportsGetSelection(24)); Assert.True(BridgeProtocol.SupportsGetSelection(25)); Assert.True(BridgeProtocol.SupportsGetSelection(27)); Assert.True(BridgeProtocol.SupportsGetSelection(28)); Assert.True(BridgeProtocol.SupportsGetSelection(29)); Assert.True(BridgeProtocol.SupportsGetSelection(30)); Assert.True(BridgeProtocol.SupportsGetSelection(31)); Assert.True(BridgeProtocol.SupportsGetSelection(32)); Assert.False(BridgeProtocol.SupportsGetSelection(33));
+        Assert.True(BridgeProtocol.SupportsGetSelection(20)); Assert.True(BridgeProtocol.SupportsGetSelection(21)); Assert.True(BridgeProtocol.SupportsGetSelection(22)); Assert.True(BridgeProtocol.SupportsGetSelection(23)); Assert.True(BridgeProtocol.SupportsGetSelection(24)); Assert.True(BridgeProtocol.SupportsGetSelection(25)); Assert.True(BridgeProtocol.SupportsGetSelection(27)); Assert.True(BridgeProtocol.SupportsGetSelection(28)); Assert.True(BridgeProtocol.SupportsGetSelection(29)); Assert.True(BridgeProtocol.SupportsGetSelection(30)); Assert.True(BridgeProtocol.SupportsGetSelection(31)); Assert.True(BridgeProtocol.SupportsGetSelection(32)); Assert.True(BridgeProtocol.SupportsGetSelection(33)); Assert.False(BridgeProtocol.SupportsGetSelection(34));
     }
 
     [Theory]
     [InlineData(1)]
     [InlineData(12)]
-    [InlineData(33)]
+    [InlineData(34)]
     public async Task Get_selection_is_rejected_outside_v13(int version)
     {
         var service = new FakeGetSelectionService();

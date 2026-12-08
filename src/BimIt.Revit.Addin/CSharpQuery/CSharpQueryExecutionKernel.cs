@@ -11,22 +11,30 @@ internal readonly record struct CSharpQueryExecutionEvidence(
     WeakReference? LoadContext);
 
 /// <summary>
-/// ADR-0030 trusted execution context for generated write: native Revit objects that the trusted
+/// ADR-0030 and ADR-0033 trusted execution context for generated write: native Revit objects that the trusted
 /// Addin resolved from the frozen intent snapshot. CAP-0020 read never receives it.
 /// </summary>
 internal sealed class GeneratedWriteExecutionInputs
 {
-    public GeneratedWriteExecutionInputs(IReadOnlyList<Element> selectedElements, View activeView)
+    public GeneratedWriteExecutionInputs(
+        IReadOnlyList<Element> selectedElements,
+        View activeView,
+        IReadOnlyList<(RevitLinkInstance LinkInstance, Element Element)> linkedSelection)
     {
         ArgumentNullException.ThrowIfNull(selectedElements);
         ArgumentNullException.ThrowIfNull(activeView);
+        ArgumentNullException.ThrowIfNull(linkedSelection);
         SelectedElements = selectedElements;
         ActiveView = activeView;
+        LinkedSelection = linkedSelection;
     }
 
     public IReadOnlyList<Element> SelectedElements { get; }
 
     public View ActiveView { get; }
+
+    /// <summary>Whole linked elements with their host link instance, in snapshot order. Never merged into <see cref="SelectedElements"/>.</summary>
+    public IReadOnlyList<(RevitLinkInstance LinkInstance, Element Element)> LinkedSelection { get; }
 }
 
 internal static class CSharpQueryExecutionKernel
@@ -68,8 +76,8 @@ internal static class CSharpQueryExecutionKernel
     }
 
     /// <summary>
-    /// Generated write entry contract (write policy 3):
-    /// <c>(doc, elementRef, selectedElements, activeView, charge)</c>. A read-shaped assembly is
+    /// Generated write entry contract (write policy 7):
+    /// <c>(doc, elementRef, selectedElements, activeView, linkedSelection, charge)</c>. A read-shaped assembly is
     /// rejected here, and a write-shaped assembly is rejected by <see cref="Execute"/>.
     /// </summary>
     public static CSharpQueryExecutionEvidence ExecuteWrite(
@@ -169,7 +177,7 @@ internal static class CSharpQueryExecutionKernel
         try
         {
             object?[] arguments = inputs is not null
-                ? [document, elementRef, inputs.SelectedElements, inputs.ActiveView, (Action)budget.Charge]
+                ? [document, elementRef, inputs.SelectedElements, inputs.ActiveView, inputs.LinkedSelection, (Action)budget.Charge]
                 : linkedElementRef is not null
                     ? [document, elementRef, linkedElementRef, (Action)budget.Charge]
                     : [document, elementRef, (Action)budget.Charge];
@@ -269,14 +277,16 @@ internal static class CSharpQueryExecutionKernel
 
     private static bool IsWriteShape(ParameterInfo[] parameters)
     {
-        return parameters.Length == 5
+        return parameters.Length == 6
             && parameters[0].ParameterType == typeof(Document)
             && parameters[1].ParameterType == typeof(Func<Element, string>)
             && parameters[2].ParameterType == typeof(IReadOnlyList<Element>)
             && parameters[2].Name == CompilerProtocol.SelectedElementsIdentifier
             && parameters[3].ParameterType == typeof(View)
             && parameters[3].Name == CompilerProtocol.ActiveViewIdentifier
-            && parameters[4].ParameterType == typeof(Action);
+            && parameters[4].ParameterType == typeof(IReadOnlyList<(RevitLinkInstance LinkInstance, Element Element)>)
+            && parameters[4].Name == CompilerProtocol.LinkedSelectionIdentifier
+            && parameters[5].ParameterType == typeof(Action);
     }
 
     private static CSharpQueryExecutionEvidence Failed(string code, string? reason, long started, WeakReference reference)

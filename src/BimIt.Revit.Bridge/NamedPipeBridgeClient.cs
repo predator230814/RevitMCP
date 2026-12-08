@@ -918,7 +918,7 @@ public sealed class NamedPipeBridgeClient : IRevitBridgeClient
         {
             throw new BridgeException(
                 BridgeErrorCodes.ProtocolIncompatible,
-                "revit.preview_csharp_write and revit.apply_csharp_write require bridge protocol 30.");
+                "The generated C# write requires bridge protocol 33.");
         }
     }
 

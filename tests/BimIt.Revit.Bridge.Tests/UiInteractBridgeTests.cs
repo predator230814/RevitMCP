@@ -9,26 +9,29 @@ namespace BimIt.Revit.Bridge.Tests;
 public sealed class UiInteractBridgeTests
 {
     [Fact]
-    public void Protocol_32_is_a_superset_of_31_and_only_31_and_32_carry_ui_interact()
+    public void Protocol_33_keeps_ui_interact_and_linked_selection_and_limits_generated_write()
     {
         Assert.Equal(31, BridgeProtocol.UiInteractVersion);
         Assert.Equal(32, BridgeProtocol.LinkedSelectionVersion);
-        Assert.Equal(32, BridgeProtocol.CurrentVersion);
+        Assert.Equal(33, BridgeProtocol.CurrentVersion);
         Assert.Equal(new[] { 31 }.Concat(BridgeProtocol.GeneratedCSharpWriteContextVersions), BridgeProtocol.UiInteractVersions);
         Assert.Equal(new[] { 32 }.Concat(BridgeProtocol.UiInteractVersions), BridgeProtocol.LinkedSelectionVersions);
-        Assert.Equal(BridgeProtocol.LinkedSelectionVersions, BridgeProtocol.SupportedVersions);
+        Assert.Equal(new[] { 33 }.Concat(BridgeProtocol.LinkedSelectionVersions), BridgeProtocol.LinkedExecutionContextVersions);
+        Assert.Equal(BridgeProtocol.LinkedExecutionContextVersions, BridgeProtocol.SupportedVersions);
         for (var version = 0; version <= 40; version++)
         {
-            Assert.Equal(version is 31 or 32, BridgeProtocol.SupportsUiInteract(version));
-            Assert.Equal(version == 32, BridgeProtocol.SupportsLinkedSelection(version));
+            Assert.Equal(version is 31 or 32 or 33, BridgeProtocol.SupportsUiInteract(version));
+            Assert.Equal(version is 32 or 33, BridgeProtocol.SupportsLinkedSelection(version));
+            Assert.Equal(version == 33, BridgeProtocol.SupportsGeneratedCSharpWrite(version));
         }
 
-        Assert.True(BridgeProtocol.SupportsGeneratedCSharpWrite(31));
+        Assert.False(BridgeProtocol.SupportsGeneratedCSharpWrite(31));
+        Assert.True(BridgeProtocol.SupportsGeneratedCSharpWrite(33));
         Assert.True(BridgeProtocol.SupportsRunCSharpQuery(31));
         Assert.True(BridgeProtocol.SupportsGetContext(31));
         Assert.True(BridgeProtocol.SupportsGetSelection(31));
         Assert.True(BridgeProtocol.SupportsReadOperations(31));
-        Assert.True(BridgeProtocol.SupportsGetContext(32)); Assert.False(BridgeProtocol.SupportsGetContext(33));
+        Assert.True(BridgeProtocol.SupportsGetContext(32)); Assert.True(BridgeProtocol.SupportsGetContext(33)); Assert.False(BridgeProtocol.SupportsGetContext(34));
     }
 
     [Fact]
@@ -42,7 +45,7 @@ public sealed class UiInteractBridgeTests
 
         var with = Advertise(metadata, services, new CountingUiInteract());
         Assert.Equal(BridgeProtocol.SupportedVersions, with.SupportedProtocolVersions);
-        Assert.Equal(32, with.SupportedProtocolVersions[0]);
+        Assert.Equal(33, with.SupportedProtocolVersions[0]);
         Assert.Contains(31, with.SupportedProtocolVersions);
 
         // ui_interact alone never lifts a host without the protocol-30 services to 31.
@@ -55,8 +58,8 @@ public sealed class UiInteractBridgeTests
     [InlineData(30)]
     [InlineData(29)]
     [InlineData(25)]
-    [InlineData(33)]
-    public async Task The_adapter_refuses_ui_interact_on_any_protocol_but_31_and_32(int selected)
+    [InlineData(34)]
+    public async Task The_adapter_refuses_ui_interact_on_any_protocol_but_31_32_and_33(int selected)
     {
         var ui = new CountingUiInteract();
         var adapter = new StreamJsonRpcBridgeAdapter(new SelectedVersionHandshake(selected), new FakeCapabilityService(), uiInteract: ui);
@@ -119,7 +122,7 @@ public sealed class UiInteractBridgeTests
         var ui = new CountingUiInteract();
         await using var host = await StartAsync(ui);
 
-        await using (var current = await ConnectAsync(host, BridgeProtocol.SupportedVersions, expected: 32))
+        await using (var current = await ConnectAsync(host, BridgeProtocol.SupportedVersions, expected: 33))
         {
             var result = await current.UiInteractAsync(Select(), TimeSpan.FromSeconds(3), CancellationToken.None);
             Assert.Equal(UiInteractOutcomes.Selected, result.Outcome);
@@ -184,7 +187,7 @@ public sealed class UiInteractBridgeTests
             Assert.Equal(0, ui.Calls);
         }
 
-        await using var on32 = await ConnectAsync(host, BridgeProtocol.SupportedVersions, expected: 32);
+        await using var on32 = await ConnectAsync(host, BridgeProtocol.SupportedVersions, expected: 33);
         var result = await on32.UiInteractAsync(linked, TimeSpan.FromSeconds(3), CancellationToken.None);
         Assert.Equal(UiInteractOutcomes.Selected, result.Outcome);
         Assert.Equal(new[] { "le1.0123456789ab.abc" }, ui.LastRequest!.LinkedElementRefs);
@@ -202,7 +205,7 @@ public sealed class UiInteractBridgeTests
         await using var host = await StartAsync(new CountingUiInteract(), services);
         var request = new RunCSharpQueryRequest { DocumentId = "doc", Source = "return 1;" };
 
-        await using (var on32 = await ConnectAsync(host, BridgeProtocol.SupportedVersions, expected: 32))
+        await using (var on32 = await ConnectAsync(host, BridgeProtocol.SupportedVersions, expected: 33))
         {
             var result = await on32.RunCSharpQueryAsync(request, TimeSpan.FromSeconds(3), CancellationToken.None);
             Assert.Equal(6, result.PolicyVersion);
@@ -303,7 +306,7 @@ public sealed class UiInteractBridgeTests
             generatedCSharpWrite: services,
             uiInteract: ui,
             cancellationToken: CancellationToken.None);
-        Assert.Equal(32, host.Metadata.SupportedProtocolVersions[0]);
+        Assert.Equal(33, host.Metadata.SupportedProtocolVersions[0]);
         return new HostContext(host);
     }
 

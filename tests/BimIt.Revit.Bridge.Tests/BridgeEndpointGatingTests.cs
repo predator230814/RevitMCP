@@ -149,12 +149,12 @@ public sealed class BridgeEndpointGatingTests
     {
         var capability = new FakeCapabilityService();
         var query = new FakeQueryElementsService();
-        var adapter = new StreamJsonRpcBridgeAdapter(new SelectedVersionHandshake(33), capability, query);
+        var adapter = new StreamJsonRpcBridgeAdapter(new SelectedVersionHandshake(34), capability, query);
         await adapter.HandshakeAsync(
             new BridgeHandshakeRequest
             {
                 ExpectedInstanceId = "any",
-                SupportedProtocolVersions = [33],
+                SupportedProtocolVersions = [34],
                 ClientName = "RevitMCP.Tests"
             },
             CancellationToken.None);
@@ -171,10 +171,13 @@ public sealed class BridgeEndpointGatingTests
     }
 
     [Theory]
+    [InlineData(32)]
+    [InlineData(31)]
+    [InlineData(30)]
     [InlineData(29)]
     [InlineData(28)]
     [InlineData(25)]
-    public async Task A_current_addin_refuses_generated_write_on_any_protocol_but_30(int selected)
+    public async Task A_current_addin_refuses_generated_write_below_protocol_33(int selected)
     {
         // A protocol-29 Server believes 29 carries write policy 4 and may call the write RPC.
         // The current Addin must refuse it at the Bridge gate before the write service runs.
@@ -195,12 +198,12 @@ public sealed class BridgeEndpointGatingTests
     }
 
     [Fact]
-    public async Task A_current_addin_runs_generated_write_on_protocol_30()
+    public async Task A_current_addin_runs_generated_write_on_protocol_33()
     {
         var write = new CountingWriteService();
-        var adapter = new StreamJsonRpcBridgeAdapter(new SelectedVersionHandshake(30), new FakeCapabilityService(), generatedCSharpWrite: write);
+        var adapter = new StreamJsonRpcBridgeAdapter(new SelectedVersionHandshake(33), new FakeCapabilityService(), generatedCSharpWrite: write);
         await adapter.HandshakeAsync(
-            new BridgeHandshakeRequest { ExpectedInstanceId = "any", SupportedProtocolVersions = [30], ClientName = "RevitMCP.Tests" },
+            new BridgeHandshakeRequest { ExpectedInstanceId = "any", SupportedProtocolVersions = [33], ClientName = "RevitMCP.Tests" },
             CancellationToken.None);
 
         await adapter.PreviewGeneratedCSharpWriteAsync(new PreviewGeneratedCSharpWriteRequest { DocumentId = "doc", Source = "return 0;" }, CancellationToken.None);
@@ -221,7 +224,7 @@ public sealed class BridgeEndpointGatingTests
                 RolledBack = true,
                 TransactionStatus = "RolledBack",
                 SourceSha256 = new string('a', 64),
-                PolicyVersion = 5,
+                PolicyVersion = 7,
                 RevitApiName = "RevitAPI",
                 RevitApiVersion = "26.5.10.0",
                 ScriptResult = "{}",
@@ -303,7 +306,7 @@ public sealed class BridgeEndpointGatingTests
     {
         var getElements = new FakeGetElementsService();
         var adapter = new StreamJsonRpcBridgeAdapter(
-            new SelectedVersionHandshake(33),
+            new SelectedVersionHandshake(34),
             new FakeCapabilityService(),
             new FakeQueryElementsService(),
             getElements);
@@ -311,7 +314,7 @@ public sealed class BridgeEndpointGatingTests
             new BridgeHandshakeRequest
             {
                 ExpectedInstanceId = "any",
-                SupportedProtocolVersions = [33],
+                SupportedProtocolVersions = [34],
                 ClientName = "RevitMCP.Tests"
             },
             CancellationToken.None);
@@ -502,7 +505,7 @@ public sealed class BridgeEndpointGatingTests
     {
         var describe = new FakeDescribeParametersService();
         var adapter = new StreamJsonRpcBridgeAdapter(
-            new SelectedVersionHandshake(33),
+            new SelectedVersionHandshake(34),
             new FakeCapabilityService(),
             new FakeQueryElementsService(),
             new FakeGetElementsService(),
@@ -511,7 +514,7 @@ public sealed class BridgeEndpointGatingTests
             new BridgeHandshakeRequest
             {
                 ExpectedInstanceId = "any",
-                SupportedProtocolVersions = [33],
+                SupportedProtocolVersions = [34],
                 ClientName = "RevitMCP.Tests"
             },
             CancellationToken.None);
@@ -654,7 +657,7 @@ public sealed class BridgeEndpointGatingTests
     {
         var values = new FakeGetParameterValuesService();
         var adapter = new StreamJsonRpcBridgeAdapter(
-            new SelectedVersionHandshake(33),
+            new SelectedVersionHandshake(34),
             new FakeCapabilityService(),
             new FakeQueryElementsService(),
             new FakeGetElementsService(),
@@ -664,7 +667,7 @@ public sealed class BridgeEndpointGatingTests
             new BridgeHandshakeRequest
             {
                 ExpectedInstanceId = "any",
-                SupportedProtocolVersions = [33],
+                SupportedProtocolVersions = [34],
                 ClientName = "RevitMCP.Tests"
             },
             CancellationToken.None);

@@ -170,30 +170,31 @@ internal sealed class CSharpQueryCompilationService : ICSharpQueryCompiler
     internal CSharpQueryCompilation CompileGeneratedCSharpWrite(string source, LoadedRevitApi api, string productAssemblyLocation)
     {
         ArgumentNullException.ThrowIfNull(api);
+        const int policy = CompilerProtocol.GeneratedCSharpWritePolicyVersion;
         if (string.IsNullOrWhiteSpace(source) || source.Length > CompilerProtocol.MaxGeneratedWriteSourceCharacters)
         {
-            return CSharpQueryCompilation.Failed(CompilerResultCodes.InvalidSource, source ?? "", api.Identity);
+            return CSharpQueryCompilation.Failed(CompilerResultCodes.InvalidSource, source ?? "", api.Identity, policy);
         }
 
         if (!api.Identity.IsSupportedApiIdentity)
         {
-            return CSharpQueryCompilation.Failed(CompilerResultCodes.ApiUnsupported, source, api.Identity);
+            return CSharpQueryCompilation.Failed(CompilerResultCodes.ApiUnsupported, source, api.Identity, policy);
         }
 
         if (!CompilerHostLocation.TryResolve(productAssemblyLocation, out var executable))
         {
-            return CSharpQueryCompilation.Failed(CompilerResultCodes.CompilerFailed, source, api.Identity);
+            return CSharpQueryCompilation.Failed(CompilerResultCodes.CompilerFailed, source, api.Identity, policy);
         }
 
         var request = new CompilerRequest
         {
             ContractVersion = CompilerProtocol.ContractVersion,
-            PolicyVersion = CompilerProtocol.GeneratedCSharpWritePolicyVersion,
+            PolicyVersion = policy,
             Source = source,
             RevitApiPath = api.Path,
             RevitApi = api.Identity
         };
         var result = CompilerHostClient.Run(executable, request, CompilerProtocol.TimeoutMilliseconds);
-        return CSharpQueryCompilation.From(result);
+        return CSharpQueryCompilation.From(result, policy);
     }
 }

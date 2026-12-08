@@ -21,8 +21,8 @@ internal sealed class EphemeralWriteIntentStore
     internal const int MaxRandomDraws = 8;
     internal static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(10);
 
-    /// <summary>Generated-write fingerprint schema. 2 adds the ADR-0030 execution context digest.</summary>
-    internal const int GeneratedCSharpWriteFingerprintSchemaVersion = 2;
+    /// <summary>Generated-write fingerprint schema. 3 covers the ADR-0033 linked context digest (schema 2) and write policy 7.</summary>
+    internal const int GeneratedCSharpWriteFingerprintSchemaVersion = 3;
 
     private readonly object _gate = new();
     private readonly Dictionary<string, StoredIntent> _entries = new(StringComparer.Ordinal);
@@ -203,8 +203,9 @@ internal sealed class EphemeralWriteIntentStore
             return new IntentCreateResult(IntentStoreCreateStatus.Rejected, null, null, null);
         }
 
-        // Schema 2 (ADR-0030) binds the frozen execution context digest. Approval snapshots carry
-        // this fingerprint, so a different selection or active view is a different approval.
+        // Schema 3 (ADR-0033) binds the frozen execution context digest, including linked pairs.
+        // Approval snapshots carry this fingerprint, so a different selection, view, link, source or transform
+        // is a different approval. The formula is unchanged from schema 2.
         var fingerprint = IntentCanonicalEncoder.ToLowerHex(System.Security.Cryptography.SHA256.HashData(
             System.Text.Encoding.UTF8.GetBytes(
                 documentId + "\n" + intent.SourceSha256 + "\n" + intent.PolicyVersion + "\n" + intent.ChangeGeneration

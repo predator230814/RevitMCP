@@ -145,7 +145,8 @@ internal static class GeneratedCSharpWriteCompileReport
         GeneratedCSharpWriteRuntimeDiagnostic? runtime = null,
         bool rolledBack = true,
         string? transactionStatus = null,
-        bool repairAllowed = false)
+        bool repairAllowed = false,
+        IReadOnlyDictionary<string, int>? contextUnsupportedReasons = null)
     {
         return new PreviewGeneratedCSharpWriteResult
         {
@@ -169,7 +170,8 @@ internal static class GeneratedCSharpWriteCompileReport
             Diagnostics = diagnostics,
             Violations = violations,
             Runtime = runtime,
-            RepairAllowed = repairAllowed
+            RepairAllowed = repairAllowed,
+            ContextUnsupportedReasons = contextUnsupportedReasons
         };
     }
 

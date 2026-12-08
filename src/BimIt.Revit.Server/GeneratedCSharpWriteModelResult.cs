@@ -68,6 +68,11 @@ internal static class GeneratedCSharpWriteModelResult
             Add(body, "rollback_succeeded", runtime?.RollbackSucceeded);
             Add(body, "external_effect_observed", runtime?.ExternalEffectObserved);
             body["repair_allowed"] = result.RepairAllowed;
+            if (result.ContextUnsupportedReasons is { Count: > 0 } reasons)
+            {
+                body["context_unsupported_reasons"] = reasons;
+            }
+
             return body;
         }
 

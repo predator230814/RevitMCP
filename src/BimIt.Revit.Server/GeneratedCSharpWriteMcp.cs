@@ -116,7 +116,7 @@ internal sealed class GeneratedCSharpWriteMcpTools
             cancellationToken).ConfigureAwait(false);
         return outcome.IsSuccess
             ? McpCallResultFactory.Success(outcome.Apply!, server.NegotiatedProtocolVersion)
-            : McpCallResultFactory.Error(outcome.ErrorCode!, outcome.ErrorMessage!);
+            : McpCallResultFactory.Error(outcome.ErrorCode!, outcome.ErrorMessage!, details: outcome.Details);
     }
 }
 
@@ -277,7 +277,7 @@ internal sealed class GeneratedCSharpWriteApplicationService
             if (!string.Equals(handshake.InstanceId, registration.InstanceId, StringComparison.Ordinal)
                 || !BridgeProtocol.SupportsGeneratedCSharpWrite(handshake.SelectedProtocolVersion))
             {
-                return GeneratedCSharpWriteOutcome.Failure(BridgeErrorCodes.ProtocolIncompatible, "The generated C# write requires bridge protocol 30.");
+                return GeneratedCSharpWriteOutcome.Failure(BridgeErrorCodes.ProtocolIncompatible, "The generated C# write requires bridge protocol 33.");
             }
 
             var result = await call(client, cancellationToken).ConfigureAwait(false);

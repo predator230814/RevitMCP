@@ -385,6 +385,11 @@ internal static class QueryPolicyAnalyzer
             Add(found, seen, location, LiveActiveViewMessage);
         }
 
+        if (_allowHostMutation && IsLinkReferenceConstruction(symbol, owner))
+        {
+            Add(found, seen, location, "Reference." + symbol.Name + LinkReferenceMessageSuffix);
+        }
+
         var declaredName = owner.OriginalDefinition.ToDisplayString();
         if (!_allowHostMutation
             && ForbiddenDeclaredMembers.TryGetValue(declaredName, out var declaredMembers)
@@ -413,6 +418,21 @@ internal static class QueryPolicyAnalyzer
     {
         return symbol is IPropertySymbol { Name: "ActiveView" }
             && owner.Name == "Document"
+            && owner.ContainingNamespace?.ToDisplayString() == "Autodesk.Revit.DB";
+    }
+
+    internal const string LinkReferenceMessageSuffix =
+        " is outside the generated C# write policy. BIM-IT gives linkedSelection as native elements; build no link reference from them.";
+
+    /// <summary>
+    /// ADR-0033: write policy 7 denies the two Reference members that turn an element, or text, into a link reference.
+    /// Revit 2026.5 terminated natively in SetReferences on a link reference paired with the wrong instance. This is not
+    /// an exhaustive guard: other APIs can still yield geometry references from linked content.
+    /// </summary>
+    private static bool IsLinkReferenceConstruction(ISymbol symbol, INamedTypeSymbol owner)
+    {
+        return symbol is IMethodSymbol { Name: "CreateLinkReference" or "ParseFromStableRepresentation" }
+            && owner.Name == "Reference"
             && owner.ContainingNamespace?.ToDisplayString() == "Autodesk.Revit.DB";
     }
 

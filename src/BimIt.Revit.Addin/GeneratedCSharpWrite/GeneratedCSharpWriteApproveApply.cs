@@ -44,10 +44,14 @@ internal sealed class GeneratedCSharpWriteApproveApplyResult
     /// <summary>Assistant notification token. Not approval authority.</summary>
     public string? OutcomeToken { get; init; }
 
+    /// <summary>BRIDGE-0029 <c>details.reason</c> for <c>CSHARP_WRITE_CONTEXT_STALE</c>. Absent for other failures.</summary>
+    public string? Reason { get; init; }
+
     public static GeneratedCSharpWriteApproveApplyResult Fail(
         string code,
         string message,
-        GeneratedWriteFailurePresentation presentation = GeneratedWriteFailurePresentation.NotApplied)
+        GeneratedWriteFailurePresentation presentation = GeneratedWriteFailurePresentation.NotApplied,
+        string? reason = null)
     {
         var (title, token) = presentation switch
         {
@@ -70,6 +74,7 @@ internal sealed class GeneratedCSharpWriteApproveApplyResult
             Message = message,
             SummaryLines = [message],
             OutcomeToken = token,
+            Reason = reason,
         };
     }
 

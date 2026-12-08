@@ -85,7 +85,14 @@ public static class BridgeProtocol
     /// </summary>
     public const int LinkedSelectionVersion = 32;
 
-    public const int CurrentVersion = LinkedSelectionVersion;
+    /// <summary>
+    /// Block C2 linked execution context (ADR-0033, BRIDGE-0029): generated write policy 7, entry
+    /// <c>doc, elementRef, selectedElements, activeView, linkedSelection</c>. Every protocol-32 guarantee except write
+    /// policy 5 is preserved by explicit membership. Generated write is offered on 33 only.
+    /// </summary>
+    public const int LinkedExecutionContextVersion = 33;
+
+    public const int CurrentVersion = LinkedExecutionContextVersion;
 
     public static IReadOnlyList<int> HandshakeOnlyVersions { get; } = [HandshakeVersion];
 
@@ -329,8 +336,15 @@ public static class BridgeProtocol
     public static IReadOnlyList<int> LinkedSelectionVersions { get; } =
         [LinkedSelectionVersion, .. UiInteractVersions];
 
+    /// <summary>
+    /// Current advertisement. 33 replaces write policy 5 with write policy 7 (ADR-0033). 32 and every older version stay
+    /// advertised for READ and INTERACT. Generated write is 33 only.
+    /// </summary>
+    public static IReadOnlyList<int> LinkedExecutionContextVersions { get; } =
+        [LinkedExecutionContextVersion, .. LinkedSelectionVersions];
+
     public static IReadOnlyList<int> SupportedVersions { get; } =
-        LinkedSelectionVersions;
+        LinkedExecutionContextVersions;
 
     public static bool SupportsGetContext(int version) =>
         version is GetContextVersion
@@ -363,7 +377,8 @@ public static class BridgeProtocol
             or CSharpPolicyV3Version
             or GeneratedCSharpWriteContextVersion
             or UiInteractVersion
-            or LinkedSelectionVersion;
+            or LinkedSelectionVersion
+            or LinkedExecutionContextVersion;
 
     public static bool SupportsQueryElements(int version) =>
         version is QueryElementsVersion
@@ -395,7 +410,8 @@ public static class BridgeProtocol
             or CSharpPolicyV3Version
             or GeneratedCSharpWriteContextVersion
             or UiInteractVersion
-            or LinkedSelectionVersion;
+            or LinkedSelectionVersion
+            or LinkedExecutionContextVersion;
 
     public static bool SupportsGetElements(int version) =>
         version is GetElementsVersion
@@ -426,7 +442,8 @@ public static class BridgeProtocol
             or CSharpPolicyV3Version
             or GeneratedCSharpWriteContextVersion
             or UiInteractVersion
-            or LinkedSelectionVersion;
+            or LinkedSelectionVersion
+            or LinkedExecutionContextVersion;
 
     public static bool SupportsDescribeParameters(int version) =>
         version is DescribeParametersVersion
@@ -456,7 +473,8 @@ public static class BridgeProtocol
             or CSharpPolicyV3Version
             or GeneratedCSharpWriteContextVersion
             or UiInteractVersion
-            or LinkedSelectionVersion;
+            or LinkedSelectionVersion
+            or LinkedExecutionContextVersion;
 
     public static bool SupportsGetParameterValues(int version) =>
         version is GetParameterValuesVersion
@@ -485,7 +503,8 @@ public static class BridgeProtocol
             or CSharpPolicyV3Version
             or GeneratedCSharpWriteContextVersion
             or UiInteractVersion
-            or LinkedSelectionVersion;
+            or LinkedSelectionVersion
+            or LinkedExecutionContextVersion;
 
     public static bool SupportsGetMepTopology(int version) =>
         version is GetMepTopologyVersion
@@ -513,7 +532,8 @@ public static class BridgeProtocol
             or CSharpPolicyV3Version
             or GeneratedCSharpWriteContextVersion
             or UiInteractVersion
-            or LinkedSelectionVersion;
+            or LinkedSelectionVersion
+            or LinkedExecutionContextVersion;
 
     public static bool SupportsPreviewParameterUpdates(int version) =>
         version is PreviewParameterUpdatesVersion
@@ -540,7 +560,8 @@ public static class BridgeProtocol
             or CSharpPolicyV3Version
             or GeneratedCSharpWriteContextVersion
             or UiInteractVersion
-            or LinkedSelectionVersion;
+            or LinkedSelectionVersion
+            or LinkedExecutionContextVersion;
 
     public static bool SupportsRequestParameterUpdateReview(int version) =>
         version is RequestParameterUpdateReviewVersion
@@ -566,7 +587,8 @@ public static class BridgeProtocol
             or CSharpPolicyV3Version
             or GeneratedCSharpWriteContextVersion
             or UiInteractVersion
-            or LinkedSelectionVersion;
+            or LinkedSelectionVersion
+            or LinkedExecutionContextVersion;
 
     public static bool SupportsApplyParameterUpdates(int version) =>
         version is ApplyParameterUpdatesVersion
@@ -591,7 +613,8 @@ public static class BridgeProtocol
             or CSharpPolicyV3Version
             or GeneratedCSharpWriteContextVersion
             or UiInteractVersion
-            or LinkedSelectionVersion;
+            or LinkedSelectionVersion
+            or LinkedExecutionContextVersion;
 
     public static bool SupportsGetWarnings(int version) =>
         version is GetWarningsVersion
@@ -615,7 +638,8 @@ public static class BridgeProtocol
             or CSharpPolicyV3Version
             or GeneratedCSharpWriteContextVersion
             or UiInteractVersion
-            or LinkedSelectionVersion;
+            or LinkedSelectionVersion
+            or LinkedExecutionContextVersion;
 
     public static bool SupportsContextDocumentId(int version) =>
         version is ContextDocumentIdentityVersion
@@ -638,7 +662,8 @@ public static class BridgeProtocol
             or CSharpPolicyV3Version
             or GeneratedCSharpWriteContextVersion
             or UiInteractVersion
-            or LinkedSelectionVersion;
+            or LinkedSelectionVersion
+            or LinkedExecutionContextVersion;
 
     public static bool SupportsActiveViewUnfilteredQuery(int version) =>
         version is ContextDocumentIdentityVersion
@@ -661,7 +686,8 @@ public static class BridgeProtocol
             or CSharpPolicyV3Version
             or GeneratedCSharpWriteContextVersion
             or UiInteractVersion
-            or LinkedSelectionVersion;
+            or LinkedSelectionVersion
+            or LinkedExecutionContextVersion;
 
     public static bool SupportsGetSelection(int version) =>
         version is GetSelectionVersion
@@ -683,7 +709,8 @@ public static class BridgeProtocol
             or CSharpPolicyV3Version
             or GeneratedCSharpWriteContextVersion
             or UiInteractVersion
-            or LinkedSelectionVersion;
+            or LinkedSelectionVersion
+            or LinkedExecutionContextVersion;
 
     public static bool SupportsPreviewMepDevicePlacements(int version) =>
         version is PreviewMepDevicePlacementsVersion
@@ -704,7 +731,8 @@ public static class BridgeProtocol
             or CSharpPolicyV3Version
             or GeneratedCSharpWriteContextVersion
             or UiInteractVersion
-            or LinkedSelectionVersion;
+            or LinkedSelectionVersion
+            or LinkedExecutionContextVersion;
 
     public static bool SupportsRequestMepDevicePlacementReview(int version) =>
         version is RequestMepDevicePlacementReviewVersion
@@ -724,7 +752,8 @@ public static class BridgeProtocol
             or CSharpPolicyV3Version
             or GeneratedCSharpWriteContextVersion
             or UiInteractVersion
-            or LinkedSelectionVersion;
+            or LinkedSelectionVersion
+            or LinkedExecutionContextVersion;
 
     public static bool SupportsApplyMepDevicePlacements(int version) =>
         version is ApplyMepDevicePlacementsVersion
@@ -743,7 +772,8 @@ public static class BridgeProtocol
             or CSharpPolicyV3Version
             or GeneratedCSharpWriteContextVersion
             or UiInteractVersion
-            or LinkedSelectionVersion;
+            or LinkedSelectionVersion
+            or LinkedExecutionContextVersion;
 
     public static bool SupportsGetRoomLayouts(int version) =>
         version is GetRoomLayoutsVersion
@@ -761,7 +791,8 @@ public static class BridgeProtocol
             or CSharpPolicyV3Version
             or GeneratedCSharpWriteContextVersion
             or UiInteractVersion
-            or LinkedSelectionVersion;
+            or LinkedSelectionVersion
+            or LinkedExecutionContextVersion;
 
     public static bool SupportsGetMepDeviceTypes(int version) =>
         version is GetMepDeviceTypesVersion
@@ -778,7 +809,8 @@ public static class BridgeProtocol
             or CSharpPolicyV3Version
             or GeneratedCSharpWriteContextVersion
             or UiInteractVersion
-            or LinkedSelectionVersion;
+            or LinkedSelectionVersion
+            or LinkedExecutionContextVersion;
 
     public static bool SupportsPreviewRoomPatternPlacements(int version) =>
         version is PreviewRoomPatternPlacementsVersion
@@ -794,7 +826,8 @@ public static class BridgeProtocol
             or CSharpPolicyV3Version
             or GeneratedCSharpWriteContextVersion
             or UiInteractVersion
-            or LinkedSelectionVersion;
+            or LinkedSelectionVersion
+            or LinkedExecutionContextVersion;
 
     public static bool SupportsReadSpatialRooms(int version) =>
         version is ReadSpatialRoomsVersion
@@ -809,7 +842,8 @@ public static class BridgeProtocol
             or CSharpPolicyV3Version
             or GeneratedCSharpWriteContextVersion
             or UiInteractVersion
-            or LinkedSelectionVersion;
+            or LinkedSelectionVersion
+            or LinkedExecutionContextVersion;
 
     public static bool SupportsLinkedRoomPatternPreview(int version) =>
         version is LinkedRoomPatternPreviewVersion
@@ -823,7 +857,8 @@ public static class BridgeProtocol
             or CSharpPolicyV3Version
             or GeneratedCSharpWriteContextVersion
             or UiInteractVersion
-            or LinkedSelectionVersion;
+            or LinkedSelectionVersion
+            or LinkedExecutionContextVersion;
 
     public static bool SupportsQueryFamilyTypes(int version) =>
         version is QueryFamilyTypesVersion
@@ -836,7 +871,8 @@ public static class BridgeProtocol
             or CSharpPolicyV3Version
             or GeneratedCSharpWriteContextVersion
             or UiInteractVersion
-            or LinkedSelectionVersion;
+            or LinkedSelectionVersion
+            or LinkedExecutionContextVersion;
 
     public static bool SupportsQueryParameterBindings(int version) =>
         version is QueryParameterBindingsVersion
@@ -848,7 +884,8 @@ public static class BridgeProtocol
             or CSharpPolicyV3Version
             or GeneratedCSharpWriteContextVersion
             or UiInteractVersion
-            or LinkedSelectionVersion;
+            or LinkedSelectionVersion
+            or LinkedExecutionContextVersion;
 
     public static bool SupportsReadOperations(int version) =>
         version is ReadOperationsVersion
@@ -859,7 +896,8 @@ public static class BridgeProtocol
             or CSharpPolicyV3Version
             or GeneratedCSharpWriteContextVersion
             or UiInteractVersion
-            or LinkedSelectionVersion;
+            or LinkedSelectionVersion
+            or LinkedExecutionContextVersion;
 
     public static bool SupportsQueryElementPredicates(int version) =>
         version is QueryElementPredicatesVersion
@@ -869,34 +907,38 @@ public static class BridgeProtocol
             or CSharpPolicyV3Version
             or GeneratedCSharpWriteContextVersion
             or UiInteractVersion
-            or LinkedSelectionVersion;
+            or LinkedSelectionVersion
+            or LinkedExecutionContextVersion;
 
-    /// <summary>29, 30, 31, and 32 carry read policy 3. Protocols 27 and 28 promised policy 2, which current binaries no longer provide.</summary>
+    /// <summary>
+    /// 29 to 33 carry CAP-0020: read policy 3 on 29 to 31, read policy 6 on 32 and 33. Protocols 27 and 28 promised
+    /// policy 2, which current binaries no longer provide.
+    /// </summary>
     public static bool SupportsRunCSharpQuery(int version) =>
         version is CSharpPolicyV3Version
             or GeneratedCSharpWriteContextVersion
             or UiInteractVersion
-            or LinkedSelectionVersion;
+            or LinkedSelectionVersion
+            or LinkedExecutionContextVersion;
 
     /// <summary>
-    /// True for 30, 31, and 32, which all carry write policy 5 with the trusted execution context. Protocol 29 promised write
-    /// policy 4 and 28 write policy 1, without the execution context.
+    /// True only for 33, which carries write policy 7 with the linked execution context (ADR-0033). 30, 31 and 32 promised
+    /// write policy 5, 29 write policy 4 and 28 write policy 1. Current binaries provide none of them, so generated write is
+    /// refused on those connections before any execution.
     /// </summary>
     public static bool SupportsGeneratedCSharpWrite(int version) =>
-        version is GeneratedCSharpWriteContextVersion
-            or UiInteractVersion
-            or LinkedSelectionVersion;
+        version is LinkedExecutionContextVersion;
 
-    /// <summary>True for 31 and 32. CAP-0022 transient UI interaction is never offered under an older number.</summary>
+    /// <summary>True for 31, 32 and 33. CAP-0022 transient UI interaction is never offered under an older number.</summary>
     public static bool SupportsUiInteract(int version) =>
-        version is UiInteractVersion or LinkedSelectionVersion;
+        version is UiInteractVersion or LinkedSelectionVersion or LinkedExecutionContextVersion;
 
     /// <summary>
-    /// True only for 32. The optional linked selection fields of <c>revit.get_selection</c> and <c>revit.ui_interact</c>,
+    /// True for 32 and 33. The optional linked selection fields of <c>revit.get_selection</c> and <c>revit.ui_interact</c>,
     /// and read policy 6, are never offered under an older number.
     /// </summary>
     public static bool SupportsLinkedSelection(int version) =>
-        version is LinkedSelectionVersion;
+        version is LinkedSelectionVersion or LinkedExecutionContextVersion;
 
     /// <summary>CAP-0020 read policy of connections negotiated at 29 to 31 (and the default).</summary>
     public const int ReadPolicyVersion = 3;
@@ -905,8 +947,8 @@ public static class BridgeProtocol
     public const int LinkedReadPolicyVersion = 6;
 
     /// <summary>
-    /// The read policy a connection runs under, decided from the negotiated protocol version alone. Protocol 32 runs
-    /// policy 6. Every older or unknown version keeps policy 3, so an older Server sees the same entry shape, the same
+    /// The read policy a connection runs under, decided from the negotiated protocol version alone. Protocols 32 and 33
+    /// run policy 6. Every older or unknown version keeps policy 3, so an older Server sees the same entry shape, the same
     /// <c>policy_version</c> and the same output schema as before.
     /// </summary>
     public static int ReadPolicyFor(int negotiatedVersion) =>

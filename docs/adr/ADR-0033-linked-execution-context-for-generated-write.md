@@ -1,6 +1,6 @@
 # ADR-0033: Linked execution context for generated C# write
 
-- Status: Proposed. Block C2, draft PR #149, stacked on PR #148 (Block C1). Not implemented. Becomes Accepted only after the Product Owner accepts it, C1 is merged to `main`, and PR #149 is retargeted to `main` and validated.
+- Status: Proposed. Block C2, draft PR #149, stacked on PR #148 (Block C1). Implemented on this branch and covered by automated tests. Not live-validated in Revit. Becomes Accepted only after the Product Owner accepts it, C1 is merged to `main`, and PR #149 is retargeted to `main` and validated.
 - Date: 2026-12-07
 - Extends: [ADR-0030](ADR-0030-trusted-revit-execution-context-for-generated-write.md) (B2 frozen context), using the identity and ownership rules of [ADR-0032](ADR-0032-linked-model-element-identity-read-and-interaction.md) (C1, Proposed). Neither record is rewritten. This ADR is the decision that ADR-0032 "C2 preparation" deferred.
 - Contract: [CAP-0021](../capabilities/CAP-0021-controlled-generated-csharp-write.md), section "Linked execution context (proposed, ADR-0033)"
@@ -39,7 +39,7 @@ object Execute(
 - `selectedElements` and `activeView` keep the ADR-0030 meaning exactly. `selectedElements` stays host-only.
 - `linkedSelection` is a separate read-only list of native pairs. `LinkInstance` is the host `RevitLinkInstance`. `Element` belongs to that instance's loaded linked document. A linked element is never placed in `selectedElements`, and a link instance is never placed in `linkedSelection` in place of a linked child.
 - No `UIDocument`, `Selection`, `Reference`, `Transform` or linked-ref string is injected. `elementRef` keeps the C1 host binding: for a linked element it returns `element-ref-foreign-document`.
-- A source valid under policy 5 compiles under policy 7 unchanged (the added parameter is unused).
+- A source valid under policy 5 compiles under policy 7 unchanged, except a source that calls `Reference.CreateLinkReference` or `Reference.ParseFromStableRepresentation`, which policy 7 rejects. The added parameter is unused.
 
 ### 2. Capture at preview
 
@@ -134,7 +134,7 @@ Moving or reloading a link is usually also a host change caught at step 2. The l
 ### 5. Linked documents stay read-only
 
 - Mutation stays in the host document. BIM-IT opens transactions on the host only, and non-host `DocumentChanged` still fails closed. A source that tries to change a linked element fails at runtime inside the preview, which rolls back.
-- No linked geometry reference is created by BIM-IT for the source. **Write policy 7 also rejects `Reference.CreateLinkReference` and `Reference.ParseFromStableRepresentation` in generated write source.** Policy 5 allows both. With `linkedSelection`, a source could pair one instance with another instance's element, and C1 recorded that a wrong-instance link reference terminates Revit natively in `SetReferences`. Non-UI consumers of such a reference are unverified. See open decision 2.
+- No linked geometry reference is created by BIM-IT for the source. **Write policy 7 also rejects `Reference.CreateLinkReference` and `Reference.ParseFromStableRepresentation` in generated write source.** Policy 5 allows both. These two denials do not exhaustively prevent every way to obtain a linked geometry reference. With `linkedSelection`, a source could pair one instance with another instance's element, and C1 recorded that a wrong-instance link reference terminates Revit natively in `SetReferences`. Non-UI consumers of such a reference are unverified. See open decision 2.
 - Nested links, linked subelements (faces, edges), linked element types and linked geometry references as write targets are out of scope.
 
 ### 6. Policies, protocol, compatibility
@@ -165,7 +165,7 @@ Every ADR-0030 "Unchanged guarantees" item: Revit-local approval and Approve-app
 1. A policy 7 preview receives exactly the frozen host list and the frozen linked pairs for empty, host-only, linked-only and mixed whole-element selections. Two instances of one link produce distinct pairs. No linked element appears in `selectedElements`. No link instance appears in `linkedSelection`.
 2. Any unsupported member (host or linked subelement, nested link, linked type, unloaded or missing link, unavailable transform, substitution guard) fails the preview with `context_unavailable`, `repair_allowed = false` and counts by reason, before any transaction.
 3. The digest and the intent fingerprint change when any frozen field changes: host document, active view, a host ref, a link instance, a source fingerprint, any one of the 12 transform values, or a linked element. They do not change when only order or duplicates in Revit's selection change.
-4. Apply refuses with `CSHARP_WRITE_CONTEXT_STALE` and a reason, mutates nothing, and leaves the approval unconsumed when any frozen linked identity, fingerprint or transform no longer matches before consumption. The same mismatch after consumption ends the apply as stale with no transaction started.
+4. Apply refuses with `CSHARP_WRITE_CONTEXT_STALE` and a reason, mutates nothing, and leaves the approval unconsumed when any frozen linked identity, fingerprint or transform no longer matches before consumption. The same mismatch after consumption ends the apply as stale with no transaction started. A general `CSHARP_WRITE_STALE` document-generation rejection may occur before linked-context resolution, and that check keeps its existing precedence.
 5. Apply never reads the live selection or active view. Changing either after preview does not change what apply receives.
 6. A source that mutates a linked element fails in preview and leaves no change. Write policy 7 rejects `Reference.CreateLinkReference` and `Reference.ParseFromStableRepresentation`. Every policy 5 rule still applies.
 7. Policy 7 runs only on protocol 33. On 30, 31 and 32 generated write is refused before preview or apply, and READ and INTERACT behave as before. Read policies 3 and 6 are byte-identical in behavior. A policy 5 compile request is rejected.
@@ -192,8 +192,8 @@ Live, on Revit 2026.5 (`RevitAPI` 26.5.10.0), Release build, in a disposable mod
 5. the same linked element through two instances: two pairs;
 6. linked face, nested-link element, host face: `context_unavailable` with reasons, nothing changed;
 7. selection and active view changed after preview: apply uses the frozen context;
-8. link instance moved after preview: stale, nothing applied;
-9. link unloaded after preview: stale, nothing applied, and the approval card is not consumed;
+8. link instance moved after preview: `CSHARP_WRITE_STALE` when the host document generation changed, otherwise `CSHARP_WRITE_CONTEXT_STALE` with `link_transform_changed`; nothing applied;
+9. link unloaded after preview: `CSHARP_WRITE_STALE` when the host document generation changed, otherwise `CSHARP_WRITE_CONTEXT_STALE` with `link_not_loaded`; nothing applied, and the approval card is not consumed;
 10. source that sets a parameter on a linked element: preview runtime failure, rollback, linked document unchanged;
 11. source using `CreateLinkReference`: `policy_rejected`;
 12. Assistant natural turn on a linked selection: one preview, no prior selection read.
@@ -203,7 +203,7 @@ Not required for acceptance: Revit 2025 and 2027, link replacement by another fi
 ## Open decisions
 
 1. **Write on protocols 30 to 32.** This ADR refuses it (ADR-0030 precedent). The alternative keeps policy 5 for 30 to 32 alongside policy 7, as C1 kept read policy 3 beside 6. The cost of that alternative is two write wrappers, two entry shapes, two fingerprint schemas and per-version Assistant guidance. The cost of refusing is that a `main` (31) or C1 (32) Server paired with a C2 Addin has no generated write.
-2. **The two new denials.** They make "no linked geometry-reference creation" enforceable, but remove something policy 5 allows today: linked-face hosting or dimensions to linked elements through generated write. No validated workflow depends on it. The alternative keeps them allowed and records the native-crash risk as residual.
+2. **The two new denials.** They deny `Reference.CreateLinkReference` and `Reference.ParseFromStableRepresentation`. They do not exhaustively prevent every way to build a linked geometry reference. They remove something policy 5 allows today: linked-face hosting or dimensions to linked elements through generated write. No validated workflow depends on it. The alternative keeps them allowed and records the native-crash risk as residual.
 3. **`linkedElementRef` in the write entry.** Not included, following the proposal. Including it would let a script result name the linked elements it used with C1 references.
 4. **LIMIT-1 residual.** An unsupported linked member (face, nested link, type) still blocks every generated write, including one that never reads the selection. Preferring refusal to silent discard is deliberate. Relaxing it needs a separate rule, for example a compile-time proof that the source does not read the context.
 5. **Exact transform equality.** Chosen to match ADR-0021 canonical bytes. If Revit ever re-reads an unmoved instance with different bits, apply fails closed as stale. No tolerance is defined.

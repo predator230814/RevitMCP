@@ -1,6 +1,6 @@
 # BRIDGE-0029: Generated C# write with linked execution context (protocol 33)
 
-- Status: Proposed with ADR-0033 (Block C2, draft PR #149, stacked on PR #148). Not implemented.
+- Status: Proposed with ADR-0033 (Block C2, draft PR #149, stacked on PR #148). Implemented on this branch. Not live-validated in Revit.
 - Date: 2026-12-07
 - Capability: [CAP-0021](../capabilities/CAP-0021-controlled-generated-csharp-write.md)
 - Architecture: [ADR-0033](../adr/ADR-0033-linked-execution-context-for-generated-write.md), extending [ADR-0030](../adr/ADR-0030-trusted-revit-execution-context-for-generated-write.md) with the identity rules of [ADR-0032](../adr/ADR-0032-linked-model-element-identity-read-and-interaction.md)
@@ -38,7 +38,7 @@ Policy numbers 1, 2, 4 and 5 are reserved (`CompilerProtocol.ReservedPolicyVersi
 - `context_unsupported_reasons` (object, reason → count ≥ 1): present only with status `context_unavailable` caused by the selection. Keys are `subelement`, `link_not_found`, `link_not_loaded`, `element_not_found`, `element_type`, `nested_link`, `reference_unavailable` (BRIDGE-0028 names), plus `transform_unavailable` and `selection_inconsistent`. A missing or template active view keeps the B2 failure without this object.
 - `selected_count` and `active_view_ref` keep the B2 meaning (host only).
 
-`revit.apply_csharp_write`: a `CSHARP_WRITE_CONTEXT_STALE` failure carries `details.reason`, one of `document_mismatch`, `active_view_not_found`, `host_element_not_found` (B2 cases), `link_not_found`, `link_not_loaded`, `link_source_changed`, `link_transform_changed`, `linked_element_not_found`, `linked_element_type`, `linked_nested_link`. The first failing check wins, in the ADR-0033 section 4 order. No identity, path or transform value is returned.
+`revit.apply_csharp_write`: a `CSHARP_WRITE_CONTEXT_STALE` failure carries `details.reason`, one of `document_mismatch`, `active_view_not_found`, `host_element_not_found` (B2 cases), `link_not_found`, `link_not_loaded`, `link_source_changed`, `link_transform_changed`, `linked_element_not_found`, `linked_element_type`, `linked_nested_link`. The first failing context check wins, in the ADR-0033 section 4 order. A general `CSHARP_WRITE_STALE` document-generation rejection may occur before that resolution and does not carry `details.reason`. No identity, path or transform value is returned.
 
 No linked identity is accepted from the caller. The Server never sends linked context, and `linkedSelection` is captured by the Addin only.
 
