@@ -127,6 +127,8 @@ Significant architecture changes require an ADR. If code and architecture docume
 
 External MCP clients launch `BimIt.Revit.Server` directly. They do not need the Assistant. The Approval DockablePane remains the trusted approval authority. The Assistant pane cannot approve, preview, or apply a controlled write.
 
+[ASSISTANT_CONNECTIVITY_AND_UX.md](ASSISTANT_CONNECTIVITY_AND_UX.md) records the Product Owner direction from 2026-12-08. Settings → Connections is presentation in the existing WebView. It shows the live GitHub Copilot runtime state, marks OpenAI and Anthropic as unavailable, and explains manual local STDIO for an external client such as ChatGPT Desktop. It does not detect that client. It does not add a provider, a transport, or an approval path. The P1 record is [P1_CHATGPT_ENTERPRISE_STDIO_VALIDATION.md](P1_CHATGPT_ENTERPRISE_STDIO_VALIDATION.md).
+
 [ADR-0026](adr/ADR-0026-assistant-proposal-registry.md) is **Accepted**. The Assistant process keeps one volatile registry that decides which proposal is current for the conversation. MEP device placement and room-pattern payloads stay in `MepDevicePlacementProposalStore` and `RoomPatternStore`. The registry records kind, an in-process generation, and an optional source artifact. Presentation stays in the domain store. It does not store intent, approval, or Revit identity. At acceptance, production `tools/list` was 22 and Bridge protocol was 25. This ADR adds no tool. CAP-0020 later brought the current `tools/list` to 23 and Bridge protocol to 26.
 
 Implemented:
@@ -144,7 +146,7 @@ Implemented:
 
 Not implemented:
 
-- an OpenAI, Anthropic, or local-model provider;
+- an OpenAI, Anthropic, or local-model provider; Settings → Connections names OpenAI and Anthropic as unavailable and does not connect them;
 - GitHub OAuth product UI;
 - Standard Packs and an MCP Skills extension adapter;
 - a general tool-permission UI;

@@ -1315,6 +1315,36 @@ public sealed class AssistantShellTests
     }
 
     [Fact]
+    public void Connections_settings_separate_providers_from_mcp_clients()
+    {
+        var html = File.ReadAllText(Path.Combine(RepoRoot(), "src", "BimIt.Revit.Addin", "Assistant", "Ui", "index.html"));
+        var page = File.ReadAllText(Path.Combine(RepoRoot(), "src", "BimIt.Revit.Addin", "Assistant", "Ui", "app.js"));
+
+        Assert.Contains("id=\"settings-tab-connections\"", html, StringComparison.Ordinal);
+        Assert.Contains("id=\"settings-connections\"", html, StringComparison.Ordinal);
+        Assert.Contains(">AI Providers</button>", html, StringComparison.Ordinal);
+        Assert.Contains(">MCP Clients</button>", html, StringComparison.Ordinal);
+        Assert.Contains("id=\"copilot-status\"", html, StringComparison.Ordinal);
+        Assert.Contains("Not available", html, StringComparison.Ordinal);
+        Assert.Contains("data-copy=\"connections.openai.title\"", html, StringComparison.Ordinal);
+        Assert.Contains("data-copy=\"connections.anthropic.title\"", html, StringComparison.Ordinal);
+        Assert.Contains("data-copy=\"connections.chatgpt.step1\"", html, StringComparison.Ordinal);
+        Assert.Contains("src/BimIt.Revit.Server/bin/Release/net10.0/BimIt.Revit.Server.exe", html, StringComparison.Ordinal);
+        Assert.Contains("id=\"settings-skills\" hidden", html, StringComparison.Ordinal);
+        Assert.DoesNotContain(">Connect<", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("ChatGPT is connected", html, StringComparison.Ordinal);
+
+        Assert.Contains("showSettingsPage(\"connections\")", page, StringComparison.Ordinal);
+        Assert.Contains("showConnectionsSection(\"clients\")", page, StringComparison.Ordinal);
+        Assert.Contains("providerStateLabel(copilotState)", page, StringComparison.Ordinal);
+        Assert.Contains("assistantCopy.assistantSession + providerStateLabel(status.mcp)", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("type: \"connect", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("type: \"registerClient", page, StringComparison.Ordinal);
+        Assert.Contains("not_configured: \"Not configured\"", page, StringComparison.Ordinal);
+        Assert.Contains("unavailable: \"Unavailable\"", page, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Settings_general_page_uses_a_gear_and_a_trusted_boolean_toggle()
     {
         var html = File.ReadAllText(Path.Combine(RepoRoot(), "src", "BimIt.Revit.Addin", "Assistant", "Ui", "index.html"));

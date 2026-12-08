@@ -1,5 +1,19 @@
-const statusLine = document.getElementById("status-line");
+const statusText = document.getElementById("status-text");
+const statusDot = document.getElementById("status-dot");
 const providerSelect = document.getElementById("provider");
+
+// New user-facing strings use data-copy keys in index.html. This object holds
+// the strings the page fills from runtime state. A future fr-CA catalog can
+// replace both. This slice does not translate them.
+const assistantCopy = {
+  providerState: {
+    not_configured: "Not configured",
+    starting: "Starting",
+    ready: "Ready",
+    unavailable: "Unavailable"
+  },
+  assistantSession: "Assistant server session: "
+};
 const attachIcon = `<svg class="attach-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M14 3.5H7.5A1.5 1.5 0 0 0 6 5v14a1.5 1.5 0 0 0 1.5 1.5h9A1.5 1.5 0 0 0 18 19V8.2L14 3.5z"/><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M14 3.5V8h4M12 11.5v5M9.5 14h5"/></svg>`;
 const welcome = document.getElementById("welcome");
 const timeline = document.getElementById("timeline");
@@ -48,6 +62,29 @@ function activityCard(activities) {
   return `<li class="msg activity" aria-live="polite"><div class="activity-head"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><strong>Working</strong></div>${list}</li>`;
 }
 
+function providerStateLabel(state) {
+  if (typeof state === "string" && assistantCopy.providerState[state]) {
+    return assistantCopy.providerState[state];
+  }
+  if (typeof state === "string" && state) {
+    return state;
+  }
+  return assistantCopy.providerState.not_configured;
+}
+
+function statusDotState(label) {
+  if (label === "Ready") {
+    return "ready";
+  }
+  if (label === "Starting") {
+    return "starting";
+  }
+  if (label === "Connected") {
+    return "partial";
+  }
+  return "unavailable";
+}
+
 function renderProvider(status) {
   const providers = Array.isArray(status.providers)
     ? status.providers.filter((item) => item && typeof item.id === "string" && item.id && typeof item.label === "string" && item.label)
@@ -68,7 +105,26 @@ function renderProvider(status) {
   if (active && providerSelect.value !== active.id) {
     providerSelect.value = active.id;
   }
-  statusLine.textContent = compactStatus(status);
+  const summary = compactStatus(status);
+  statusText.textContent = summary;
+  statusDot.dataset.state = statusDotState(summary);
+  const copilot = list.find((item) => item.id === "github-copilot");
+  const copilotState = copilot && typeof copilot.state === "string" ? copilot.state : status.aiProviderState;
+  const copilotLabel = copilot && copilot.label ? copilot.label : (typeof status.aiProvider === "string" && status.aiProvider ? status.aiProvider : "GitHub Copilot");
+  const copilotNode = document.getElementById("copilot-status");
+  if (copilotNode) {
+    copilotNode.textContent = copilotLabel + " · " + providerStateLabel(copilotState);
+  }
+  const copilotError = document.getElementById("copilot-error");
+  if (copilotError) {
+    const error = typeof status.providerError === "string" ? status.providerError : "";
+    copilotError.hidden = error.length === 0;
+    copilotError.textContent = error;
+  }
+  const mcpNode = document.getElementById("assistant-mcp-status");
+  if (mcpNode) {
+    mcpNode.textContent = assistantCopy.assistantSession + providerStateLabel(status.mcp);
+  }
 }
 
 function render(snapshot) {
@@ -462,21 +518,41 @@ function openSettings() {
 }
 
 function showSettingsPage(page) {
-  const general = page !== "skills";
-  document.getElementById("settings-general").hidden = !general;
-  document.getElementById("settings-skills").hidden = general;
-  const generalTab = document.getElementById("settings-tab-general");
-  const skillsTab = document.getElementById("settings-tab-skills");
-  generalTab.classList.toggle("active", general);
-  skillsTab.classList.toggle("active", !general);
-  if (general) {
-    generalTab.setAttribute("aria-current", "page");
-    skillsTab.removeAttribute("aria-current");
+  const pages = ["general", "skills", "connections"];
+  const selected = pages.indexOf(page) >= 0 ? page : "general";
+  document.getElementById("settings-general").hidden = selected !== "general";
+  document.getElementById("settings-skills").hidden = selected !== "skills";
+  document.getElementById("settings-connections").hidden = selected !== "connections";
+  pages.forEach((name) => {
+    const tab = document.getElementById("settings-tab-" + name);
+    const on = name === selected;
+    tab.classList.toggle("active", on);
+    if (on) {
+      tab.setAttribute("aria-current", "page");
+    } else {
+      tab.removeAttribute("aria-current");
+    }
+  });
+  if (selected === "skills") {
+    post({ type: "skills", action: "reload" });
+  }
+}
+
+function showConnectionsSection(section) {
+  const clients = section === "clients";
+  document.getElementById("connections-providers").hidden = clients;
+  document.getElementById("connections-clients").hidden = !clients;
+  const providersTab = document.getElementById("connections-tab-providers");
+  const clientsTab = document.getElementById("connections-tab-clients");
+  providersTab.classList.toggle("active", !clients);
+  clientsTab.classList.toggle("active", clients);
+  if (clients) {
+    clientsTab.setAttribute("aria-current", "page");
+    providersTab.removeAttribute("aria-current");
     return;
   }
-  skillsTab.setAttribute("aria-current", "page");
-  generalTab.removeAttribute("aria-current");
-  post({ type: "skills", action: "reload" });
+  providersTab.setAttribute("aria-current", "page");
+  clientsTab.removeAttribute("aria-current");
 }
 
 function renderGeneratedWrite(settingsState) {
@@ -864,6 +940,9 @@ document.getElementById("settings-open").addEventListener("click", openSettings)
 document.getElementById("settings-close").addEventListener("click", closeSettings);
 document.getElementById("settings-tab-general").addEventListener("click", () => showSettingsPage("general"));
 document.getElementById("settings-tab-skills").addEventListener("click", () => showSettingsPage("skills"));
+document.getElementById("settings-tab-connections").addEventListener("click", () => showSettingsPage("connections"));
+document.getElementById("connections-tab-providers").addEventListener("click", () => showConnectionsSection("providers"));
+document.getElementById("connections-tab-clients").addEventListener("click", () => showConnectionsSection("clients"));
 document.getElementById("generated-write-toggle").addEventListener("click", toggleGeneratedWrite);
 document.getElementById("skills-reload").addEventListener("click", () => post({ type: "skills", action: "reload" }));
 document.getElementById("skills-import").addEventListener("click", () => post({ type: "skills", action: "import" }));

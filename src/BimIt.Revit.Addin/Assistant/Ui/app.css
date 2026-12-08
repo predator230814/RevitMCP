@@ -1,31 +1,17 @@
 :root {
-  color-scheme: light dark;
-  --bg: #f3f6f9;
-  --panel: #ffffff;
-  --ink: #1c2430;
-  --muted: #5c6e80;
-  --line: #c5d2de;
-  --accent: #005596;
+  color-scheme: dark;
+  --bg: #12171d;
+  --panel: #1c242e;
+  --ink: #e8eef4;
+  --muted: #a9b8c3;
+  --line: #314050;
+  --accent: #3d96d8;
   --accent-ink: #ffffff;
-  --warn: #8a4b08;
-  --error: #8d1d2c;
-  --chip: #e6eef5;
+  --warn: #e2b56a;
+  --error: #ffb4bc;
+  --chip: #243140;
+  --ok: #7dcea0;
   font-family: "Segoe UI", sans-serif;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #1b2128;
-    --panel: #242c35;
-    --ink: #e8eef4;
-    --muted: #a9b8c3;
-    --line: #3a4a5c;
-    --accent: #3d96d8;
-    --accent-ink: #ffffff;
-    --warn: #e2b56a;
-    --error: #ffb4bc;
-    --chip: #2c3a48;
-  }
 }
 
 * { box-sizing: border-box; }
@@ -33,13 +19,15 @@
 body {
   margin: 0;
   min-height: 100vh;
+  max-width: 100%;
   display: flex;
   flex-direction: column;
+  overflow-x: hidden;
   background: var(--bg);
   color: var(--ink);
 }
 
-.top, .status, .welcome, .timeline, .diagnostics {
+.top, .welcome, .timeline, .diagnostics {
   padding-left: 12px;
   padding-right: 12px;
 }
@@ -49,7 +37,9 @@ body {
   justify-content: space-between;
   gap: 8px;
   align-items: center;
+  min-width: 0;
   padding-top: 10px;
+  padding-bottom: 4px;
 }
 
 .brand {
@@ -60,20 +50,29 @@ body {
 }
 
 .logo {
-  height: 58px;
+  height: 36px;
   width: auto;
+  max-width: 46%;
   display: block;
+  object-fit: contain;
 }
 
 h1, h2 { margin: 0; font-weight: 650; }
 
-h1 { font-size: 16px; }
+h1 {
+  font-size: 15px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 
-.header-actions, .status, .cards {
+.header-actions, .cards {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
 }
+
+.header-actions { flex: 0 0 auto; }
 
 button, textarea {
   font: inherit;
@@ -94,12 +93,20 @@ button:focus-visible {
 }
 
 .icon-button {
-  width: 36px;
-  height: 36px;
+  width: 32px;
+  height: 32px;
   padding: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex: 0 0 auto;
+}
+
+.icon-button.labeled {
+  position: relative;
+  width: auto;
+  padding: 0 10px;
+  gap: 6px;
 }
 
 .icon-button svg {
@@ -119,20 +126,19 @@ button[type="submit"], .cards button {
   border-color: transparent;
 }
 
-.status {
+.composer-meta {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding-top: 6px;
-  padding-bottom: 6px;
-}
-
-.provider {
-  color: var(--muted);
-  font-size: 12px;
+  gap: 6px;
+  min-width: 0;
+  margin-bottom: 6px;
+  flex-wrap: wrap;
 }
 
 #provider {
+  min-width: 0;
+  max-width: 100%;
+  flex: 1 1 8rem;
   border: 1px solid var(--line);
   background: var(--panel);
   color: var(--ink);
@@ -141,10 +147,45 @@ button[type="submit"], .cards button {
 }
 
 .status-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   margin: 0;
+  min-width: 0;
+  max-width: 100%;
   color: var(--muted);
   font-size: 12px;
 }
+
+#status-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+  flex: 0 0 auto;
+}
+
+.status-dot[data-state="ready"] { background: var(--ok); }
+.status-dot[data-state="partial"] { background: var(--accent); }
+.status-dot[data-state="starting"] { background: var(--warn); }
+.status-dot[data-state="unavailable"] { background: var(--error); }
+
+.text-button {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  padding: 4px 2px;
+  flex: 0 0 auto;
+}
+
+.text-button:hover { color: var(--ink); }
 
 .status-detail {
   display: flex;
@@ -306,13 +347,14 @@ main {
 
 .composer {
   display: grid;
-  grid-template-columns: auto 1fr auto;
-  gap: 8px;
-  padding: 6px;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  gap: 6px;
+  padding: 4px;
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 18px;
-  align-items: stretch;
+  border-radius: 16px;
+  align-items: end;
+  min-width: 0;
 }
 
 .attachment {
@@ -362,7 +404,8 @@ main {
 
 textarea {
   resize: vertical;
-  min-height: 44px;
+  min-width: 0;
+  min-height: 36px;
   border-radius: 12px;
   border: 0;
   background: transparent;
@@ -370,15 +413,28 @@ textarea {
 }
 
 .composer button[type="submit"] {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   border-radius: 12px;
-  padding: 0 16px;
-  min-height: 44px;
+  padding: 0 12px;
+  min-height: 32px;
+  min-width: 32px;
+}
+
+.send-icon {
+  width: 16px;
+  height: 16px;
+  display: block;
+  flex: 0 0 auto;
 }
 
 #attach {
-  width: 44px;
-  min-height: 44px;
-  height: auto;
+  width: 32px;
+  height: 32px;
+  min-height: 32px;
   display: grid;
   place-items: center;
   padding: 0;
@@ -408,9 +464,22 @@ textarea {
   clip: rect(0 0 0 0);
 }
 
-@media (max-width: 280px) {
-  .top, .composer { display: block; }
-  .header-actions, .composer button { margin-top: 8px; }
+@media (max-width: 420px) {
+  .icon-button.labeled span,
+  .composer button[type="submit"] span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .icon-button.labeled {
+    width: 32px;
+    padding: 0;
+  }
+
+  .composer button[type="submit"] { padding: 0; }
 }
 
 .pattern {
@@ -528,21 +597,56 @@ textarea {
 
 .settings-head h2 { margin: 0; font-size: 18px; }
 
-.settings-nav {
+.settings-nav, .settings-subnav {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   margin: 10px 0;
+  min-width: 0;
 }
 
-.settings-nav button {
+.settings-nav button, .settings-subnav button {
   border-radius: 999px;
-  padding: 6px 12px;
+  padding: 6px 10px;
+  max-width: 100%;
 }
 
-.settings-nav .active {
+.settings-nav .active, .settings-subnav .active {
   background: var(--accent);
   color: var(--accent-ink);
   border-color: transparent;
+}
+
+.settings-card-copy { min-width: 0; flex: 1 1 12rem; }
+
+.connection-card { align-items: flex-start; }
+
+.connection-future { opacity: 0.85; }
+
+.connection-state {
+  margin-top: 8px;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.setup-steps {
+  margin: 8px 0;
+  padding-left: 1.2rem;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.setup-steps li { margin: 4px 0; }
+
+code.path {
+  display: block;
+  overflow-wrap: anywhere;
+  font-family: Consolas, "Cascadia Mono", monospace;
+  font-size: 12px;
+  background: var(--chip);
+  border-radius: 6px;
+  padding: 6px 8px;
 }
 
 .settings-page { display: grid; gap: 10px; }
