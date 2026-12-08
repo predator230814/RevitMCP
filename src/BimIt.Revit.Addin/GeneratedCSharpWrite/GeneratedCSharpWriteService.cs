@@ -140,6 +140,7 @@ internal sealed class GeneratedCSharpWriteService : IRevitGeneratedCSharpWriteSe
             ChangeGeneration = preview.Generation,
             SelectedCount = preview.SelectedCount,
             ActiveViewRef = preview.ActiveViewRef,
+            LinkedSelectedCount = preview.LinkedCount,
             PresentationStatus = presentation,
             Status = "previewed",
             Phase = "complete",
@@ -177,6 +178,14 @@ internal sealed class GeneratedCSharpWriteService : IRevitGeneratedCSharpWriteSe
             cancellationToken).ConfigureAwait(false);
         if (!outcome.Applied)
         {
+            if (outcome.Code == GeneratedWriteContextCodes.Stale && !string.IsNullOrEmpty(outcome.Reason))
+            {
+                throw new BridgeException(
+                    outcome.Code,
+                    outcome.Message,
+                    JsonSerializer.SerializeToElement(new Dictionary<string, string> { ["reason"] = outcome.Reason }));
+            }
+
             throw new BridgeException(outcome.Code ?? "CSHARP_WRITE_EXECUTION_FAILED", outcome.Message);
         }
 
@@ -260,11 +269,12 @@ internal sealed class GeneratedCSharpWriteService : IRevitGeneratedCSharpWriteSe
                 documentId,
                 intent.Context,
                 out _,
-                out _))
+                out var contextFailure))
         {
             return GeneratedCSharpWriteApproveApplyResult.Fail(
                 GeneratedWriteContextCodes.Stale,
-                HumanApplyFailure(GeneratedWriteContextCodes.Stale, null));
+                HumanApplyFailure(GeneratedWriteContextCodes.Stale, null),
+                reason: contextFailure.StaleReason);
         }
 
         if (!GeneratedCSharpWriteApplyGuard.TryOwn(_attempts, intentRef, binding, out var lease))
@@ -459,7 +469,8 @@ internal sealed class GeneratedCSharpWriteService : IRevitGeneratedCSharpWriteSe
             result = GeneratedCSharpWriteApproveApplyResult.Fail(
                 applied.Code ?? "CSHARP_WRITE_EXECUTION_FAILED",
                 HumanApplyFailure(applied.Code, applied.Message),
-                FailurePresentation(applied));
+                FailurePresentation(applied),
+                applied.Reason);
         }
 
         return GeneratedCSharpWriteApplyGuard.Finish(
@@ -626,6 +637,7 @@ internal sealed class GeneratedCSharpWriteService : IRevitGeneratedCSharpWriteSe
             + " updaterModified=" + host.UpdaterModified
             + " otherDocumentEvents=" + outcome.Scope.OtherDocumentEvents
             + " contextSelected=" + context.SelectedCount
+            + " contextLinked=" + context.LinkedCount
             + " contextDigest=" + context.Digest
             + " generation=" + outcome.Generation
             + " phase=" + outcome.Lifecycle.Phase);
@@ -651,7 +663,11 @@ internal sealed class GeneratedCSharpWriteService : IRevitGeneratedCSharpWriteSe
                 execution.ResultJson,
                 otherDocumentsUnchanged: outcome.Scope.OtherDocumentEvents == 0,
                 analysisMilliseconds: analysisMilliseconds,
-                contextLine: GeneratedWritePreviewBuilder.ContextLine(context.SelectedCount, context.ActiveViewName),
+                contextLine: GeneratedWritePreviewBuilder.ContextLine(
+                    context.SelectedCount,
+                    context.ActiveViewName,
+                    context.LinkedCount,
+                    context.LinkInstanceCount),
                 totalCreated: outcome.Scope.Added.Total,
                 totalModified: outcome.Scope.Modified.Total,
                 totalDeleted: outcome.Scope.Deleted.Total);
@@ -714,7 +730,9 @@ internal sealed class GeneratedCSharpWriteService : IRevitGeneratedCSharpWriteSe
             lines,
             GeneratedCSharpWriteRuntimeReport.DeveloperText(life),
             context.SelectedCount,
-            context.ActiveViewRef);
+            context.ActiveViewRef,
+            context.LinkedCount,
+            context.LinkInstanceCount);
     }
 
     private static GeneratedCSharpWriteRuntimeFailure ContextFailure(GeneratedWriteContextFailure failure)
@@ -724,7 +742,8 @@ internal sealed class GeneratedCSharpWriteService : IRevitGeneratedCSharpWriteSe
             "context",
             (failure.Code ?? GeneratedWriteContextCodes.Unavailable) + ": " + (failure.Message ?? "The Revit execution context is not available."),
             null,
-            null);
+            null,
+            failure.UnsupportedReasons is { Count: > 0 } ? failure.UnsupportedReasons : null);
     }
 
     private bool IsFresh(UIApplication application, string documentId, GeneratedCSharpWriteIntent intent)
@@ -772,7 +791,8 @@ internal sealed class GeneratedCSharpWriteService : IRevitGeneratedCSharpWriteSe
             return ApplyWork.Failed(
                 ApplyMutationKind.Stale,
                 GeneratedWriteContextCodes.Stale,
-                contextFailure.Message ?? "A captured execution context identity no longer resolves.");
+                contextFailure.Message ?? "A captured execution context identity no longer resolves.",
+                reason: contextFailure.StaleReason);
         }
 
         Transaction? transaction = null;
@@ -945,7 +965,9 @@ internal sealed class GeneratedCSharpWriteService : IRevitGeneratedCSharpWriteSe
         IReadOnlyList<string>? Lines,
         string? Developer,
         int SelectedCount = 0,
-        string? ActiveViewRef = null)
+        string? ActiveViewRef = null,
+        int LinkedCount = 0,
+        int LinkInstanceCount = 0)
     {
         public static PreviewWork Fail(GeneratedCSharpWriteRuntimeFailure failure)
         {
@@ -961,15 +983,17 @@ internal sealed class GeneratedCSharpWriteService : IRevitGeneratedCSharpWriteSe
         AuditTransactionStatus TransactionStatus = AuditTransactionStatus.None,
         int ObservedAdded = 0,
         int ObservedDeleted = 0,
-        int ObservedModified = 0)
+        int ObservedModified = 0,
+        string? Reason = null)
     {
         public static ApplyWork Failed(
             ApplyMutationKind kind,
             string code,
             string message,
-            AuditTransactionStatus transactionStatus = AuditTransactionStatus.None)
+            AuditTransactionStatus transactionStatus = AuditTransactionStatus.None,
+            string? reason = null)
         {
-            return new ApplyWork(kind, code, message, null, transactionStatus);
+            return new ApplyWork(kind, code, message, null, transactionStatus, Reason: reason);
         }
     }
 }

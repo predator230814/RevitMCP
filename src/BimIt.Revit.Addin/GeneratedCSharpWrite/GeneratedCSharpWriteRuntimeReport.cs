@@ -12,7 +12,8 @@ internal sealed record GeneratedCSharpWriteRuntimeFailure(
     string Phase,
     string? Message,
     Exception? Exception,
-    GeneratedWritePreviewLifecycle? Lifecycle);
+    GeneratedWritePreviewLifecycle? Lifecycle,
+    IReadOnlyDictionary<string, int>? UnsupportedReasons = null);
 
 /// <summary>
 /// Turns a runtime preview failure into a bounded model result and a full developer
@@ -89,7 +90,8 @@ internal static class GeneratedCSharpWriteRuntimeReport
             runtime,
             rolledBack,
             life is null || !life.GroupStarted ? "not_started" : rolledBack ? "rolled_back" : "rollback_failed",
-            RepairAllowed(failure));
+            RepairAllowed(failure),
+            failure.UnsupportedReasons);
     }
 
     /// <summary>

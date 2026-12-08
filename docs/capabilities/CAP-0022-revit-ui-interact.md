@@ -6,7 +6,7 @@
 - Live validation: 2026-12-04 on Revit 2026 (26.5.10.38), priority rows PASS: [CAP_0022_UI_INTERACT_VALIDATION.md](../CAP_0022_UI_INTERACT_VALIDATION.md)
 - Architecture: [ADR-0031](../adr/ADR-0031-transient-revit-ui-interaction.md)
 - Bridge: [BRIDGE-0027](../bridge/BRIDGE-0027-ui-interact-protocol.md) (protocol 31), [BRIDGE-0028](../bridge/BRIDGE-0028-linked-model-read-and-interact-protocol.md) (protocol 32, linked elements)
-- Linked elements: [ADR-0032](../adr/ADR-0032-linked-model-element-identity-read-and-interaction.md) (Proposed, PR #148)
+- Linked elements: [ADR-0032](../adr/ADR-0032-linked-model-element-identity-read-and-interaction.md) (Accepted on 2026-12-08, PR #148). Faces, nested links, and link unload, reload and replacement stay deferred.
 - Identity: [ADR-0006](../adr/ADR-0006-document-and-element-reference-identity.md) `document_id` and `element_ref`
 - Related: [CAP-0010](CAP-0010-revit-get-selection.md) (selection read), [CAP-0021](CAP-0021-controlled-generated-csharp-write.md) with [ADR-0030](../adr/ADR-0030-trusted-revit-execution-context-for-generated-write.md) (`selectedElements` frozen at preview)
 

@@ -66,6 +66,22 @@ public sealed class PreviewGeneratedCSharpWriteResult
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ActiveViewRef { get; init; }
 
+    /// <summary>
+    /// Protocol 33 (ADR-0033): number of linked pairs frozen as <c>linkedSelection</c>. 0 for a host-only or empty
+    /// selection. Absent when the preview did not capture a context.
+    /// </summary>
+    [JsonPropertyName("linked_selected_count")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? LinkedSelectedCount { get; init; }
+
+    /// <summary>
+    /// Protocol 33: counts by reason when status is <c>context_unavailable</c> because the selection has a member
+    /// generated write cannot receive. Absent for a missing or template active view.
+    /// </summary>
+    [JsonPropertyName("context_unsupported_reasons")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<string, int>? ContextUnsupportedReasons { get; init; }
+
     [JsonPropertyName("presentation_status")]
     public required string PresentationStatus { get; init; }
 

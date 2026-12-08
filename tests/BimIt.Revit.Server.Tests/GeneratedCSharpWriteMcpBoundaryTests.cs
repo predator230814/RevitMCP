@@ -31,7 +31,10 @@ public sealed class GeneratedCSharpWriteMcpBoundaryTests
     [InlineData(27)]
     [InlineData(28)]
     [InlineData(29)]
-    public async Task Historical_protocol_host_is_incompatible_with_generated_write_and_names_protocol_30(int historical)
+    [InlineData(30)]
+    [InlineData(31)]
+    [InlineData(32)]
+    public async Task Historical_protocol_host_is_incompatible_with_generated_write_and_names_protocol_33(int historical)
     {
         var discovery = new FakeDiscovery();
         discovery.Instances.Add(TestSupport.Ready("host-old", "pipe-old", protocolVersion: historical));
@@ -53,7 +56,7 @@ public sealed class GeneratedCSharpWriteMcpBoundaryTests
             CancellationToken.None);
 
         Assert.Equal(BridgeErrorCodes.ProtocolIncompatible, outcome.ErrorCode);
-        Assert.Equal("The generated C# write requires bridge protocol 30.", outcome.ErrorMessage);
+        Assert.Equal("The generated C# write requires bridge protocol 33.", outcome.ErrorMessage);
         Assert.DoesNotContain("protocol " + historical, outcome.ErrorMessage!, StringComparison.Ordinal);
     }
 
@@ -121,16 +124,16 @@ public sealed class GeneratedCSharpWriteMcpBoundaryTests
     public async Task Generated_write_calls_use_120_seconds_and_cap_0020_stays_at_40()
     {
         var discovery = new FakeDiscovery();
-        discovery.Instances.Add(TestSupport.Ready("host-30", "pipe-30", protocolVersion: 30));
+        discovery.Instances.Add(TestSupport.Ready("host-33", "pipe-33", protocolVersion: 33));
         var clients = new List<RecordingBridgeClient>();
         var factory = new RecordingBridgeClientFactory
         {
             Connect = (pipe, _, _) =>
             {
-                var registration = TestSupport.CreateRegistration("host-30", pipe);
+                var registration = TestSupport.CreateRegistration("host-33", pipe);
                 var created = new RecordingBridgeClient
                 {
-                    Handshake = (_, _) => Task.FromResult(TestSupport.CreateHandshake(registration, 30)),
+                    Handshake = (_, _) => Task.FromResult(TestSupport.CreateHandshake(registration, 33)),
                     PreviewGeneratedCSharpWrite = (_, _, _) => Task.FromException<PreviewGeneratedCSharpWriteResult>(new BridgeException("CSHARP_WRITE_DISABLED", "off")),
                     ApplyGeneratedCSharpWrite = (_, _, _) => Task.FromException<ApplyGeneratedCSharpWriteResult>(new BridgeException("CSHARP_WRITE_DISABLED", "off"))
                 };
@@ -139,8 +142,8 @@ public sealed class GeneratedCSharpWriteMcpBoundaryTests
             }
         };
         var application = new GeneratedCSharpWriteApplicationService(discovery, factory, new ServerTimeouts());
-        var preview = await application.PreviewAsync("host-30", new PreviewGeneratedCSharpWriteRequest { DocumentId = "doc", Source = "return 1;" }, CancellationToken.None);
-        var apply = await application.ApplyAsync("host-30", new ApplyGeneratedCSharpWriteRequest { DocumentId = "doc", IntentRef = "intent-1" }, CancellationToken.None);
+        var preview = await application.PreviewAsync("host-33", new PreviewGeneratedCSharpWriteRequest { DocumentId = "doc", Source = "return 1;" }, CancellationToken.None);
+        var apply = await application.ApplyAsync("host-33", new ApplyGeneratedCSharpWriteRequest { DocumentId = "doc", IntentRef = "intent-1" }, CancellationToken.None);
 
         Assert.Equal("CSHARP_WRITE_DISABLED", preview.ErrorCode);
         Assert.Equal("CSHARP_WRITE_DISABLED", apply.ErrorCode);

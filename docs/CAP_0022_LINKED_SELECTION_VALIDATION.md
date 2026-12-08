@@ -1,14 +1,14 @@
 # Linked-model read and interaction validation (Block C1)
 
 - Date: 2026-12-07
-- PR: #148 (draft, not merged)
-- Architecture: [ADR-0032](adr/ADR-0032-linked-model-element-identity-read-and-interaction.md), [BRIDGE-0028](bridge/BRIDGE-0028-linked-model-read-and-interact-protocol.md)
+- PR: #148 (merged to `main` on 2026-12-08)
+- Architecture: [ADR-0032](adr/ADR-0032-linked-model-element-identity-read-and-interaction.md) (Accepted on 2026-12-08; the deferred items in this record remain open), [BRIDGE-0028](bridge/BRIDGE-0028-linked-model-read-and-interact-protocol.md)
 - Capabilities: [CAP-0010](capabilities/CAP-0010-revit-get-selection.md), [CAP-0020](capabilities/CAP-0020-bounded-generated-csharp-read.md), [CAP-0022](capabilities/CAP-0022-revit-ui-interact.md)
 - API evidence: [LINKED_MODEL_REVIT_API_PROBES.md](LINKED_MODEL_REVIT_API_PROBES.md)
 - Revit: 2026.5 (26.5.10.38), a detached MEP-host model with two instances of one architecture link (identical linked `UniqueId` values).
 - Method: our own MCP Server driven over stdio by `tools/validation/RevitMCP.McpCall` (a development harness, not product code and not shipped). pyRevit was used only as a development-time API probe, never at runtime.
 - Status at finalization (2026-12-07): the selection validation below is complete and passed. Live execution of generated C# (read policy 3 and policy 6) was **not** validated; see "Blocker". Remaining live checks are deferred by Product Owner decision.
-- Later note (2026-12-08, PR #149, not this branch): CompilerHost did run from Revit under write policy 7. That does not validate read policy 3 or 6. See "Later CompilerHost evidence".
+- Later note (2026-12-08, PR #149): CompilerHost did run from Revit under write policy 7. That does not validate read policy 3 or 6. See "Later CompilerHost evidence". PR #148 is merged. This note still does not validate those read policies.
 
 This record is updated as the validation progresses. Rows marked PASS describe what was observed in the session; raw tool output for cases 1 to 9 is in the Block C1 agent transcript, not reproduced here. Nothing here is a claim beyond them.
 
@@ -63,7 +63,7 @@ Environment after the investigation (verified): the dev add-in manifest was rest
 
 ## Later CompilerHost evidence (2026-12-08, PR #149)
 
-This is not a result of this branch and it does not reopen the blocker above.
+This CompilerHost run is the C2 write-policy-7 session on PR #149. It does not reopen the blocker above, and it does not validate read policy 3 or 6.
 
 On Revit 2026.5 build 26.5.10.38, the C2 Release add-in (protocol 33, write policy 7, commit `ee5437c` on PR #149) called the packaged CompilerHost from the add-in three times. Each `revit_preview_csharp_write` returned `status` `previewed`, `policy_version` 7, `revit_api` `RevitAPI` `26.5.10.0`, and a non-empty `source_sha256`, then rolled the preview transaction back. The Product Owner approved each card, and one Undo after each apply restored the host model. The record is `docs/CAP_0021_LINKED_EXECUTION_CONTEXT_VALIDATION.md` on PR #149.
 

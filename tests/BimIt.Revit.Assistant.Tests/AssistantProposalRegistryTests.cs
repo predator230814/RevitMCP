@@ -279,8 +279,8 @@ public sealed class AssistantProposalRegistryTests
     [Fact]
     public void Mcp_bridge_and_tool_count_surfaces_are_unchanged()
     {
-        Assert.Equal(32, BridgeProtocol.CurrentVersion);
-        Assert.Equal(32, BridgeProtocol.SupportedVersions[0]);
+        Assert.Equal(33, BridgeProtocol.CurrentVersion);
+        Assert.Equal(33, BridgeProtocol.SupportedVersions[0]);
         Assert.DoesNotContain(26, BridgeProtocol.SupportedVersions);
         Assert.Equal(3, AssistantModelTools.LocalNames.Length);
         Assert.DoesNotContain("bimit_propose_parameter_updates", AssistantModelTools.LocalNames);

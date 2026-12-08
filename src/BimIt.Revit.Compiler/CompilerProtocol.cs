@@ -33,13 +33,19 @@ public static class CompilerProtocol
 
     /// <summary>
     /// Production generated C# write policy. Must not be accepted by the read-only CAP-0020 compiler path.
-    /// Version 5 (ADR-0030, BRIDGE-0026) keeps every version 4 rule and adds the trusted execution context entry
-    /// (<see cref="SelectedElementsIdentifier"/>, <see cref="ActiveViewIdentifier"/>) and the live
-    /// <c>Document.ActiveView</c> denial. Policy numbers 1, 2 and 4 belong to earlier policies and are reserved:
-    /// the CompilerHost dispatches on the number alone, so a historical request must fail closed rather than match
-    /// a current mode.
+    /// Version 7 (ADR-0033, BRIDGE-0029) keeps every version 5 rule, adds the trusted linked execution context entry
+    /// (<see cref="LinkedSelectionIdentifier"/>) and denies <c>Reference.CreateLinkReference</c> and
+    /// <c>Reference.ParseFromStableRepresentation</c>. Policy numbers 1, 2, 4 and 5 belong to earlier policies and are
+    /// reserved: the CompilerHost dispatches on the number alone, so a historical request must fail closed rather than
+    /// match a current mode.
     /// </summary>
-    public const int GeneratedCSharpWritePolicyVersion = 5;
+    public const int GeneratedCSharpWritePolicyVersion = 7;
+
+    /// <summary>
+    /// Historical CAP-0021 write policy 5 (ADR-0030, BRIDGE-0026, protocols 30 to 32). Entry
+    /// <c>doc, elementRef, selectedElements, activeView</c>. Current binaries do not compile it.
+    /// </summary>
+    public const int HistoricalWritePolicyVersion5 = 5;
 
     /// <summary>Historical CAP-0021 write policy 4 (PR #144, BRIDGE-0025, protocol 29). Entry <c>doc, elementRef</c>.</summary>
     public const int HistoricalWritePolicyVersion4 = 4;
@@ -48,13 +54,20 @@ public static class CompilerProtocol
     public const int HistoricalWritePolicyVersion1 = 1;
 
     /// <summary>Numbers that belonged to earlier policies. A current CompilerHost rejects them for both modes.</summary>
-    public static readonly IReadOnlyList<int> ReservedPolicyVersions = [HistoricalWritePolicyVersion1, HistoricalReadPolicyVersion2, HistoricalWritePolicyVersion4];
+    public static readonly IReadOnlyList<int> ReservedPolicyVersions =
+        [HistoricalWritePolicyVersion1, HistoricalReadPolicyVersion2, HistoricalWritePolicyVersion4, HistoricalWritePolicyVersion5];
 
     /// <summary>Injected write input: the host selection captured when the preview started.</summary>
     public const string SelectedElementsIdentifier = "selectedElements";
 
     /// <summary>Injected write input: the host active view captured when the preview started.</summary>
     public const string ActiveViewIdentifier = "activeView";
+
+    /// <summary>
+    /// Injected write input (policy 7, ADR-0033): the whole linked elements selected when the preview started, as
+    /// <c>IReadOnlyList&lt;(RevitLinkInstance LinkInstance, Element Element)&gt;</c>.
+    /// </summary>
+    public const string LinkedSelectionIdentifier = "linkedSelection";
 
     public const string ContractName = "revit.run_csharp_query";
 

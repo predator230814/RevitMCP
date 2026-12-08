@@ -457,7 +457,7 @@ public sealed class RunCSharpQueryMcpBoundaryTests
         Assert.Contains(".WithPreviewGeneratedCSharpWriteTool()", serverHost, StringComparison.Ordinal);
         Assert.Contains(".WithApplyGeneratedCSharpWriteTool()", serverHost, StringComparison.Ordinal);
         Assert.Contains(".WithUiInteractTool()", serverHost, StringComparison.Ordinal);
-        Assert.Equal(32, BridgeProtocol.CurrentVersion);
+        Assert.Equal(33, BridgeProtocol.CurrentVersion);
 
         var server = string.Join('\n', Directory.GetFiles(Path.Combine(root, "src", "BimIt.Revit.Server"), "*.cs").Select(File.ReadAllText));
         var project = File.ReadAllText(Path.Combine(root, "src", "BimIt.Revit.Server", "BimIt.Revit.Server.csproj"));

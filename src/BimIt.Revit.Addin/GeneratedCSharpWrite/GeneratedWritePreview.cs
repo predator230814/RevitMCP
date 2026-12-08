@@ -300,7 +300,7 @@ internal static class GeneratedWritePreviewBuilder
     /// States the ADR-0030 frozen context: apply uses this selection and view even if the person
     /// changes them in Revit before approving.
     /// </summary>
-    public static string ContextLine(int selectedCount, string? activeViewName)
+    public static string ContextLine(int selectedCount, string? activeViewName, int linkedCount = 0, int linkInstanceCount = 0)
     {
         var selection = selectedCount switch
         {
@@ -308,10 +308,22 @@ internal static class GeneratedWritePreviewBuilder
             1 => "1 élément sélectionné",
             _ => selectedCount.ToString(CultureInfo.InvariantCulture) + " éléments sélectionnés",
         };
+        var linked = linkedCount <= 0 ? "" : ", " + LinkedClause(linkedCount, linkInstanceCount);
         var view = string.IsNullOrWhiteSpace(activeViewName)
             ? "vue active capturée"
             : "vue active « " + activeViewName.Trim() + " »";
-        return "Contexte figé au preview : " + selection + ", " + view + ".";
+        return "Contexte figé au preview : " + selection + linked + ", " + view + ".";
+    }
+
+    private static string LinkedClause(int linkedCount, int linkInstanceCount)
+    {
+        var elements = linkedCount == 1
+            ? "1 élément lié sélectionné"
+            : linkedCount.ToString(CultureInfo.InvariantCulture) + " éléments liés sélectionnés";
+        var instances = linkInstanceCount == 1
+            ? "1 instance de lien"
+            : linkInstanceCount.ToString(CultureInfo.InvariantCulture) + " instances de lien";
+        return elements + " dans " + instances;
     }
 
     /// <summary>

@@ -1,6 +1,6 @@
 # BRIDGE-0028: Linked-model read and interaction (protocol 32)
 
-- Status: Proposed with ADR-0032 (PR #148, Block C1).
+- Status: Accepted with ADR-0032 on 2026-12-08 (PR #148 merged). Read policies 3 and 6 were not live-validated. See [CAP_0022_LINKED_SELECTION_VALIDATION.md](../CAP_0022_LINKED_SELECTION_VALIDATION.md).
 - Date: 2026-12-07
 - Capabilities: [CAP-0010](../capabilities/CAP-0010-revit-get-selection.md), [CAP-0020](../capabilities/CAP-0020-bounded-generated-csharp-read.md), [CAP-0022](../capabilities/CAP-0022-revit-ui-interact.md)
 - Architecture: [ADR-0032](../adr/ADR-0032-linked-model-element-identity-read-and-interaction.md)

@@ -21,8 +21,10 @@ public sealed class CompilerPolicyNumberCompatibilityTests
         Assert.True(CompilerProtocol.IsReadPolicy(3));
         Assert.True(CompilerProtocol.IsReadPolicy(6));
         Assert.False(CompilerProtocol.IsReadPolicy(5));
-        Assert.Equal(5, CompilerProtocol.GeneratedCSharpWritePolicyVersion);
-        Assert.Equal(new[] { 1, 2, 4 }, CompilerProtocol.ReservedPolicyVersions.ToArray());
+        Assert.False(CompilerProtocol.IsReadPolicy(7));
+        Assert.Equal(7, CompilerProtocol.GeneratedCSharpWritePolicyVersion);
+        Assert.Equal(5, CompilerProtocol.HistoricalWritePolicyVersion5);
+        Assert.Equal(new[] { 1, 2, 4, 5 }, CompilerProtocol.ReservedPolicyVersions.ToArray());
         Assert.Equal(4, CompilerProtocol.HistoricalWritePolicyVersion4);
         Assert.Equal(1, CompilerProtocol.HistoricalWritePolicyVersion1);
         Assert.Equal(2, CompilerProtocol.HistoricalReadPolicyVersion2);
@@ -30,14 +32,15 @@ public sealed class CompilerPolicyNumberCompatibilityTests
         Assert.DoesNotContain(CompilerProtocol.GeneratedCSharpWritePolicyVersion, CompilerProtocol.ReservedPolicyVersions);
         Assert.NotEqual(CompilerProtocol.PolicyVersion, CompilerProtocol.GeneratedCSharpWritePolicyVersion);
         Assert.Equal(
-            6,
-            new[] { 1, 2, 4, CompilerProtocol.PolicyVersion, CompilerProtocol.GeneratedCSharpWritePolicyVersion, CompilerProtocol.LinkedReadPolicyVersion }.Distinct().Count());
+            7,
+            new[] { 1, 2, 4, 5, CompilerProtocol.PolicyVersion, CompilerProtocol.GeneratedCSharpWritePolicyVersion, CompilerProtocol.LinkedReadPolicyVersion }.Distinct().Count());
     }
 
     [Theory]
     [InlineData(1)]
     [InlineData(2)]
     [InlineData(4)]
+    [InlineData(5)]
     public void Pipeline_rejects_historical_policy_numbers_in_every_mode(int historical)
     {
         var read = CSharpCompilationPipeline.CompileForTestManifest(Request(historical));
@@ -76,6 +79,7 @@ public sealed class CompilerPolicyNumberCompatibilityTests
     [InlineData(1)]
     [InlineData(2)]
     [InlineData(4)]
+    [InlineData(5)]
     public void Production_compiler_executable_never_returns_a_compile_for_a_historical_number(int historical)
     {
         var configuration = typeof(CompilerPolicyNumberCompatibilityTests).Assembly.GetCustomAttribute<AssemblyConfigurationAttribute>()?.Configuration ?? "Debug";
@@ -112,12 +116,13 @@ public sealed class CompilerPolicyNumberCompatibilityTests
             CompilerProtocol.HistoricalWritePolicyVersion1,
             CompilerProtocol.HistoricalReadPolicyVersion2,
             CompilerProtocol.HistoricalWritePolicyVersion4,
+            CompilerProtocol.HistoricalWritePolicyVersion5,
             CompilerProtocol.PolicyVersion,
             CompilerProtocol.GeneratedCSharpWritePolicyVersion,
             CompilerProtocol.LinkedReadPolicyVersion
         }.Select(policy => CompilerHashes.CacheKey("return 1;", api, policy)).ToArray();
 
-        Assert.Equal(6, keys.Distinct().Count());
+        Assert.Equal(7, keys.Distinct().Count());
     }
 
     [Fact]

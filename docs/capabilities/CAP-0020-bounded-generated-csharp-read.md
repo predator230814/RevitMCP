@@ -99,7 +99,7 @@ Execute(Document doc, Func<Element, string> elementRef,
 - The deny list, bounds, usings, loop budget and result copier are those of policy 3. Link `Reload`, `Unload` and `Load` stay denied. Generated source still cannot select, create references, or reach `UIDocument` (use `revit_ui_interact` with `linked_element_refs` afterwards).
 - The CompilerHost dispatches on the number alone: 3, 5 (write) and 6 compile their own entry. Numbers 1, 2 and 4 stay reserved. The kernel runs only an assembly whose entry shape matches the policy. The cache key includes the number. The Server output schema accepts `policy_version` 3 or 6.
 - Live validation: **not done**. The first production entry passed the policy number through as a 3 ms or 6 ms compiler timeout and compiled policy 3. That call now passes `CompilerProtocol.TimeoutMilliseconds` and `readPolicyVersion` by name. Automated tests cover the entry for both policies. Live execution after the fix was not run (see [the validation record](../CAP_0022_LINKED_SELECTION_VALIDATION.md)). Do not describe policy 6 as live-validated.
-- Write policy 5 does not receive `linkedElementRef`. Generated write on a linked selection is a separate step (ADR-0032, C2 preparation).
+- Write policy 5 does not receive `linkedElementRef`. Generated write on a linked selection is [ADR-0033](../adr/ADR-0033-linked-execution-context-for-generated-write.md) (Accepted, write policy 7, protocol 33). This read policy is still not live-validated.
 
 ## Policy version 2
 

@@ -51,7 +51,7 @@ public sealed class GeneratedWriteContextCompilerTests
         var read = CSharpCompilationPipeline.WrapForTests("return 0;", generatedCSharpWrite: false);
 
         Assert.Contains(
-            "Execute(Document doc, System.Func<Element, string> elementRef, System.Collections.Generic.IReadOnlyList<Element> selectedElements, View activeView, System.Action __bimit_charge)",
+            "Execute(Document doc, System.Func<Element, string> elementRef, System.Collections.Generic.IReadOnlyList<Element> selectedElements, View activeView, System.Collections.Generic.IReadOnlyList<(RevitLinkInstance LinkInstance, Element Element)> linkedSelection, System.Action __bimit_charge)",
             write,
             StringComparison.Ordinal);
         Assert.Contains(
@@ -60,6 +60,7 @@ public sealed class GeneratedWriteContextCompilerTests
             StringComparison.Ordinal);
         Assert.DoesNotContain("selectedElements", read, StringComparison.Ordinal);
         Assert.DoesNotContain("activeView", read, StringComparison.Ordinal);
+        Assert.DoesNotContain("linkedSelection", read, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -67,7 +68,7 @@ public sealed class GeneratedWriteContextCompilerTests
     {
         var response = CompileWrite(ContextProbe);
         Assert.Equal(CompilerOutcomes.Success, response.Outcome);
-        Assert.Equal(5, response.PolicyVersion);
+        Assert.Equal(7, response.PolicyVersion);
 
         var (inputs, names) = Inputs("v", "a", "b", "c");
         var evidence = CSharpQueryExecutionKernel.ExecuteWrite(response.Pe!, null, element => names[element], inputs, GeneratedCSharpWriteLimits.LoopCharges);
@@ -186,6 +187,38 @@ public sealed class GeneratedWriteContextCompilerTests
         Assert.Contains(response.Diagnostics, item => item.Code == "CS0103");
     }
 
+    [Fact]
+    public void Write_policy_7_rejects_link_reference_construction_and_read_policy_does_not()
+    {
+        const string source = "Element element = null;\nvar reference = new Reference(element);\nreference.CreateLinkReference(null);\nReference.ParseFromStableRepresentation(doc, \"x\");\nreturn 0;";
+        var write = CompileWrite(source);
+        var read = CSharpCompilationPipeline.CompileForTestManifest(ReadRequest(source));
+
+        Assert.Equal(CompilerOutcomes.PolicyRejected, write.Outcome);
+        Assert.Contains(write.Diagnostics, item => item.Message.Contains("CreateLinkReference", StringComparison.Ordinal));
+        Assert.Contains(write.Diagnostics, item => item.Message.Contains("ParseFromStableRepresentation", StringComparison.Ordinal));
+        Assert.DoesNotContain(read.Diagnostics, item => item.Message.Contains(QueryPolicyAnalyzer.LinkReferenceMessageSuffix, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Compiled_write_receives_the_linked_selection_in_snapshot_order()
+    {
+        var response = CompileWrite("return linkedSelection.Count;");
+        Assert.Equal(CompilerOutcomes.Success, response.Outcome);
+        var (inputs, _) = Inputs("v");
+        var link = (RevitLinkInstance)RuntimeHelpers.GetUninitializedObject(typeof(RevitLinkInstance));
+        var element = (Element)RuntimeHelpers.GetUninitializedObject(typeof(Element));
+        var withLinked = new GeneratedWriteExecutionInputs(
+            inputs.SelectedElements,
+            inputs.ActiveView,
+            Array.AsReadOnly(new[] { (LinkInstance: link, Element: element) }));
+
+        var evidence = CSharpQueryExecutionKernel.ExecuteWrite(response.Pe!, null, static _ => "x", withLinked, GeneratedCSharpWriteLimits.LoopCharges);
+
+        Assert.True(evidence.Result.Success, evidence.Result.Code + " " + evidence.Result.Reason);
+        Assert.Equal("1", evidence.Result.ResultJson);
+    }
+
     [Theory]
     [InlineData("Autodesk.Revit.UI.UIDocument ui = null;\nreturn 0;")]
     [InlineData("Autodesk.Revit.UI.Selection.Selection selection = null;\nreturn 0;")]
@@ -205,6 +238,7 @@ public sealed class GeneratedWriteContextCompilerTests
     [InlineData(1)]
     [InlineData(2)]
     [InlineData(4)]
+    [InlineData(5)]
     public void Historical_policy_numbers_are_rejected_by_both_compiler_paths(int historical)
     {
         var request = new CompilerRequest
@@ -266,7 +300,7 @@ public sealed class GeneratedWriteContextCompilerTests
             names[elements[index]] = selected[index];
         }
 
-        return (new GeneratedWriteExecutionInputs(Array.AsReadOnly(elements), view), names);
+        return (new GeneratedWriteExecutionInputs(Array.AsReadOnly(elements), view, Array.AsReadOnly(Array.Empty<(RevitLinkInstance LinkInstance, Element Element)>())), names);
     }
 
     private static string RepoRoot()
