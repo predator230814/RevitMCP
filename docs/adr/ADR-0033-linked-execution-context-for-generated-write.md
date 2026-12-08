@@ -1,6 +1,6 @@
 # ADR-0033: Linked execution context for generated C# write
 
-- Status: Proposed. Block C2, draft PR #149, stacked on PR #148 (Block C1). Implemented on this branch and covered by automated tests. Not live-validated in Revit. Becomes Accepted only after the Product Owner accepts it, C1 is merged to `main`, and PR #149 is retargeted to `main` and validated.
+- Status: Proposed. Block C2, draft PR #149, stacked on PR #148 (Block C1). Implemented on this branch and covered by automated tests. Three representative scenarios were live-validated on 2026-12-08 (Revit 2026.5 build 26.5.10.38, protocol 33, write policy 7); the rest of the checklist below is deferred. See [CAP_0021_LINKED_EXECUTION_CONTEXT_VALIDATION.md](../CAP_0021_LINKED_EXECUTION_CONTEXT_VALIDATION.md). Becomes Accepted only after the Product Owner accepts it, C1 is merged to `main`, and PR #149 is retargeted to `main` and validated.
 - Date: 2026-12-07
 - Extends: [ADR-0030](ADR-0030-trusted-revit-execution-context-for-generated-write.md) (B2 frozen context), using the identity and ownership rules of [ADR-0032](ADR-0032-linked-model-element-identity-read-and-interaction.md) (C1, Proposed). Neither record is rewritten. This ADR is the decision that ADR-0032 "C2 preparation" deferred.
 - Contract: [CAP-0021](../capabilities/CAP-0021-controlled-generated-csharp-write.md), section "Linked execution context (proposed, ADR-0033)"
@@ -183,7 +183,7 @@ Automated, before review:
 - protocol: `Supports*` membership for 29 to 33, the BRIDGE-0029 negotiation matrix, Server and client refusal of write below 33;
 - Server: `tools/list` 26, request schemas unchanged.
 
-Live, on Revit 2026.5 (`RevitAPI` 26.5.10.0), Release build, in a disposable model with two instances of one link and one host element type in scope. The checklist is at most 12 rows and is recorded in a new validation file when run:
+Live, on Revit 2026.5 (`RevitAPI` 26.5.10.0), Release build, in a disposable model with two instances of one link and one host element type in scope. The checklist is at most 12 rows. On 2026-12-08 the Product Owner ran three representative scenarios, recorded in [CAP_0021_LINKED_EXECUTION_CONTEXT_VALIDATION.md](../CAP_0021_LINKED_EXECUTION_CONTEXT_VALIDATION.md): row 2 (host Comments and one Undo), rows 4 and 5 together (mixed selection, the same linked element through two instances, two host elements created, one Undo), and the selection half of row 7 (apply kept the captured host element after the selection changed). The other rows stay deferred. That pass does not accept this ADR.
 
 1. empty selection: no fallback;
 2. host-only: B2 regression (Comments on selected host elements, one Undo);
