@@ -8,6 +8,7 @@
 - Revit: 2026.5 (26.5.10.38), a detached MEP-host model with two instances of one architecture link (identical linked `UniqueId` values).
 - Method: our own MCP Server driven over stdio by `tools/validation/RevitMCP.McpCall` (a development harness, not product code and not shipped). pyRevit was used only as a development-time API probe, never at runtime.
 - Status at finalization (2026-12-07): the selection validation below is complete and passed. Live execution of generated C# (read policy 3 and policy 6) was **not** validated; see "Blocker". Remaining live checks are deferred by Product Owner decision.
+- Later note (2026-12-08, PR #149, not this branch): CompilerHost did run from Revit under write policy 7. That does not validate read policy 3 or 6. See "Later CompilerHost evidence".
 
 This record is updated as the validation progresses. Rows marked PASS describe what was observed in the session; raw tool output for cases 1 to 9 is in the Block C1 agent transcript, not reproduced here. Nothing here is a claim beyond them.
 
@@ -46,7 +47,7 @@ On the Product Owner's machine, one or two `BimIt.Revit.Compiler.Tests` cases th
 
 ## Blocker: live generated C# execution (policy 3 and policy 6) did not run
 
-**Not validated. No successful live execution of generated C# was obtained in this block, under either policy. The call-site defect below was identified afterwards by review. The fix has not been run in Revit, so this record does not claim live execution.**
+**Not validated. No successful live execution of generated C# was obtained in this block, under either read policy. The call-site defect below was identified afterwards by review. That read-entry fix has not been run in Revit, so this record does not claim live execution of read policy 3 or 6.** A later CompilerHost run under write policy 7 is recorded in "Later CompilerHost evidence" and is not that proof.
 
 Observed on 2026-12-07 with the Release build of this branch (HEAD `411bd4c`) and Revit 2026.5 (26.5.10.38), the add-in registered at protocol 32:
 
@@ -59,6 +60,14 @@ Observed on 2026-12-07 with the Release build of this branch (HEAD `411bd4c`) an
 Automated coverage of policy 6 is unaffected: Compiler tests compile and execute policy 6 sources against the test stub (including `linkedElementRef` and `elementRef` ownership), Addin tests cover the kernel, helper and per-protocol policy selection, Bridge tests cover protocol 32 to policy 6 and 31 to policy 3, and Server tests cover the schema.
 
 Environment after the investigation (verified): the dev add-in manifest was restored to its original path, the baseline worktree was removed, the packaged host is the original (SHA-256 `291A5B26081C29FCD83645D1E5B5C6E8DDEC5B07E4D1A0FD60DC591DD6D5E402`, equal to the build output), and no shim, renamed host or diagnostic tool remains. No Defender, Fortinet, EDR or security setting, and no process privilege, was changed.
+
+## Later CompilerHost evidence (2026-12-08, PR #149)
+
+This is not a result of this branch and it does not reopen the blocker above.
+
+On Revit 2026.5 build 26.5.10.38, the C2 Release add-in (protocol 33, write policy 7, commit `ee5437c` on PR #149) called the packaged CompilerHost from the add-in three times. Each `revit_preview_csharp_write` returned `status` `previewed`, `policy_version` 7, `revit_api` `RevitAPI` `26.5.10.0`, and a non-empty `source_sha256`, then rolled the preview transaction back. The Product Owner approved each card, and one Undo after each apply restored the host model. The record is `docs/CAP_0021_LINKED_EXECUTION_CONTEXT_VALIDATION.md` on PR #149.
+
+That session did not call `revit_run_csharp_query`. It does not show that read policy 3 or read policy 6 compiled or executed in Revit. The read-entry timeout fix on this branch (`a3590b7`) was not exercised live. `linkedElementRef` and the host-bound `elementRef` stay automated-test evidence only.
 
 ## Deferred (Product Owner decision 2026-12-07)
 
@@ -73,6 +82,6 @@ These were not run and are not claimed:
 
 - Faces, edges and subelements of linked elements, and nested links, are outside C1. They are classified and refused by automated tests and the probe evidence. Live selection of a linked face was not verified (Product Owner decision 2026-12-07).
 - Handles live for the Add-in process. After a Revit restart, a stored linked reference is `link_not_found`.
-- Because live generated C# did not run, `linkedElementRef` and the host-bound `elementRef` are verified by automated tests only. Policy 6 must not be described as live-validated.
+- Because live generated C# did not run in this block, `linkedElementRef` and the host-bound `elementRef` are verified by automated tests only. Policy 3 and policy 6 must not be described as live-validated. The later C2 CompilerHost runs were write policy 7 only.
 - Mixed `SetReferences` was verified live on Revit 2026.5 only. Revit 2025 and 2027 builds compile and are covered by automated tests, not run.
 - A linked-only `select` result reports `linked_unique_count` but not the number of linked references requested, so a duplicate in the linked list is visible only as a smaller count.
