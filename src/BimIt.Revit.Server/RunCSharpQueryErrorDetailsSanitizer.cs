@@ -62,7 +62,7 @@ internal static class RunCSharpQueryErrorDetailsSanitizer
         {
             Reason = Reasons.Contains(parsed.Reason ?? "") ? parsed.Reason : null,
             SourceSha256 = ValidHash(parsed.SourceSha256),
-            PolicyVersion = parsed.PolicyVersion == 3 ? 3 : null,
+            PolicyVersion = parsed.PolicyVersion is 3 or 6 ? parsed.PolicyVersion : null,
             RevitApi = ValidApi(parsed.RevitApi),
             Diagnostics = ValidDiagnostics(parsed.Diagnostics),
             CompileOutcome = CompileOutcomes.Contains(parsed.CompileOutcome ?? "") ? parsed.CompileOutcome : null

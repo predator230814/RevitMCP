@@ -225,7 +225,7 @@ public sealed class GeneratedWriteContextCompilerTests
     {
         var program = File.ReadAllText(Path.Combine(RepoRoot(), "src", "BimIt.Revit.CompilerHost", "Program.cs"));
 
-        Assert.Contains("request.PolicyVersion == CompilerProtocol.GeneratedCSharpWritePolicyVersion", program, StringComparison.Ordinal);
+        Assert.Contains("CompilerProtocol.GeneratedCSharpWritePolicyVersion => CSharpCompilationPipeline.CompileGeneratedCSharpWrite(request)", program, StringComparison.Ordinal);
         Assert.NotEqual(CompilerHashes.CacheKey("return 0;", RevitApiIdentity.FromFile(ReferenceApi), 1), CompilerHashes.CacheKey("return 0;", RevitApiIdentity.FromFile(ReferenceApi), 3));
     }
 

@@ -272,7 +272,16 @@ The capability does not require:
 
 A read-only document remains eligible. An empty selection is not an error.
 
-## Linked elements and subelements
+## Linked elements and subelements (v2, ADR-0032, protocol 32)
+
+**Update 2026-12-07 (ADR-0032, PR #148).** Linked and mixed selections are now readable, explicitly and additively. The text below is the v1 behavior, which is unchanged for every request that does not ask for it.
+
+- Optional input `include_linked` (boolean, Bridge protocol 32). When true the result adds `linked`: `selection_kind` (`empty`, `host`, `linked`, `mixed`), `selected_count` (whole linked elements), `truncated`, `linked_element_refs` (opaque ADR-0032 references, `le1.<handle>.<UniqueId>`, ordered, bounded like `element_refs`), `unsupported_count` and `unsupported_reasons`. Reasons count selected parts that are not whole linked elements or cannot be given a reference: `subelement` (a face or edge of a linked element), `nested_link`, `element_type`, `link_not_loaded`, `link_not_found`, `element_not_found`, `reference_unavailable`.
+- `element_refs` and `selected_count` keep their v1 meaning: host elements from `Selection.GetElementIds()`, never a linked child. Revit reports linked children only through `Selection.GetReferences()`, so `linked` is read from there. A host-only caller that omits `include_linked` gets a result that is byte-identical to protocol 31.
+- Two instances of one link give two different references for elements that share a `UniqueId`. A reference is only valid in the active host document, for the link source it was issued for (ADR-0032 section 1).
+- The Server refuses `include_linked` unless protocol 32 was negotiated.
+
+Still deferred: `subelement_ref`, faces, edges and geometry references as targets, nested links.
 
 CAP-0010 v1 exposes only the element selection represented by `Selection.GetElementIds()` in the active document.
 

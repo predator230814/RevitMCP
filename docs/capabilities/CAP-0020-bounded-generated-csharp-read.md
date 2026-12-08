@@ -85,6 +85,22 @@ Depth limit 8. Node limit 1,024. Each scalar, array element, list element, dicti
 
 The copier calls property getters only on compiler-generated anonymous types in the generated assembly. It does not walk an arbitrary object and does not call getters on a Revit object, an `ElementId`, or an enum. Return those through an allowed projection or through `elementRef`.
 
+## Read policy 6: `linkedElementRef` (ADR-0032, protocol 32)
+
+**Added 2026-12-07 (PR #148).** Policy 6 is policy 3 plus one trusted entry parameter. It is the policy of connections negotiated at Bridge protocol 32. Connections negotiated at 29 to 31 keep policy 3, the same entry, the same `policy_version`, and the same published output schema.
+
+```csharp
+Execute(Document doc, Func<Element, string> elementRef,
+        Func<RevitLinkInstance, Element, string> linkedElementRef, Action __bimit_charge)
+```
+
+- `linkedElementRef(instance, element)` returns the opaque `linked_element_ref` (`le1.<handle>.<UniqueId>`) when `instance` is a link instance of the active host document, its link is loaded, `element` belongs to that instance's linked document, and it is a whole element (not an element type, not a nested link). Otherwise it returns the fixed marker `linked-element-ref-unavailable`. A null element returns `element-ref-null`. It never throws, never returns a bare `UniqueId`, creates no Revit `Reference`, and reveals no path. Two instances of one link give different references for the same linked `UniqueId`.
+- `elementRef` is bound to the host document on every policy. An element owned by another document, a linked element above all, returns `element-ref-foreign-document` instead of its `UniqueId`, so a linked `UniqueId` can never be mistaken for a host `element_ref`.
+- The deny list, bounds, usings, loop budget and result copier are those of policy 3. Link `Reload`, `Unload` and `Load` stay denied. Generated source still cannot select, create references, or reach `UIDocument` (use `revit_ui_interact` with `linked_element_refs` afterwards).
+- The CompilerHost dispatches on the number alone: 3, 5 (write) and 6 compile their own entry. Numbers 1, 2 and 4 stay reserved. The kernel runs only an assembly whose entry shape matches the policy. The cache key includes the number. The Server output schema accepts `policy_version` 3 or 6.
+- Live validation: **not done**. The first production entry passed the policy number through as a 3 ms or 6 ms compiler timeout and compiled policy 3. That call now passes `CompilerProtocol.TimeoutMilliseconds` and `readPolicyVersion` by name. Automated tests cover the entry for both policies. Live execution after the fix was not run (see [the validation record](../CAP_0022_LINKED_SELECTION_VALIDATION.md)). Do not describe policy 6 as live-validated.
+- Write policy 5 does not receive `linkedElementRef`. Generated write on a linked selection is a separate step (ADR-0032, C2 preparation).
+
 ## Policy version 2
 
 **Policy version 3 (2026-12-03, PR #144).** Policy 3 is the current CAP-0020 policy. It keeps every policy 2 denial and adds the `ParameterUtils.Download*` denials described below, and it is carried by Bridge protocol 29 ([BRIDGE-0025](../bridge/BRIDGE-0025-csharp-policy-v3-protocol.md)). Protocol 27 and policy 2 are historical. The Server output schema declares `policy_version` 3.

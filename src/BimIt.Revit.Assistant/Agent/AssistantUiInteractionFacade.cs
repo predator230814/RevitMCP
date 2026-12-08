@@ -18,6 +18,9 @@ internal static class AssistantUiInteractionPolicy
 
     public const string RefsArgument = "element_refs";
 
+    /// <summary>ADR-0032: whole elements of loaded links, never mixed into <see cref="RefsArgument"/>. Select only.</summary>
+    public const string LinkedRefsArgument = "linked_element_refs";
+
     public static bool TryCreate(AssistantMcpToolDescriptor descriptor, out AssistantReadTool? tool, out string reason)
     {
         tool = null;
@@ -46,9 +49,13 @@ internal static class AssistantUiInteractionPolicy
             return false;
         }
 
+        // Exactly the published shapes. {action, element_refs} is the protocol-31 contract. ADR-0032 adds the separate
+        // linked_element_refs list. Any other argument set fails closed.
+        var legacyShape = properties.Count == 2;
+        var linkedShape = properties.Count == 3 && properties.Contains(LinkedRefsArgument);
         if (!hasDocument
             || requiresDocument
-            || properties.Count != 2
+            || !(legacyShape || linkedShape)
             || !properties.Contains(ActionArgument)
             || !properties.Contains(RefsArgument))
         {
@@ -177,6 +184,13 @@ internal sealed class AssistantUiInteractionFacade
         }
 
         var action = ActionOf(call);
+        if (call.ContainsKey(AssistantUiInteractionPolicy.LinkedRefsArgument) && action != UiInteractActions.Select)
+        {
+            return Fail(
+                "invalid_arguments",
+                "linked_element_refs is accepted by select only. focus takes element_refs of host elements. Nothing was changed.");
+        }
+
         if (action is UiInteractActions.Select or UiInteractActions.Focus)
         {
             if (_binding.IsAmbiguous)

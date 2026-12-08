@@ -86,10 +86,11 @@ public sealed class RunCSharpQueryBridgeTests
         Assert.True(BridgeProtocol.SupportsRunCSharpQuery(29));
         Assert.True(BridgeProtocol.SupportsRunCSharpQuery(30));
         Assert.True(BridgeProtocol.SupportsRunCSharpQuery(31));
-        Assert.False(BridgeProtocol.SupportsRunCSharpQuery(32));
+        Assert.True(BridgeProtocol.SupportsRunCSharpQuery(32)); Assert.False(BridgeProtocol.SupportsRunCSharpQuery(33));
         // A query-only host never advertises the execution-context write contract.
         Assert.DoesNotContain(30, with.SupportedProtocolVersions);
         Assert.DoesNotContain(31, with.SupportedProtocolVersions);
+        Assert.DoesNotContain(32, with.SupportedProtocolVersions);
         Assert.True(BridgeProtocol.SupportsGetContext(26));
         Assert.True(BridgeProtocol.SupportsQueryElementPredicates(26));
     }
@@ -193,7 +194,7 @@ public sealed class RunCSharpQueryBridgeTests
         Assert.Equal(25, ProtocolVersionSelector.SelectHighestCommon(
             BridgeProtocol.RunCSharpQueryVersions,
             BridgeProtocol.SupportedVersions));
-        Assert.Equal(31, ProtocolVersionSelector.SelectHighestCommon(
+        Assert.Equal(32, ProtocolVersionSelector.SelectHighestCommon(
             BridgeProtocol.SupportedVersions,
             BridgeProtocol.SupportedVersions));
         // A historical protocol-27 or protocol-28 peer shares only 25 with a current peer, so no generated C# runs
@@ -209,14 +210,14 @@ public sealed class RunCSharpQueryBridgeTests
             BridgeProtocol.RunCSharpQueryVersions));
         Assert.Null(ProtocolVersionSelector.SelectHighestCommon(
             BridgeProtocol.SupportedVersions,
-            [32]));
+            [33]));
         Assert.False(BridgeProtocol.SupportsRunCSharpQuery(25));
         Assert.True(BridgeProtocol.SupportsGeneratedCSharpWrite(30));
         Assert.True(BridgeProtocol.SupportsGeneratedCSharpWrite(31));
         Assert.False(BridgeProtocol.SupportsGeneratedCSharpWrite(29));
         Assert.False(BridgeProtocol.SupportsGeneratedCSharpWrite(28));
         Assert.False(BridgeProtocol.SupportsGeneratedCSharpWrite(27));
-        Assert.DoesNotContain(32, BridgeProtocol.SupportedVersions);
+        Assert.DoesNotContain(33, BridgeProtocol.SupportedVersions);
     }
 
     [Fact]
@@ -225,7 +226,7 @@ public sealed class RunCSharpQueryBridgeTests
         IReadOnlyList<int> historical28 = BridgeProtocol.GeneratedCSharpWriteVersions; // 28, 27, 25 ... (policy 2 / write policy 1)
         IReadOnlyList<int> historical27 = BridgeProtocol.RunCSharpQueryPolicyV2Versions; // 27, 25 ... (policy 2)
         IReadOnlyList<int> historical26 = BridgeProtocol.RunCSharpQueryVersions; // 26, 25 ... (policy 1)
-        IReadOnlyList<int> current = BridgeProtocol.SupportedVersions; // 31, 30, 29, 25 ...
+        IReadOnlyList<int> current = BridgeProtocol.SupportedVersions; // 32, 31, 30, 29, 25 ...
 
         foreach (var old in new[] { historical28, historical27, historical26 })
         {
@@ -272,9 +273,10 @@ public sealed class RunCSharpQueryBridgeTests
         }
 
         Assert.Equal(28, ProtocolVersionSelector.SelectHighestCommon(historical28, historical28));
-        Assert.Equal(31, ProtocolVersionSelector.SelectHighestCommon(current, current));
-        Assert.True(BridgeProtocol.SupportsGeneratedCSharpWrite(31));
-        Assert.True(BridgeProtocol.SupportsUiInteract(31));
+        Assert.Equal(32, ProtocolVersionSelector.SelectHighestCommon(current, current));
+        Assert.True(BridgeProtocol.SupportsGeneratedCSharpWrite(32));
+        Assert.True(BridgeProtocol.SupportsUiInteract(32));
+        Assert.True(BridgeProtocol.SupportsLinkedSelection(32));
     }
 
     [Fact]

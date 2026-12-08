@@ -106,7 +106,7 @@ internal sealed class CSharpQueryExecution
             ResultJson,
             compilation.SourceSha256,
             compilation.CacheKey,
-            CompilerProtocol.PolicyVersion,
+            compilation.PolicyVersion,
             compilation.Api?.Name,
             compilation.Api?.Version,
             compilation.CompileOutcome ?? (compilation.Success ? CompilerOutcomes.Success : compilation.Code),

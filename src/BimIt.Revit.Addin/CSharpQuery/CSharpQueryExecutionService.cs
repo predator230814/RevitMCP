@@ -2,6 +2,7 @@ using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using BimIt.Revit.Addin.Execution;
 using BimIt.Revit.Addin.Identity;
+using BimIt.Revit.Addin.LinkedModel;
 using BimIt.Revit.Compiler;
 
 namespace BimIt.Revit.Addin.CSharpQuery;
@@ -55,11 +56,19 @@ internal sealed class CSharpQueryExecutionService : ICSharpQueryExecutor
                 null);
         }
 
-        var evidence = CSharpQueryExecutionKernel.Execute(
-            compilation.Pe,
-            application.ActiveUIDocument!.Document,
-            CSharpQueryElementRef.Reference,
-            CSharpQueryLimits.LoopCharges);
+        var host = application.ActiveUIDocument!.Document;
+        var evidence = compilation.PolicyVersion == CompilerProtocol.LinkedReadPolicyVersion
+            ? CSharpQueryExecutionKernel.ExecuteLinkedRead(
+                compilation.Pe,
+                host,
+                CSharpQueryElementRef.ForHost(host),
+                LinkedElementRefHelper.Create(host, _identity.GetId(host)),
+                CSharpQueryLimits.LoopCharges)
+            : CSharpQueryExecutionKernel.Execute(
+                compilation.Pe,
+                host,
+                CSharpQueryElementRef.ForHost(host),
+                CSharpQueryLimits.LoopCharges);
         return evidence with { Result = evidence.Result.WithCompilation(compilation) };
     }
 

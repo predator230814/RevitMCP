@@ -472,6 +472,12 @@ internal sealed class StreamJsonRpcBridgeAdapter
         EnsureCapabilityAllowed(
             BridgeProtocol.SupportsGetSelection,
             "revit.get_selection is not available on this connection.");
+        if (request is { IncludeLinked: true })
+        {
+            EnsureCapabilityAllowed(
+                BridgeProtocol.SupportsLinkedSelection,
+                "include_linked requires bridge protocol 32.");
+        }
         if (_getSelection is null)
         {
             throw StreamJsonRpcExceptionMapper.ToLocalRpc(
@@ -936,7 +942,9 @@ internal sealed class StreamJsonRpcBridgeAdapter
         try
         {
             ArgumentNullException.ThrowIfNull(request);
-            return await _runCSharpQuery.RunCSharpQueryAsync(request, cancellationToken).ConfigureAwait(false);
+            return await _runCSharpQuery
+                .RunCSharpQueryAsync(request, BridgeProtocol.ReadPolicyFor(Volatile.Read(ref _selectedProtocolVersion)), cancellationToken)
+                .ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -1033,6 +1041,12 @@ internal sealed class StreamJsonRpcBridgeAdapter
         EnsureCapabilityAllowed(
             BridgeProtocol.SupportsUiInteract,
             "revit.ui_interact is not available on this connection.");
+        if (request is { LinkedElementRefs: not null })
+        {
+            EnsureCapabilityAllowed(
+                BridgeProtocol.SupportsLinkedSelection,
+                "linked_element_refs requires bridge protocol 32.");
+        }
         if (_uiInteract is null)
         {
             throw StreamJsonRpcExceptionMapper.ToLocalRpc(

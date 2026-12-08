@@ -79,6 +79,13 @@ internal sealed class GetSelectionApplicationService
                     ToolErrorMessages.InstanceUnavailable);
             }
 
+            if (request.IncludeLinked == true && !BridgeProtocol.SupportsLinkedSelection(handshake.SelectedProtocolVersion))
+            {
+                return GetSelectionOutcome.Failure(
+                    BridgeErrorCodes.ProtocolIncompatible,
+                    "include_linked requires a Revit add-in that negotiates bridge protocol 32. Omit include_linked, or update the add-in.");
+            }
+
             var result = await client
                 .GetSelectionAsync(request, _timeouts.CapabilityTimeout, cancellationToken)
                 .ConfigureAwait(false);

@@ -588,7 +588,7 @@ internal sealed class GeneratedCSharpWriteService : IRevitGeneratedCSharpWriteSe
                 execution = CSharpQueryExecutionKernel.ExecuteWrite(
                     compilation.Pe!,
                     hostDocument,
-                    CSharpQueryElementRef.Reference,
+                    CSharpQueryElementRef.ForHost(hostDocument),
                     inputs,
                     GeneratedCSharpWriteLimits.LoopCharges,
                     observer).Result;
@@ -793,7 +793,7 @@ internal sealed class GeneratedCSharpWriteService : IRevitGeneratedCSharpWriteSe
             var evidence = CSharpQueryExecutionKernel.ExecuteWrite(
                 GeneratedCSharpWriteApplySelection.Assembly(intent),
                 host,
-                CSharpQueryElementRef.Reference,
+                CSharpQueryElementRef.ForHost(host),
                 inputs,
                 GeneratedCSharpWriteLimits.LoopCharges);
             var execution = evidence.Result;

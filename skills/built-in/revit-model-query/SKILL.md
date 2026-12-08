@@ -37,6 +37,16 @@ Answer questions about a live Revit model by composing the generic BIM-IT Revit 
 
 When the architecture is a linked model, its Rooms are not host elements. `revit_query_elements` will not find them. Use `revit_read_spatial_rooms`. It reads host Rooms and Rooms from loaded top-level links, returns geometry in host coordinates, and reports unloaded links as unavailable. Say so when a link is unavailable instead of concluding that rooms do not exist.
 
+## Elements of a linked model
+
+An element of a loaded Revit link is not a host element, and its `UniqueId` is only unique inside the linked file. Two instances of one link repeat the same `UniqueId`. A linked element is therefore addressed by a `linked_element_ref`, an opaque string that starts with `le1.`. Never turn a `UniqueId` into one, never edit one, and never put one in `element_refs` or in a host `element_ref` argument.
+
+- To see what the person selected in a link, call `revit_get_selection` with `include_linked` true. The result has `linked.selection_kind` (`empty`, `host`, `linked`, `mixed`), `linked.linked_element_refs`, and counts of selected parts that are not whole elements, such as faces. `element_refs` keeps host elements only.
+- From `revit_run_csharp_query`, a body may call `linkedElementRef(instance, element)` with a `RevitLinkInstance` and an element that belongs to that instance's linked document. It returns the `linked_element_ref`, or a fixed marker when the pair cannot be proved (`linked-element-ref-unavailable`). `elementRef` returns `element-ref-foreign-document` for any element outside the host document. Return refs from the body so the answer can be selected afterwards.
+- To show linked elements to the person, use the selection action in the interaction instructions and pass them as `linked_element_refs`, a list separate from `element_refs`. A host list and a linked list may be sent together. Focus and clearing take no linked refs. Report the host and linked counts from the result.
+- If the selection fails with `UI_INTERACTION_TARGETS_UNRESOLVED`, nothing was selected. The reasons say whether a link was replaced or saved again (`link_source_changed`), unloaded (`link_not_loaded`), removed (`link_not_found`), or whether the element was deleted or is not a whole element. Read the elements again and retry once. Do not guess another ref.
+- Faces, edges, nested links, and element types cannot be selected. A linked model is read only. Do not claim to have changed anything in a link.
+
 ## Patterns
 
 **Find rooms by name.** Call `revit_read_spatial_rooms` with `name_contains` set to the user's word, for example `Studio`. Summarize count, names, numbers, levels, source (host or which link), and area if returned. Mention truncation.

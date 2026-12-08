@@ -5,7 +5,8 @@
 - Date: 2026-12-04
 - Live validation: 2026-12-04 on Revit 2026 (26.5.10.38), priority rows PASS: [CAP_0022_UI_INTERACT_VALIDATION.md](../CAP_0022_UI_INTERACT_VALIDATION.md)
 - Architecture: [ADR-0031](../adr/ADR-0031-transient-revit-ui-interaction.md)
-- Bridge: [BRIDGE-0027](../bridge/BRIDGE-0027-ui-interact-protocol.md) (protocol 31)
+- Bridge: [BRIDGE-0027](../bridge/BRIDGE-0027-ui-interact-protocol.md) (protocol 31), [BRIDGE-0028](../bridge/BRIDGE-0028-linked-model-read-and-interact-protocol.md) (protocol 32, linked elements)
+- Linked elements: [ADR-0032](../adr/ADR-0032-linked-model-element-identity-read-and-interaction.md) (Proposed, PR #148)
 - Identity: [ADR-0006](../adr/ADR-0006-document-and-element-reference-identity.md) `document_id` and `element_ref`
 - Related: [CAP-0010](CAP-0010-revit-get-selection.md) (selection read), [CAP-0021](CAP-0021-controlled-generated-csharp-write.md) with [ADR-0030](../adr/ADR-0030-trusted-revit-execution-context-for-generated-write.md) (`selectedElements` frozen at preview)
 
@@ -32,7 +33,19 @@ One generic, vendor-neutral tool. No business-specific selection tools.
 
 `instance_id` follows the usual addressing rules.
 
-Not in scope: temporary hide/isolate, `PickObject`, `PostCommand`, linked-child selection, element-type selection, view switching, raw `UIApplication`/`UIDocument` access from generated C#.
+Not in scope: temporary hide/isolate, `PickObject`, `PostCommand`, linked faces and edges, element-type selection, view switching, raw `UIApplication`/`UIDocument` access from generated C#.
+
+## Linked elements (protocol 32, ADR-0032)
+
+`select` also accepts `linked_element_refs`: whole elements of a loaded Revit link, as returned by `revit_get_selection` with `include_linked`, or by `linkedElementRef` in generated C# read policy 6. They are a separate list. A host `element_ref` is never accepted there, and a linked reference is never accepted in `element_refs` (`linked_ref_in_element_refs`). A bare linked `UniqueId` is malformed.
+
+- A call carries either list or both (a mixed selection). `select` needs at least one target in total, and 2000 is the combined bound (counted before duplicate removal, never truncated).
+- `clear_selection` rejects both lists. `focus` rejects `linked_element_refs`: focus stays host-only and active-view-only.
+- Every host and linked target is resolved before the selection changes (all-or-nothing). A linked reference resolves only for the active host document, an existing link instance, a loaded link whose source is unchanged since the reference was issued, and a whole element that is in that instance's linked document. Reasons: `linked_ref_malformed`, `linked_ref_in_element_refs`, `link_not_found`, `link_not_loaded`, `link_source_changed`, `linked_element_not_found`, `linked_element_type`, `linked_nested_link`, `linked_reference_unavailable`. `details.targets[]` entries name the field (`element_ref` or `linked_element_ref`) and the reason. The link instance is never substituted for an unresolved element.
+- Execution: `Selection.SetReferences` with host elements as whole references and linked elements as link references created only after the ownership proof above. Revit 2026.5 terminates the process when a link reference names an element that is not in the instance's document, so no unproved reference is ever built (see the probe record).
+- Verification: the selection is read back with `Selection.GetReferences()` and compared by reference (host ids and linked refs). A mismatch restores the previous selection (ids and references) and fails with `UI_INTERACTION_UNVERIFIED`. `previous_selection_restored` is true only when the restoration was itself read back and matches. An unverifiable restoration is never claimed.
+- Result: `linked_unique_count`, `linked_selected_count` and `previous_linked_selected_count` are added. `selected_count` and `previous_selected_count` keep counting host elements. `select` replaces the whole selection: a host-only select also drops a linked selection, and `clear_selection` reports the linked selection it cleared.
+- Selecting a linked element is transient interaction like any other: no transaction, no Undo entry, and no change to the link or the host model.
 
 ## Request
 
@@ -57,7 +70,7 @@ Before anything changes, in this order:
 4. Duplicates collapse (ordinal) and are counted.
 5. Every unique ref must resolve to a selectable host element of the active document. Each unresolved ref gets a reason:
    - `not_found`: stale, deleted, never existed, or from another document;
-   - `linked_element`: an element of a loaded Revit link (linked-child selection is out of scope);
+   - `linked_element`: an element of a loaded Revit link named as a host `element_ref` (use `linked_element_refs`, protocol 32);
    - `element_type`: an `ElementType` (Revit accepts one into the selection, so the capability refuses it explicitly).
 
    Any unresolved ref → `UI_INTERACTION_TARGETS_UNRESOLVED` with `details.requested_unique_count`, `unresolved_count`, `reasons` (reason → count), `targets` (first 50 `{element_ref, reason}`), `targets_truncated`. Nothing changes: there is never a partial selection.
@@ -109,7 +122,7 @@ No transaction, sub-transaction or transaction group is opened. No controlled-wr
 | `UI_INTERACTION_UNVERIFIED` | Read-back mismatch; the active view changed during focus; shown targets not observed in the viewport; a changed selection that could not be verified as restored |
 | `UI_INTERACTION_VIEW_UNSUPPORTED` | `focus` in a schedule, browser, template, or no active view |
 | `NO_ACTIVE_DOCUMENT` | No active document |
-| `BRIDGE_PROTOCOL_INCOMPATIBLE` | The Revit add-in does not negotiate protocol 31 |
+| `BRIDGE_PROTOCOL_INCOMPATIBLE` | The Revit add-in does not negotiate protocol 31, or `linked_element_refs` is sent without protocol 32 |
 | `EXECUTION_TIMEOUT`, `EXECUTION_FAILED`, `INSTANCE_UNAVAILABLE` | As for other capabilities |
 
 ## Bound
@@ -126,7 +139,7 @@ ADR-0030 freezes `selectedElements` at preview. `revit_ui_interact` may change t
 
 ## BIM-IT Assistant
 
-The Assistant admits this tool through a dedicated policy (ADR-0031), not the read policy (which requires `readOnlyHint: true`) and not the write facade. The model sees only `action` and `element_refs`. BIM-IT injects `instance_id`, and for `select`/`focus` the `document_id` the conversation's document-bound reads came from, not the document active now, but only while exactly one document has been read. After reads in two documents (UniqueIds are not guaranteed unique across documents or copies of a project) `select` and `focus` fail with `source_document_ambiguous` before any Revit call; the person starts a new chat in the document they want. `clear_selection` carries no references and uses the active document read fresh. A model-supplied `instance_id` or `document_id` is refused.
+The Assistant admits this tool through a dedicated policy (ADR-0031), not the read policy (which requires `readOnlyHint: true`) and not the write facade. The model sees `action`, `element_refs`, and, on protocol 32 servers, `linked_element_refs` (select only; the facade refuses it for `focus` and `clear_selection` before any call, and the admission accepts exactly the two- or three-argument shape and nothing else). BIM-IT injects `instance_id`, and for `select`/`focus` the `document_id` the conversation's document-bound reads came from, not the document active now, but only while exactly one document has been read. After reads in two documents (UniqueIds are not guaranteed unique across documents or copies of a project) `select` and `focus` fail with `source_document_ambiguous` before any Revit call; the person starts a new chat in the document they want. `clear_selection` carries no references and uses the active document read fresh. A model-supplied `instance_id` or `document_id` is refused.
 
 ## Acceptance criteria
 
@@ -140,6 +153,7 @@ The Assistant admits this tool through a dedicated policy (ADR-0031), not the re
 ## Known limitations and outstanding findings
 
 - Focus was live-validated on a ceiling plan only. Not run live: 3D, section, elevation, sheet; a view whose aspect ratio differs strongly from the zoom rectangle; selection restoration with a linked-model or subelement selection (automated fake-host tests only).
+- Linked select (ADR-0032) was live-validated on Revit 2026.5 for one whole linked wall, two instances of one link (identical `UniqueId`, different handles, each alone and both), a mixed host and linked select with exact read-back, duplicates, and five refused inputs that left the selection unchanged (see [CAP_0022_LINKED_SELECTION_VALIDATION.md](../CAP_0022_LINKED_SELECTION_VALIDATION.md)). Not validated: faces, edges and subelements (out of scope, classified and refused by automated tests), nested links, and link unload, reload or replacement (targeted final validation in a disposable model only).
 - In Revit 2026 the view-scoped collector already leaves out cropped-out and hidden elements. The Addin's crop-box and `IsHidden` checks are defence in depth; the host-side predicates are verified live only through that behaviour.
 - The source-document guard is conversation-level and conservative: after reads in two documents, select and focus are unavailable until a new chat. It was covered by automated tests, not exercised through the live Assistant after the Tech Lead review. A per-result reference registry is deferred until it is justified.
 - Linked children, element types, temporary hide/isolate, and focus that opens another view remain out of scope.
@@ -147,4 +161,4 @@ The Assistant admits this tool through a dedicated policy (ADR-0031), not the re
 
 ## Deferred
 
-Linked-child selection (needs `Reference`-based selection), temporary hide/isolate, focus that opens another view, selection of element types.
+Linked faces and edges, nested links, temporary hide/isolate, focus that opens another view, selection of element types.

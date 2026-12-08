@@ -15,4 +15,9 @@ public sealed class GetSelectionResult
 
     [JsonPropertyName("element_refs")]
     public required IReadOnlyList<string> ElementRefs { get; init; }
+
+    /// <summary>ADR-0032. Present only when the request set <c>include_linked</c>. Absent for legacy callers.</summary>
+    [JsonPropertyName("linked")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public LinkedSelectionInfo? Linked { get; init; }
 }

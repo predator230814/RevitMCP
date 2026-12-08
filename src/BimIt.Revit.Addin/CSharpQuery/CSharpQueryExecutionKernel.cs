@@ -45,7 +45,26 @@ internal static class CSharpQueryExecutionKernel
         ArgumentNullException.ThrowIfNull(assemblyBytes);
         ArgumentNullException.ThrowIfNull(elementRef);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(loopCharges);
-        return ExecuteCollectible(assemblyBytes, document, elementRef, null, loopCharges, observer);
+        return ExecuteCollectible(assemblyBytes, document, elementRef, null, null, loopCharges, observer);
+    }
+
+    /// <summary>
+    /// CAP-0020 read policy 6 entry contract (ADR-0032): <c>(doc, elementRef, linkedElementRef, charge)</c>.
+    /// Only an assembly with exactly that shape runs here. A policy 3 read assembly and a write assembly are rejected.
+    /// </summary>
+    public static CSharpQueryExecutionEvidence ExecuteLinkedRead(
+        byte[] assemblyBytes,
+        Document? document,
+        Func<Element, string> elementRef,
+        Func<RevitLinkInstance, Element, string> linkedElementRef,
+        int loopCharges,
+        CSharpQueryExecutionObserver? observer = null)
+    {
+        ArgumentNullException.ThrowIfNull(assemblyBytes);
+        ArgumentNullException.ThrowIfNull(elementRef);
+        ArgumentNullException.ThrowIfNull(linkedElementRef);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(loopCharges);
+        return ExecuteCollectible(assemblyBytes, document, elementRef, linkedElementRef, null, loopCharges, observer);
     }
 
     /// <summary>
@@ -65,7 +84,7 @@ internal static class CSharpQueryExecutionKernel
         ArgumentNullException.ThrowIfNull(elementRef);
         ArgumentNullException.ThrowIfNull(inputs);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(loopCharges);
-        return ExecuteCollectible(assemblyBytes, document, elementRef, inputs, loopCharges, observer);
+        return ExecuteCollectible(assemblyBytes, document, elementRef, null, inputs, loopCharges, observer);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -73,6 +92,7 @@ internal static class CSharpQueryExecutionKernel
         byte[] assemblyBytes,
         Document? document,
         Func<Element, string> elementRef,
+        Delegate? linkedElementRef,
         GeneratedWriteExecutionInputs? inputs,
         int loopCharges,
         CSharpQueryExecutionObserver? observer)
@@ -82,7 +102,7 @@ internal static class CSharpQueryExecutionKernel
         var started = Stopwatch.GetTimestamp();
         try
         {
-            var copied = Invoke(context, assemblyBytes, document, elementRef, inputs, loopCharges, observer);
+            var copied = Invoke(context, assemblyBytes, document, elementRef, linkedElementRef, inputs, loopCharges, observer);
             return new CSharpQueryExecutionEvidence(
                 CSharpQueryExecution.Succeeded(copied, Elapsed(started)),
                 reference);
@@ -113,6 +133,7 @@ internal static class CSharpQueryExecutionKernel
         byte[] assemblyBytes,
         Document? document,
         Func<Element, string> elementRef,
+        Delegate? linkedElementRef,
         GeneratedWriteExecutionInputs? inputs,
         int loopCharges,
         CSharpQueryExecutionObserver? observer)
@@ -122,7 +143,7 @@ internal static class CSharpQueryExecutionKernel
         try
         {
             assembly = context.LoadGenerated(assemblyBytes);
-            method = ResolveEntry(assembly, generatedWrite: inputs is not null);
+            method = ResolveEntry(assembly, inputs is not null ? EntryShape.Write : linkedElementRef is not null ? EntryShape.LinkedRead : EntryShape.Read);
         }
         catch (CSharpQueryShapeException ex)
         {
@@ -147,9 +168,11 @@ internal static class CSharpQueryExecutionKernel
         object? value;
         try
         {
-            object?[] arguments = inputs is null
-                ? [document, elementRef, (Action)budget.Charge]
-                : [document, elementRef, inputs.SelectedElements, inputs.ActiveView, (Action)budget.Charge];
+            object?[] arguments = inputs is not null
+                ? [document, elementRef, inputs.SelectedElements, inputs.ActiveView, (Action)budget.Charge]
+                : linkedElementRef is not null
+                    ? [document, elementRef, linkedElementRef, (Action)budget.Charge]
+                    : [document, elementRef, (Action)budget.Charge];
             value = method.Invoke(null, arguments);
         }
         catch (TargetInvocationException ex) when (ex.InnerException is CSharpQueryBudgetExceededException exceeded)
@@ -184,7 +207,14 @@ internal static class CSharpQueryExecutionKernel
         return CSharpQueryResultCopier.Copy(value, assembly);
     }
 
-    private static MethodInfo ResolveEntry(Assembly assembly, bool generatedWrite)
+    private enum EntryShape
+    {
+        Read,
+        LinkedRead,
+        Write,
+    }
+
+    private static MethodInfo ResolveEntry(Assembly assembly, EntryShape shape)
     {
         var type = assembly.GetType(
             CompilerProtocol.GeneratedNamespace + "." + CompilerProtocol.GeneratedTypeName,
@@ -204,7 +234,12 @@ internal static class CSharpQueryExecutionKernel
         var parameters = method.GetParameters();
         if (method.Name != CompilerProtocol.GeneratedMethodName
             || method.ReturnType != typeof(object)
-            || !(generatedWrite ? IsWriteShape(parameters) : IsReadShape(parameters)))
+            || !(shape switch
+            {
+                EntryShape.Write => IsWriteShape(parameters),
+                EntryShape.LinkedRead => IsLinkedReadShape(parameters),
+                _ => IsReadShape(parameters),
+            }))
         {
             throw new CSharpQueryShapeException();
         }
@@ -218,6 +253,18 @@ internal static class CSharpQueryExecutionKernel
             && parameters[0].ParameterType == typeof(Document)
             && parameters[1].ParameterType == typeof(Func<Element, string>)
             && parameters[2].ParameterType == typeof(Action);
+    }
+
+    // Kept out of line: only a policy 6 call loads RevitLinkInstance. Policy 3 and write paths never touch it.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool IsLinkedReadShape(ParameterInfo[] parameters)
+    {
+        return parameters.Length == 4
+            && parameters[0].ParameterType == typeof(Document)
+            && parameters[1].ParameterType == typeof(Func<Element, string>)
+            && parameters[2].ParameterType == typeof(Func<RevitLinkInstance, Element, string>)
+            && parameters[2].Name == CompilerProtocol.LinkedElementRefIdentifier
+            && parameters[3].ParameterType == typeof(Action);
     }
 
     private static bool IsWriteShape(ParameterInfo[] parameters)

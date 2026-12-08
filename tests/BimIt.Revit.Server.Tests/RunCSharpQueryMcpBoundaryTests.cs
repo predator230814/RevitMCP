@@ -71,7 +71,8 @@ public sealed class RunCSharpQueryMcpBoundaryTests
         Assert.False(result.EnumerateObject().Any());
         Assert.Equal("^[0-9a-f]{64}$", output.GetProperty("properties").GetProperty("source_sha256").GetProperty("pattern").GetString());
         Assert.Equal("^[0-9a-f]{64}$", output.GetProperty("properties").GetProperty("cache_key").GetProperty("pattern").GetString());
-        Assert.Equal(3, output.GetProperty("properties").GetProperty("policy_version").GetProperty("const").GetInt32());
+        Assert.Equal([3, 6], output.GetProperty("properties").GetProperty("policy_version").GetProperty("enum").EnumerateArray().Select(item => item.GetInt32()).ToArray());
+        Assert.False(output.GetProperty("properties").GetProperty("policy_version").TryGetProperty("const", out _));
         Assert.Equal("success", output.GetProperty("properties").GetProperty("compile_outcome").GetProperty("const").GetString());
         Assert.Equal(0, output.GetProperty("properties").GetProperty("duration_ms").GetProperty("minimum").GetInt32());
         Assert.Equal(0, output.GetProperty("properties").GetProperty("result_characters").GetProperty("minimum").GetInt32());
@@ -353,6 +354,40 @@ public sealed class RunCSharpQueryMcpBoundaryTests
         Assert.DoesNotContain("unexpected", raw, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(3, true)]
+    [InlineData(6, true)]
+    [InlineData(2, false)]
+    [InlineData(4, false)]
+    [InlineData(5, false)]
+    [InlineData(7, false)]
+    public async Task Error_details_keep_only_the_two_current_read_policy_numbers(int policy, bool kept)
+    {
+        var details = Json("{ \"policy_version\": " + policy + ", \"compile_outcome\": \"policy_rejected\" }");
+        var client = Client(V26, P26, 29);
+        client.RunCSharpQuery = (_, _, _) => throw new BridgeException("CSHARP_QUERY_POLICY_REJECTED", "The C# query could not be completed.", details);
+
+        var payload = ErrorPayload(await Invoke(client, Arguments()));
+
+        var sanitized = payload.GetProperty("details");
+        Assert.Equal(kept, sanitized.TryGetProperty("policy_version", out var version));
+        if (kept)
+        {
+            Assert.Equal(policy, version.GetInt32());
+        }
+    }
+
+    [Fact]
+    public void The_description_explains_linked_element_ref_without_widening_the_surface()
+    {
+        var description = RunCSharpQueryToolMetadata.Description;
+        Assert.Contains("doc, elementRef, and the fixed usings", description, StringComparison.Ordinal);
+        Assert.Contains("linkedElementRef(RevitLinkInstance instance, Element element)", description, StringComparison.Ordinal);
+        Assert.Contains("protocol 32", description, StringComparison.Ordinal);
+        Assert.Contains("never as an element_ref", description, StringComparison.Ordinal);
+        Assert.Contains("does not authorize writes", description, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Malformed_or_only_forbidden_details_are_omitted()
     {
@@ -422,7 +457,7 @@ public sealed class RunCSharpQueryMcpBoundaryTests
         Assert.Contains(".WithPreviewGeneratedCSharpWriteTool()", serverHost, StringComparison.Ordinal);
         Assert.Contains(".WithApplyGeneratedCSharpWriteTool()", serverHost, StringComparison.Ordinal);
         Assert.Contains(".WithUiInteractTool()", serverHost, StringComparison.Ordinal);
-        Assert.Equal(31, BridgeProtocol.CurrentVersion);
+        Assert.Equal(32, BridgeProtocol.CurrentVersion);
 
         var server = string.Join('\n', Directory.GetFiles(Path.Combine(root, "src", "BimIt.Revit.Server"), "*.cs").Select(File.ReadAllText));
         var project = File.ReadAllText(Path.Combine(root, "src", "BimIt.Revit.Server", "BimIt.Revit.Server.csproj"));
