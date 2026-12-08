@@ -1,6 +1,6 @@
 # BRIDGE-0029: Generated C# write with linked execution context (protocol 33)
 
-- Status: Proposed with ADR-0033 (Block C2, draft PR #149, stacked on PR #148). Implemented on this branch. Three representative scenarios were live-validated on 2026-12-08; the rest of the ADR-0033 checklist is deferred. See [CAP_0021_LINKED_EXECUTION_CONTEXT_VALIDATION.md](../CAP_0021_LINKED_EXECUTION_CONTEXT_VALIDATION.md).
+- Status: Accepted with ADR-0033 on 2026-12-08 (PR #149 retargeted to main, not merged). Three representative scenarios were live-validated on 2026-12-08; the rest of the ADR-0033 checklist is deferred. See [CAP_0021_LINKED_EXECUTION_CONTEXT_VALIDATION.md](../CAP_0021_LINKED_EXECUTION_CONTEXT_VALIDATION.md).
 - Date: 2026-12-07
 - Capability: [CAP-0021](../capabilities/CAP-0021-controlled-generated-csharp-write.md)
 - Architecture: [ADR-0033](../adr/ADR-0033-linked-execution-context-for-generated-write.md), extending [ADR-0030](../adr/ADR-0030-trusted-revit-execution-context-for-generated-write.md) with the identity rules of [ADR-0032](../adr/ADR-0032-linked-model-element-identity-read-and-interaction.md)

@@ -1,9 +1,9 @@
 # ADR-0033: Linked execution context for generated C# write
 
-- Status: Proposed. Block C2, draft PR #149, stacked on PR #148 (Block C1). Implemented on this branch and covered by automated tests. Three representative scenarios were live-validated on 2026-12-08 (Revit 2026.5 build 26.5.10.38, protocol 33, write policy 7); the rest of the checklist below is deferred. See [CAP_0021_LINKED_EXECUTION_CONTEXT_VALIDATION.md](../CAP_0021_LINKED_EXECUTION_CONTEXT_VALIDATION.md). Becomes Accepted only after the Product Owner accepts it, C1 is merged to `main`, and PR #149 is retargeted to `main` and validated.
+- Status: Accepted. Accepted by the Product Owner on 2026-12-08. PR #148 is merged to `main`. PR #149 is retargeted to `main` and is not merged. Three representative scenarios were live-validated on 2026-12-08 (Revit 2026.5 build 26.5.10.38, protocol 33, write policy 7). The rest of the checklist below stays deferred and is not claimed by this acceptance. See [CAP_0021_LINKED_EXECUTION_CONTEXT_VALIDATION.md](../CAP_0021_LINKED_EXECUTION_CONTEXT_VALIDATION.md).
 - Date: 2026-12-07
-- Extends: [ADR-0030](ADR-0030-trusted-revit-execution-context-for-generated-write.md) (B2 frozen context), using the identity and ownership rules of [ADR-0032](ADR-0032-linked-model-element-identity-read-and-interaction.md) (C1, Proposed). Neither record is rewritten. This ADR is the decision that ADR-0032 "C2 preparation" deferred.
-- Contract: [CAP-0021](../capabilities/CAP-0021-controlled-generated-csharp-write.md), section "Linked execution context (proposed, ADR-0033)"
+- Extends: [ADR-0030](ADR-0030-trusted-revit-execution-context-for-generated-write.md) (B2 frozen context), using the identity and ownership rules of [ADR-0032](ADR-0032-linked-model-element-identity-read-and-interaction.md) (C1, Accepted). Neither record is rewritten. This ADR is the decision that ADR-0032 "C2 preparation" deferred.
+- Contract: [CAP-0021](../capabilities/CAP-0021-controlled-generated-csharp-write.md), section "Linked execution context (ADR-0033)"
 - Bridge: [BRIDGE-0029](../bridge/BRIDGE-0029-generated-csharp-write-linked-context-protocol.md) (protocol 33)
 - Evidence: [LINKED_MODEL_REVIT_API_PROBES.md](../LINKED_MODEL_REVIT_API_PROBES.md) (Revit 2026.5 selection facts), [CAP_0021_TRUSTED_EXECUTION_CONTEXT_VALIDATION.md](../CAP_0021_TRUSTED_EXECUTION_CONTEXT_VALIDATION.md) finding LIMIT-1
 
@@ -183,7 +183,7 @@ Automated, before review:
 - protocol: `Supports*` membership for 29 to 33, the BRIDGE-0029 negotiation matrix, Server and client refusal of write below 33;
 - Server: `tools/list` 26, request schemas unchanged.
 
-Live, on Revit 2026.5 (`RevitAPI` 26.5.10.0), Release build, in a disposable model with two instances of one link and one host element type in scope. The checklist is at most 12 rows. On 2026-12-08 the Product Owner ran three representative scenarios, recorded in [CAP_0021_LINKED_EXECUTION_CONTEXT_VALIDATION.md](../CAP_0021_LINKED_EXECUTION_CONTEXT_VALIDATION.md): row 2 (host Comments and one Undo), rows 4 and 5 together (mixed selection, the same linked element through two instances, two host elements created, one Undo), and the selection half of row 7 (apply kept the captured host element after the selection changed). The other rows stay deferred. That pass does not accept this ADR.
+Live, on Revit 2026.5 (`RevitAPI` 26.5.10.0), Release build, in a disposable model with two instances of one link and one host element type in scope. The checklist is at most 12 rows. On 2026-12-08 the Product Owner ran three representative scenarios, recorded in [CAP_0021_LINKED_EXECUTION_CONTEXT_VALIDATION.md](../CAP_0021_LINKED_EXECUTION_CONTEXT_VALIDATION.md): row 2 (host Comments and one Undo), rows 4 and 5 together (mixed selection, the same linked element through two instances, two host elements created, one Undo), and the selection half of row 7 (apply kept the captured host element after the selection changed). The other rows stay deferred. That pass alone did not accept this ADR. The Product Owner accepted it on 2026-12-08 with those rows still deferred.
 
 1. empty selection: no fallback;
 2. host-only: B2 regression (Comments on selected host elements, one Undo);
@@ -200,7 +200,9 @@ Live, on Revit 2026.5 (`RevitAPI` 26.5.10.0), Release build, in a disposable mod
 
 Not required for acceptance: Revit 2025 and 2027, link replacement by another file (covered by the fingerprint tests), worksharing.
 
-## Open decisions
+## Decisions closed at acceptance
+
+The Product Owner accepted these choices on 2026-12-08. They are no longer open.
 
 1. **Write on protocols 30 to 32.** This ADR refuses it (ADR-0030 precedent). The alternative keeps policy 5 for 30 to 32 alongside policy 7, as C1 kept read policy 3 beside 6. The cost of that alternative is two write wrappers, two entry shapes, two fingerprint schemas and per-version Assistant guidance. The cost of refusing is that a `main` (31) or C1 (32) Server paired with a C2 Addin has no generated write.
 2. **The two new denials.** They deny `Reference.CreateLinkReference` and `Reference.ParseFromStableRepresentation`. They do not exhaustively prevent every way to build a linked geometry reference. They remove something policy 5 allows today: linked-face hosting or dimensions to linked elements through generated write. No validated workflow depends on it. The alternative keeps them allowed and records the native-crash risk as residual.
@@ -213,7 +215,7 @@ Not required for acceptance: Revit 2025 and 2027, link replacement by another fi
 - "For each selected linked element" writes work in one preview without prior reads or copied ids, and stay bound to the link, instance position and source the person approved.
 - LIMIT-1 is removed for whole linked elements.
 - A C2 Addin offers generated write only to a protocol-33 Server.
-- ADR-0033 depends on ADR-0032 as proposed. A change to C1's fingerprint or ownership rule during C1 review must be carried into this ADR before acceptance.
+- ADR-0033 depends on ADR-0032, accepted with PR #148. The fingerprint and ownership rule implemented here are the ones C1 merged.
 - Residual risk inherited from ADR-0029 is unchanged: the policy analyzer is not an OS sandbox or a complete provenance proof.
 
 ## Non-goals

@@ -1,6 +1,6 @@
 # ADR-0032: Linked-model element identity, read, and interaction
 
-- Status: Proposed. Implementation PR #148 (Block C1). Becomes Accepted when the Product Owner accepts the PR.
+- Status: Accepted. Accepted by the Product Owner on 2026-12-08 with the merge of PR #148. Whole-element linked select and read were live-validated on Revit 2026.5. Read policy 3, read policy 6, the Assistant with linked selections, linked faces and edges, nested links, and link unload, reload and replacement remain deferred. See [CAP_0022_LINKED_SELECTION_VALIDATION.md](../CAP_0022_LINKED_SELECTION_VALIDATION.md).
 - Date: 2026-12-07
 - Extends: [ADR-0006](ADR-0006-document-and-element-reference-identity.md) (references), [ADR-0031](ADR-0031-transient-revit-ui-interaction.md) (transient interaction), [ADR-0028](ADR-0028-bounded-generated-csharp-read-executor.md) (generated read)
 - Related: [ADR-0021](ADR-0021-controlled-pattern-application-against-linked-architecture.md) (linked rooms), [ADR-0030](ADR-0030-trusted-revit-execution-context-for-generated-write.md) (frozen write context, unchanged)
@@ -71,7 +71,7 @@ Selecting a linked element is transient interaction under ADR-0031: no transacti
 
 ## C2 preparation (not implemented here)
 
-Generated write that acts on a linked selection is a separate step (C2). To keep the B2 invariants (frozen at preview, revalidated at apply, never recaptured), C2 should:
+Generated write that acts on a linked selection is a separate step. That step is [ADR-0033](ADR-0033-linked-execution-context-for-generated-write.md), accepted on 2026-12-08. This section records the constraint C1 set. To keep the B2 invariants (frozen at preview, revalidated at apply, never recaptured), C2 should:
 
 - add a **separate** native input `linkedSelection` carrying `RevitLinkInstance` and `Element` pairs. Host `selectedElements` stays host-only and untouched. A linked selection is never merged into it and never silently dropped: while C2 is absent the existing LIMIT-1 guard keeps refusing a preview when the selection holds linked content;
 - freeze, per pair, an identity snapshot: host `document_id`, link instance `UniqueId`, link source fingerprint (section 1), linked element `UniqueId`, and the link instance transform. The intent fingerprint covers all of it, so a changed link, moved instance or replaced source changes the fingerprint;
@@ -96,7 +96,7 @@ Negative or open:
 
 ### Validation status (2026-12-07)
 
-Whole-element linked select and read were validated live. Read policy 6 live execution, the Assistant with linked selections, and link unload, reload and replacement were not validated and are deferred. A generated-C# execution blocker is recorded in [CAP_0022_LINKED_SELECTION_VALIDATION.md](../CAP_0022_LINKED_SELECTION_VALIDATION.md): the production compile entry passed the policy number as the compiler timeout. That call is fixed. Live execution after the fix was not run. This ADR stays Proposed.
+Whole-element linked select and read were validated live. Read policy 6 live execution, the Assistant with linked selections, and link unload, reload and replacement were not validated and are deferred. A generated-C# execution blocker is recorded in [CAP_0022_LINKED_SELECTION_VALIDATION.md](../CAP_0022_LINKED_SELECTION_VALIDATION.md): the production compile entry passed the policy number as the compiler timeout. That call is fixed. Live execution after the fix was not run. The Product Owner accepted this ADR on 2026-12-08. The deferred items in this paragraph are unchanged. Read policies 3 and 6 are not live-validated.
 
 ## Non-goals
 
