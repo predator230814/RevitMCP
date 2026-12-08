@@ -6,7 +6,8 @@
 - Architecture: [ADR-0029](../adr/ADR-0029-controlled-generated-csharp-write-executor.md). Complements [ADR-0028](../adr/ADR-0028-bounded-generated-csharp-read-executor.md) / [CAP-0020](CAP-0020-bounded-generated-csharp-read.md) (read long tail). Admission order remains [ADR-0027](../adr/ADR-0027-layered-revit-capability-admission.md).
 - Bridge: `revit.preview_csharp_write` and `revit.apply_csharp_write` on protocol 30 ([BRIDGE-0026](../bridge/BRIDGE-0026-generated-csharp-write-context-protocol.md), trusted execution context). Protocol 29 ([BRIDGE-0025](../bridge/BRIDGE-0025-csharp-policy-v3-protocol.md), write policy 4) is no longer valid for generated write. Accepted on protocol 28 ([BRIDGE-0024](../bridge/BRIDGE-0024-generated-csharp-write-protocol.md)), now historical and not advertised.
 - Extension: [ADR-0030](../adr/ADR-0030-trusted-revit-execution-context-for-generated-write.md) (Accepted, 2026-12-03, PR #143) adds `selectedElements` and `activeView`.
-- MCP: `revit_preview_csharp_write` and `revit_apply_csharp_write`. Production `tools/list` is 25. BIM-IT Assistant exposes preview only; apply is not model-controlled.
+- Proposed extension: [ADR-0033](../adr/ADR-0033-linked-execution-context-for-generated-write.md) (Proposed, Block C2, PR #149, not implemented) adds `linkedSelection`, write policy 7 and Bridge protocol 33 ([BRIDGE-0029](../bridge/BRIDGE-0029-generated-csharp-write-linked-context-protocol.md)). See "Linked execution context (proposed, ADR-0033)". Until it is implemented and accepted, write policy 5 below is the current contract.
+- MCP: `revit_preview_csharp_write` and `revit_apply_csharp_write`. Production `tools/list` is 26 (25 when this capability was accepted; CAP-0022 added `revit_ui_interact`). BIM-IT Assistant exposes preview only; apply is not model-controlled.
 - Evidence: [CAP_0021_GENERATED_CSHARP_WRITE_VALIDATION.md](../CAP_0021_GENERATED_CSHARP_WRITE_VALIDATION.md). Historical spike notes remain under `spikes/csharp-write-spike/`.
 
 ## Purpose
@@ -91,6 +92,53 @@ foreach (var element in selectedElements)
 }
 return new { unpinned = count };
 ```
+
+## Linked execution context (proposed, ADR-0033)
+
+Proposed on 2026-12-07 by [ADR-0033](../adr/ADR-0033-linked-execution-context-for-generated-write.md) (Block C2). Bridge protocol 33 ([BRIDGE-0029](../bridge/BRIDGE-0029-generated-csharp-write-linked-context-protocol.md)). **Not implemented.** The rules of "Trusted execution context" above stay the current behavior until this section is accepted.
+
+Generated write entry contract (write policy 7):
+
+```csharp
+object Execute(Document doc, Func<Element, string> elementRef,
+               IReadOnlyList<Element> selectedElements, View activeView,
+               IReadOnlyList<(RevitLinkInstance LinkInstance, Element Element)> linkedSelection,
+               Action charge)
+```
+
+| Input | Source | Semantics |
+| --- | --- | --- |
+| `selectedElements` | unchanged | Host elements only, B2 order. Never contains a linked element. |
+| `activeView` | unchanged | B2 rules. |
+| `linkedSelection` | `Selection.GetReferences()` whole linked references, captured with the host selection | One native pair per selected whole linked element: the host `RevitLinkInstance` and the element of its loaded linked document. Unique by (instance `UniqueId`, element `UniqueId`), sorted ordinally by that pair. Two instances of one link give two pairs. Read-only. Empty is valid. |
+
+Rules:
+
+- Selections that are empty, host-only, linked-only or mixed are all valid when every member is a whole element. One unsupported member fails the preview with `context_unavailable` (`repair_allowed = false`) and `context_unsupported_reasons`: host or linked subelement, nested-link element, linked element type, missing or unloaded link, non-finite transform, or a link instance reported in place of its linked child. Nothing is dropped, and a linked child is never replaced by its link instance.
+- Each pair is proved with the [ADR-0032](../adr/ADR-0032-linked-model-element-identity-read-and-interaction.md) ownership rule before it is frozen.
+- The intent freezes, per pair, the link instance `UniqueId`, the link source fingerprint, the linked element `UniqueId`, and the 12 values of `GetTotalTransform()` as canonical IEEE-754 bits. Context digest schema 2 and intent fingerprint schema 3 cover them, so approval binds the linked context.
+- Apply resolves host and linked identities from the snapshot only, before the approval is consumed and again before the apply transaction opens. A missing or unloaded link, a changed source, a moved instance (exact transform comparison) or a missing linked element fails with `CSHARP_WRITE_CONTEXT_STALE` and `details.reason`, and nothing is applied. Apply never reads the live selection or active view.
+- Linked documents stay read-only. A source that changes a linked element fails in preview, which rolls back. Write policy 7 keeps every policy 5 rule and also rejects `Reference.CreateLinkReference` and `Reference.ParseFromStableRepresentation`.
+- The preview result reports `linked_selected_count`. The context line adds the linked count and the number of link instances, and is unchanged when there are none. No link name, path, UniqueId or transform is shown or audited.
+- Write policy 7 runs on protocol 33 only. On protocols 30 to 32, generated write is refused before execution, and READ and INTERACT keep working. Read policies 3 and 6 are unchanged. `tools/list` stays 26.
+
+Example:
+
+```csharp
+int count = 0;
+foreach (var (link, element) in linkedSelection)
+{
+    if (element.Location is LocationPoint point)
+    {
+        var p = link.GetTotalTransform().OfPoint(point.Point);
+        TextNote.Create(doc, activeView.Id, p, element.Name, doc.GetDefaultElementTypeId(ElementTypeGroup.TextNoteType));
+        count++;
+    }
+}
+return new { noted = count };
+```
+
+Acceptance criteria, bounded validation, and open decisions are in ADR-0033.
 
 ## Policy
 
