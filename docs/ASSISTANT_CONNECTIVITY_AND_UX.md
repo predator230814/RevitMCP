@@ -11,7 +11,7 @@ The Assistant pane stays a compact dark DockablePane. The existing BIM-IT logo s
 
 Settings keeps General and Skills and adds Connections. Connections has two sections:
 
-- **AI Providers.** GitHub Copilot shows the live runtime state already posted to the page (`ready`, `starting`, `unavailable`, `not_configured`, or the raw state if a later build adds one). OpenAI and Anthropic are named as unavailable future integrations. They have no connect control and no simulated session.
+- **AI Providers.** GitHub Copilot shows the live runtime state already posted to the page (`ready`, `starting`, `unavailable`, `not_configured`, or the raw state if a later build adds one). OpenAI and Anthropic are named as future integrations and show Coming soon. They have no connect control and no simulated session.
 - **MCP Clients.** An external client launches `BimIt.Revit.Server.exe` itself over local STDIO. That client is not an Assistant AI provider. The page explains manual ChatGPT Desktop setup. It does not detect, configure, or show that client as connected. The only session line it fills from evidence is the Assistant's own server session.
 
 The ChatGPT Desktop steps follow the OpenAI desktop MCP documentation checked on 2026-12-08 ([Model Context Protocol](https://learn.chatgpt.com/docs/extend/mcp)): Settings, MCP servers, Add server, STDIO, command set to the absolute path of `BimIt.Revit.Server.exe`, Save, then Restart in that app. chatgpt.com cannot launch this local executable. A development build is `src/BimIt.Revit.Server/bin/Release/net10.0/BimIt.Revit.Server.exe`. BIM-IT does not write that client's configuration and does not store a credential.
@@ -43,6 +43,30 @@ These later choices need Tech Lead review before implementation:
 - treating an external client as connected without evidence from that client
 - the shape of the French Canadian catalog
 
+## Live validation (2026-12-08, P2A)
+
+The Product Owner completed all 15 live checks on Revit 2026.5 using Release `c187c92`, including a controlled Comments change to `P2A`, the approval card, and Undo. Functional validation passed. Visual quality was refined after that pass. The observations below are kept as recorded.
+
+The Product Owner confirmed the BIM-IT logo is visible in the upper left. Follow-up: make the logo a little larger, and match the "Assistant" title beside it to the logo. Addressed in the visual polish: the same `logo.png` is larger, and the title is vertically centered with it.
+
+Settings pages open. The message composer stays visible behind Settings. The Product Owner said it should not. Hide the chat zone while Settings is open. Addressed in the visual polish: the composer is hidden while Settings is open. A delivered approval review stays on screen and is not reported as visible when it is covered.
+
+GitHub Copilot showed `GitHub Copilot · Ready`, matching Diagnostics. Remove or rewrite the explanatory sentence under the provider title. Consider showing Ready in green. Addressed in the visual polish: the card shows the live state only, and Ready uses the success color.
+
+OpenAI and Anthropic showed Not available, with no Connect button. The visual polish changes that label to Coming soon. They still have no Connect control and no simulated session.
+
+MCP Clients showed the manual ChatGPT Desktop STDIO steps and stated that BIM-IT does not report ChatGPT as connected. The development executable path wrapped in the middle of `Server`. Keep that path on whole path segments. Addressed in the visual polish: the steps sit in a collapsible section, the status stays truthful, and the path breaks only after slashes.
+
+Model context and Analyze warnings returned the same facts as before. Present those results with bullets and line breaks so they are easier to read. Still open. Result formatting is a separate follow-up.
+
+Active view elements matched the open view (24 returned) but showed a dense list of raw identifiers. Present that result for a person, not as a wrapped id dump. Still open. Result formatting is a separate follow-up.
+
+Generated model changes was ON. Toggling it produced no error.
+
+A Comments change on one selected element showed the approval card. Approve applied `P2A`. Undo restored the previous value. The Product Owner wants both the approval card and the Revit result shorter. Still open. The approval-card redesign is a separate follow-up. Approval enforcement and controlled-write semantics are unchanged.
+
+The checklist passed on Revit 2026.5 with Release `c187c92`. The visual polish is not another Revit pass.
+
 ## Revit validation checklist
 
 Load the add-in built from this change. Automated tests do not open Revit.
@@ -53,6 +77,6 @@ Load the add-in built from this change. Automated tests do not open Revit.
 4. Diagnostics still opens and still lists Revit/Bridge, Assistant, MCP, and AI Provider.
 5. New chat, attach, and send still work. The three quick actions still run.
 6. Settings opens General, Skills, and Connections. General still toggles generated model changes. Skills still lists skills.
-7. AI Providers shows GitHub Copilot with the live runtime state. OpenAI and Anthropic say Not available and have no Connect button.
+7. AI Providers shows GitHub Copilot with the live runtime state. OpenAI and Anthropic say Coming soon and have no Connect button.
 8. MCP Clients explains local STDIO and the ChatGPT Desktop steps. It does not say ChatGPT is connected.
 9. Approval still appears only on the existing review path. This slice does not approve or apply a change.

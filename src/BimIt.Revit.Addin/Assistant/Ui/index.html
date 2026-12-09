@@ -5,24 +5,31 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self' data:" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>BIM-IT Assistant</title>
-  <link rel="stylesheet" href="app.css?rev=2026-12-08.1" />
+  <link rel="stylesheet" href="app.css?rev=2026-12-08.2" />
 </head>
 <body>
   <header class="top">
-    <div class="brand">
-      <img class="logo" src="logo.png" alt="BIM IT, Tetra Tech" />
-      <h1>Assistant</h1>
+    <div class="top-row">
+      <div class="brand">
+        <img class="logo" src="logo.png" alt="BIM IT, Tetra Tech" />
+        <h1>Assistant</h1>
+      </div>
+      <div class="header-actions">
+        <button id="retry" type="button" hidden>Retry</button>
+        <button id="new-chat" class="icon-button" type="button" aria-label="New chat" title="New chat"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M12 20h9"/><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4z"/></svg></button>
+        <button id="settings-open" class="icon-button" type="button" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.757.426 1.757 2.924 0 3.35a1.724 1.724 0 0 0-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 0 0-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 0 0-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 0 0-1.065-2.572c-1.757-.426-1.757-2.924 0-3.35a1.724 1.724 0 0 0 1.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"/></svg></button>
+      </div>
     </div>
-    <div class="header-actions">
-      <button id="retry" type="button" hidden>Retry</button>
-      <button id="new-chat" class="icon-button labeled" type="button" aria-label="New chat" title="New chat"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" d="M12 6v12M6 12h12"/></svg><span data-copy="chrome.newChat">New chat</span></button>
-      <button id="settings-open" class="icon-button" type="button" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.757.426 1.757 2.924 0 3.35a1.724 1.724 0 0 0-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 0 0-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 0 0-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 0 0-1.065-2.572c-1.757-.426-1.757-2.924 0-3.35a1.724 1.724 0 0 0 1.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"/></svg></button>
+    <div class="status-row">
+      <p class="status-line" id="status-line"><span class="status-dot" id="status-dot" aria-hidden="true"></span><span id="status-text"></span></p>
+      <button id="diagnostics" class="text-button" type="button" data-copy="chrome.diagnostics">Diagnostics</button>
     </div>
   </header>
   <section class="settings" id="settings" hidden aria-label="Settings">
     <div class="settings-head">
+      <button id="settings-close" class="icon-button" type="button" aria-label="Back to chat" title="Back to chat"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M15 6l-6 6 6 6"/></svg></button>
       <h2>Settings</h2>
-      <button id="settings-close" type="button">Back to chat</button>
+      <button id="settings-dismiss" class="icon-button" type="button" aria-label="Close settings" title="Close settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/></svg></button>
     </div>
     <nav class="settings-nav" aria-label="Settings pages">
       <button id="settings-tab-general" type="button" class="active" aria-current="page">General</button>
@@ -63,50 +70,57 @@
         <button id="connections-tab-clients" type="button" data-copy="connections.clients">MCP Clients</button>
       </nav>
       <div id="connections-providers">
-        <p class="sub" data-copy="connections.providers.intro">AI providers answer in this Assistant. They are not external MCP clients, and this page does not connect them.</p>
-        <article class="settings-card connection-card">
-          <div class="settings-card-copy">
+        <p class="sub" data-copy="connections.providers.intro">Choose the AI that powers your BIM-IT Assistant.</p>
+        <article class="provider-row">
+          <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2C6.48 2 2 6.58 2 12.26c0 4.52 2.87 8.35 6.84 9.7.5.1.68-.22.68-.48 0-.24-.01-.87-.01-1.7-2.78.62-3.37-1.37-3.37-1.37-.45-1.18-1.11-1.5-1.11-1.5-.91-.64.07-.63.07-.63 1 .07 1.53 1.06 1.53 1.06.9 1.57 2.36 1.12 2.94.86.09-.67.35-1.12.63-1.38-2.22-.26-4.55-1.14-4.55-5.07 0-1.12.39-2.03 1.03-2.75-.1-.26-.45-1.3.1-2.71 0 0 .84-.27 2.75 1.05a9.3 9.3 0 0 1 5 0c1.91-1.32 2.75-1.05 2.75-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.63 1.03 2.75 0 3.94-2.34 4.8-4.57 5.06.36.32.68.94.68 1.9 0 1.37-.01 2.48-.01 2.81 0 .27.18.59.69.48A10.04 10.04 0 0 0 22 12.26C22 6.58 17.52 2 12 2z"/></svg></span>
+          <div class="provider-copy">
             <h3 data-copy="connections.copilot.title">GitHub Copilot</h3>
-            <p data-copy="connections.copilot.body">The only Assistant provider in this build. The line below is the live runtime state.</p>
-            <p class="connection-state" id="copilot-status" data-copy="providerState.not_configured">Not configured</p>
-            <p class="settings-inline-error" id="copilot-error" hidden></p>
+            <p data-copy="connections.copilot.account">GitHub account</p>
           </div>
+          <p class="connection-state" id="copilot-status" data-state="not_configured" data-copy="providerState.not_configured">Not configured</p>
         </article>
-        <article class="settings-card connection-card connection-future">
-          <div class="settings-card-copy">
+        <p class="settings-inline-error" id="copilot-error" hidden></p>
+        <article class="provider-row connection-future">
+          <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M22.28 9.82a5.98 5.98 0 0 0-.52-4.91 6.05 6.05 0 0 0-6.51-2.9A6.07 6.07 0 0 0 4.98 4.18a5.98 5.98 0 0 0-4 2.9 6.05 6.05 0 0 0 .74 7.1 5.98 5.98 0 0 0 .52 4.9 6.05 6.05 0 0 0 6.51 2.9A5.98 5.98 0 0 0 13.26 24a6.06 6.06 0 0 0 5.77-4.2 5.99 5.99 0 0 0 4-2.9 6.06 6.06 0 0 0-.75-7.08zM13.26 22.43a4.48 4.48 0 0 1-2.88-1.04l.14-.08 4.78-2.76a.79.79 0 0 0 .39-.68v-6.74l2.02 1.17a.07.07 0 0 1 .04.05v5.58a4.5 4.5 0 0 1-4.49 4.5zM3.6 18.3a4.47 4.47 0 0 1-.53-3.01l.14-.09 4.78-2.76a.77.77 0 0 0 .78 0l5.84 3.37v2.33a.08.08 0 0 1-.03.06l-4.83 2.79A4.5 4.5 0 0 1 3.6 18.3zM2.34 7.9a4.49 4.49 0 0 1 2.37-1.97v5.68a.77.77 0 0 0 .39.68l5.81 3.35-2.02 1.17a.08.08 0 0 1-.07 0L4.01 14.04A4.5 4.5 0 0 1 2.34 7.87zm16.6 3.86l-5.83-3.39 2.02-1.16a.08.08 0 0 1 .07 0l4.83 2.79a4.49 4.49 0 0 1-.68 8.1v-5.68a.79.79 0 0 0-.41-.66zm2.01-3.02l-.14.08-4.77 2.78a.78.78 0 0 0-.79 0L9.41 9.23V6.9a.07.07 0 0 1 .03-.06l4.83-2.79a4.5 4.5 0 0 1 6.68 4.66zM8.31 12.86l-2.02-1.16a.08.08 0 0 1-.04-.06V6.07a4.5 4.5 0 0 1 7.38-3.45l-.14.08-4.78 2.76a.79.79 0 0 0-.39.68zm1.1-2.37l2.6-1.5 2.61 1.5v3l-2.6 1.5-2.61-1.5z"/></svg></span>
+          <div class="provider-copy">
             <h3 data-copy="connections.openai.title">OpenAI</h3>
-            <p class="connection-state" data-copy="connections.future.state">Not available</p>
-            <p data-copy="connections.openai.body">Future integration. This build has no OpenAI provider.</p>
+            <p data-copy="connections.openai.platform">OpenAI Platform</p>
           </div>
+          <p class="connection-state" data-state="future" data-copy="connections.future.state">Coming soon</p>
         </article>
-        <article class="settings-card connection-card connection-future">
-          <div class="settings-card-copy">
+        <article class="provider-row connection-future">
+          <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 1.5l1.1 6.3 5.2-3.6-2.7 5.6 6.4 1.2-6.4 1.2 2.7 5.6-5.2-3.6L12 22.5l-1.1-6.3-5.2 3.6 2.7-5.6L2 12.9l6.4-1.2-2.7-5.6 5.2 3.6z"/></svg></span>
+          <div class="provider-copy">
             <h3 data-copy="connections.anthropic.title">Anthropic</h3>
-            <p class="connection-state" data-copy="connections.future.state">Not available</p>
-            <p data-copy="connections.anthropic.body">Future integration. This build has no Anthropic provider.</p>
+            <p data-copy="connections.anthropic.product">Claude</p>
           </div>
+          <p class="connection-state" data-state="future" data-copy="connections.future.state">Coming soon</p>
         </article>
       </div>
       <div id="connections-clients" hidden>
-        <p class="sub" data-copy="connections.clients.intro">An external MCP client starts the local server itself. This page does not detect, configure, or show that client as connected.</p>
-        <article class="settings-card connection-card">
-          <div class="settings-card-copy">
+        <p class="sub" data-copy="connections.clients.intro">An external client starts the local server itself. This page does not show that client as connected.</p>
+        <article class="provider-row">
+          <div class="provider-copy">
             <h3 data-copy="connections.stdio.title">Local STDIO</h3>
-            <p data-copy="connections.stdio.body">The client launches BimIt.Revit.Server.exe on this computer and speaks MCP over local STDIO. That session is separate from the Assistant AI provider. BIM-IT does not register the client, store a credential, or open an HTTP or tunnel transport.</p>
+            <p data-copy="connections.stdio.body">Separate from the Assistant AI provider. No registration, credential, HTTP, or tunnel.</p>
             <p class="connection-state" id="assistant-mcp-status" data-copy="connections.stdio.pending">Assistant server session: Not configured</p>
           </div>
         </article>
-        <article class="settings-card connection-card">
-          <div class="settings-card-copy">
+        <article class="provider-row provider-stack">
+          <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M22.28 9.82a5.98 5.98 0 0 0-.52-4.91 6.05 6.05 0 0 0-6.51-2.9A6.07 6.07 0 0 0 4.98 4.18a5.98 5.98 0 0 0-4 2.9 6.05 6.05 0 0 0 .74 7.1 5.98 5.98 0 0 0 .52 4.9 6.05 6.05 0 0 0 6.51 2.9A5.98 5.98 0 0 0 13.26 24a6.06 6.06 0 0 0 5.77-4.2 5.99 5.99 0 0 0 4-2.9 6.06 6.06 0 0 0-.75-7.08zM13.26 22.43a4.48 4.48 0 0 1-2.88-1.04l.14-.08 4.78-2.76a.79.79 0 0 0 .39-.68v-6.74l2.02 1.17a.07.07 0 0 1 .04.05v5.58a4.5 4.5 0 0 1-4.49 4.5zM3.6 18.3a4.47 4.47 0 0 1-.53-3.01l.14-.09 4.78-2.76a.77.77 0 0 0 .78 0l5.84 3.37v2.33a.08.08 0 0 1-.03.06l-4.83 2.79A4.5 4.5 0 0 1 3.6 18.3zM2.34 7.9a4.49 4.49 0 0 1 2.37-1.97v5.68a.77.77 0 0 0 .39.68l5.81 3.35-2.02 1.17a.08.08 0 0 1-.07 0L4.01 14.04A4.5 4.5 0 0 1 2.34 7.87zm16.6 3.86l-5.83-3.39 2.02-1.16a.08.08 0 0 1 .07 0l4.83 2.79a4.49 4.49 0 0 1-.68 8.1v-5.68a.79.79 0 0 0-.41-.66zm2.01-3.02l-.14.08-4.77 2.78a.78.78 0 0 0-.79 0L9.41 9.23V6.9a.07.07 0 0 1 .03-.06l4.83-2.79a4.5 4.5 0 0 1 6.68 4.66zM8.31 12.86l-2.02-1.16a.08.08 0 0 1-.04-.06V6.07a4.5 4.5 0 0 1 7.38-3.45l-.14.08-4.78 2.76a.79.79 0 0 0-.39.68zm1.1-2.37l2.6-1.5 2.61 1.5v3l-2.6 1.5-2.61-1.5z"/></svg></span>
+          <div class="provider-copy">
             <h3 data-copy="connections.chatgpt.title">ChatGPT Desktop</h3>
-            <p data-copy="connections.chatgpt.lead">Manual setup in the ChatGPT desktop app. chatgpt.com cannot launch this local executable.</p>
-            <ol class="setup-steps">
-              <li data-copy="connections.chatgpt.step1">Open Settings, then MCP servers, then Add server.</li>
-              <li data-copy="connections.chatgpt.step2">Choose STDIO. Set the command to the absolute path of BimIt.Revit.Server.exe on this computer. Do not enter a URL.</li>
-              <li data-copy="connections.chatgpt.step3">Save, then Restart in ChatGPT. A development build is the Release executable in this repository:</li>
-            </ol>
-            <p><code class="path">src/BimIt.Revit.Server/bin/Release/net10.0/BimIt.Revit.Server.exe</code></p>
-            <p data-copy="connections.chatgpt.evidence">A working ChatGPT session is visible only in ChatGPT. BIM-IT does not report it as connected.</p>
+            <p data-copy="connections.chatgpt.lead">Manual setup. chatgpt.com cannot launch this executable.</p>
+            <p data-copy="connections.chatgpt.evidence">BIM-IT does not report ChatGPT as connected.</p>
+            <details class="setup-fold">
+              <summary data-copy="connections.chatgpt.summary">Manual setup steps</summary>
+              <ol class="setup-steps">
+                <li data-copy="connections.chatgpt.step1">Open Settings, then MCP servers, then Add server.</li>
+                <li data-copy="connections.chatgpt.step2">Choose STDIO. Set the command to the absolute path of BimIt.Revit.Server.exe on this computer. Do not enter a URL.</li>
+                <li data-copy="connections.chatgpt.step3">Save, then Restart in ChatGPT. A development build is:</li>
+              </ol>
+              <code class="path">src/<wbr>BimIt.Revit.Server/<wbr>bin/<wbr>Release/<wbr>net10.0/<wbr>BimIt.Revit.Server.exe</code>
+            </details>
           </div>
         </article>
       </div>
@@ -114,12 +128,13 @@
   </section>
   <main id="main">
     <section class="welcome" id="welcome">
-      <h2>This Revit session.</h2>
-      <p>Ask about this model or request a change. BIM-IT previews model changes before anything is applied.</p>
+      <div class="welcome-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg></div>
+      <h2>How can I help you today?</h2>
+      <p>Analyze, coordinate and build with Revit.</p>
       <div class="cards">
-        <button type="button" data-action="context"><strong>Model context</strong><span>Active document, view, and selection count.</span></button>
-        <button type="button" data-action="warnings"><strong>Analyze warnings</strong><span>Counts, definitions, and returned warnings.</span></button>
-        <button type="button" data-action="activeView"><strong>Active view elements</strong><span>Query the active view through MCP.</span></button>
+        <button type="button" data-action="context"><span class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M12 3l7 4v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V7z"/></svg></span><span class="card-copy"><strong>Model context</strong><span>Explore your current Revit session.</span></span><span class="card-chevron" aria-hidden="true">›</span></button>
+        <button type="button" data-action="warnings"><span class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M8 4h8l4 4v12H8zM8 4v16M4 8h4"/></svg></span><span class="card-copy"><strong>Analyze warnings</strong><span>Review model warnings.</span></span><span class="card-chevron" aria-hidden="true">›</span></button>
+        <button type="button" data-action="activeView"><span class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M4 7h16M4 12h16M4 17h10"/></svg></span><span class="card-copy"><strong>Active view elements</strong><span>Explore elements in the current view.</span></span><span class="card-chevron" aria-hidden="true">›</span></button>
       </div>
     </section>
     <ol class="timeline" id="timeline"></ol>
@@ -130,22 +145,21 @@
   </main>
   <div class="dock">
     <div id="attachment" class="attachment" hidden></div>
-    <div class="composer-meta" aria-label="Connection status">
-      <p class="status-line" id="status-line"><span class="status-dot" id="status-dot" aria-hidden="true"></span><span id="status-text"></span></p>
-      <label class="sr" for="provider">AI provider</label>
-      <select id="provider" aria-label="AI provider">
-        <option value="github-copilot">GitHub Copilot</option>
-      </select>
-      <button id="diagnostics" class="text-button" type="button" data-copy="chrome.diagnostics">Diagnostics</button>
-    </div>
     <form class="composer" id="composer">
-      <button id="attach" class="icon-button" type="button" aria-label="Attach document"><svg class="attach-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M14 3.5H7.5A1.5 1.5 0 0 0 6 5v14a1.5 1.5 0 0 0 1.5 1.5h9A1.5 1.5 0 0 0 18 19V8.2L14 3.5z"/><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M14 3.5V8h4M12 11.5v5M9.5 14h5"/></svg></button>
       <label class="sr" for="command">Message</label>
-      <textarea id="command" rows="2" placeholder="Ask about this model, or use /context, /warnings, /active-view"></textarea>
-      <button type="submit" aria-label="Send"><svg class="send-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M5 12h14M13 6l6 6-6 6"/></svg><span data-copy="chrome.send">Send</span></button>
+      <textarea id="command" rows="2" placeholder="Ask anything about your Revit model..."></textarea>
+      <div class="composer-bar">
+        <button id="attach" class="icon-button" type="button" aria-label="Attach document" title="Attach document"><svg class="attach-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.82-2.83l8.48-8.48"/></svg></button>
+        <label class="sr" for="provider">AI provider</label>
+        <select id="provider" aria-label="AI provider">
+          <option value="github-copilot">Copilot · Auto</option>
+        </select>
+        <button type="submit" aria-label="Send" title="Send"><svg class="send-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+      </div>
     </form>
+    <p class="composer-note" data-copy="chrome.approvalNote">Model changes require approval in Revit.</p>
   </div>
-  <script src="assistant-markdown.js?rev=2026-12-08.1"></script>
-  <script src="app.js?rev=2026-12-08.1"></script>
+  <script src="assistant-markdown.js?rev=2026-12-08.2"></script>
+  <script src="app.js?rev=2026-12-08.2"></script>
 </body>
 </html>

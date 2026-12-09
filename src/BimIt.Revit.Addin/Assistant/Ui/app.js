@@ -1,3 +1,4 @@
+const statusLine = document.getElementById("status-line");
 const statusText = document.getElementById("status-text");
 const statusDot = document.getElementById("status-dot");
 const providerSelect = document.getElementById("provider");
@@ -97,7 +98,7 @@ function renderProvider(status) {
     for (const item of list) {
       const option = document.createElement("option");
       option.value = item.id;
-      option.textContent = item.label;
+      option.textContent = item.id === "github-copilot" ? "Copilot · Auto" : item.label;
       providerSelect.appendChild(option);
     }
     providerSelect.dataset.providers = signature;
@@ -106,14 +107,17 @@ function renderProvider(status) {
     providerSelect.value = active.id;
   }
   const summary = compactStatus(status);
+  const tone = statusDotState(summary);
   statusText.textContent = summary;
-  statusDot.dataset.state = statusDotState(summary);
+  statusDot.dataset.state = tone;
+  statusLine.dataset.state = tone;
   const copilot = list.find((item) => item.id === "github-copilot");
   const copilotState = copilot && typeof copilot.state === "string" ? copilot.state : status.aiProviderState;
-  const copilotLabel = copilot && copilot.label ? copilot.label : (typeof status.aiProvider === "string" && status.aiProvider ? status.aiProvider : "GitHub Copilot");
   const copilotNode = document.getElementById("copilot-status");
   if (copilotNode) {
-    copilotNode.textContent = copilotLabel + " · " + providerStateLabel(copilotState);
+    const label = providerStateLabel(copilotState);
+    copilotNode.textContent = label;
+    copilotNode.dataset.state = typeof copilotState === "string" && copilotState ? copilotState : "not_configured";
   }
   const copilotError = document.getElementById("copilot-error");
   if (copilotError) {
@@ -166,6 +170,7 @@ function render(snapshot) {
   renderPlacement(snapshot.placementProposal);
   patternTypes = snapshot.patternTypes && typeof snapshot.patternTypes === "object" ? snapshot.patternTypes : {};
   renderPattern(snapshot.patternReview, snapshot.patternPrepared === true);
+  syncSettingsChrome();
 }
 
 let approvalExpanded = false;
@@ -512,9 +517,18 @@ let generatedWriteBusy = false;
 
 function openSettings() {
   settings.hidden = false;
-  document.getElementById("main").hidden = true;
   showSettingsPage("general");
+  syncSettingsChrome();
   post({ type: "pageReady" });
+}
+
+function syncSettingsChrome() {
+  const open = !settings.hidden;
+  const approval = document.getElementById("approval");
+  const reviewVisible = !!(approval && !approval.hidden);
+  document.body.classList.toggle("settings-open", open);
+  document.body.classList.toggle("review-pending", open && reviewVisible);
+  document.getElementById("main").hidden = open && !reviewVisible;
 }
 
 function showSettingsPage(page) {
@@ -594,7 +608,7 @@ function toggleGeneratedWrite() {
 
 function closeSettings() {
   settings.hidden = true;
-  document.getElementById("main").hidden = false;
+  syncSettingsChrome();
 }
 
 function skillBadge(source) {
@@ -938,6 +952,7 @@ document.getElementById("attach").addEventListener("click", () => post({ type: "
 providerSelect.addEventListener("change", () => post({ type: "selectProvider", action: providerSelect.value }));
 document.getElementById("settings-open").addEventListener("click", openSettings);
 document.getElementById("settings-close").addEventListener("click", closeSettings);
+document.getElementById("settings-dismiss").addEventListener("click", closeSettings);
 document.getElementById("settings-tab-general").addEventListener("click", () => showSettingsPage("general"));
 document.getElementById("settings-tab-skills").addEventListener("click", () => showSettingsPage("skills"));
 document.getElementById("settings-tab-connections").addEventListener("click", () => showSettingsPage("connections"));
