@@ -1,6 +1,6 @@
 # ADR-0033: Linked execution context for generated C# write
 
-- Status: Accepted. Accepted by the Product Owner on 2026-12-08. PR #148 is merged to `main`. PR #149 is retargeted to `main` and is not merged. Three representative scenarios were live-validated on 2026-12-08 (Revit 2026.5 build 26.5.10.38, protocol 33, write policy 7). The rest of the checklist below stays deferred and is not claimed by this acceptance. See [CAP_0021_LINKED_EXECUTION_CONTEXT_VALIDATION.md](../CAP_0021_LINKED_EXECUTION_CONTEXT_VALIDATION.md).
+- Status: Accepted. Accepted by the Product Owner on 2026-12-08. PR #148 is merged to `main`. PR #149 merged to `main` on 2026-12-08 (`0f50ed6`). Three representative scenarios were live-validated on 2026-12-08 (Revit 2026.5 build 26.5.10.38, protocol 33, write policy 7). The rest of the checklist below stays deferred and is not claimed by this acceptance. See [CAP_0021_LINKED_EXECUTION_CONTEXT_VALIDATION.md](../CAP_0021_LINKED_EXECUTION_CONTEXT_VALIDATION.md).
 - Date: 2026-12-07
 - Extends: [ADR-0030](ADR-0030-trusted-revit-execution-context-for-generated-write.md) (B2 frozen context), using the identity and ownership rules of [ADR-0032](ADR-0032-linked-model-element-identity-read-and-interaction.md) (C1, Accepted). Neither record is rewritten. This ADR is the decision that ADR-0032 "C2 preparation" deferred.
 - Contract: [CAP-0021](../capabilities/CAP-0021-controlled-generated-csharp-write.md), section "Linked execution context (ADR-0033)"

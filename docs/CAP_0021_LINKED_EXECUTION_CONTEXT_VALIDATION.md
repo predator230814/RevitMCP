@@ -1,7 +1,7 @@
 # Linked execution context for generated write — representative live validation (Block C2)
 
 - Date: 2026-12-08
-- PR: #149 (retargeted to `main`, not merged)
+- PR: #149 (merged to `main` on 2026-12-08, `0f50ed6`)
 - Implementation under test: `ee5437c`, replayed onto `main` as `116499d` (same production sources)
 - Architecture: [ADR-0033](adr/ADR-0033-linked-execution-context-for-generated-write.md) **Accepted** by the Product Owner on 2026-12-08. The deferred rows below are not closed.
 - Bridge: protocol 33, [BRIDGE-0029](bridge/BRIDGE-0029-generated-csharp-write-linked-context-protocol.md)
@@ -51,4 +51,4 @@ These ADR-0033 checklist rows were not run and are not claimed:
 
 Also not run: Revit 2025 and 2027, read policies 3 and 6, link replacement, and a general `CSHARP_WRITE_STALE` preceding `CSHARP_WRITE_CONTEXT_STALE`.
 
-The Product Owner accepted ADR-0033 on 2026-12-08 after PR #148 merged and PR #149 was retargeted to `main`. Acceptance does not close the deferred rows above. PR #149 is not merged. Read policies 3 and 6 stay not live-validated.
+The Product Owner accepted ADR-0033 on 2026-12-08 after PR #148 merged and PR #149 was retargeted to `main`. Acceptance does not close the deferred rows above. PR #149 merged to `main` on 2026-12-08. Read policies 3 and 6 stay not live-validated.

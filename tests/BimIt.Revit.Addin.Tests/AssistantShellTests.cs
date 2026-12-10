@@ -1315,6 +1315,42 @@ public sealed class AssistantShellTests
     }
 
     [Fact]
+    public void Connections_settings_separate_providers_from_mcp_clients()
+    {
+        var html = File.ReadAllText(Path.Combine(RepoRoot(), "src", "BimIt.Revit.Addin", "Assistant", "Ui", "index.html"));
+        var page = File.ReadAllText(Path.Combine(RepoRoot(), "src", "BimIt.Revit.Addin", "Assistant", "Ui", "app.js"));
+
+        Assert.Contains("id=\"settings-tab-connections\"", html, StringComparison.Ordinal);
+        Assert.Contains("id=\"settings-connections\"", html, StringComparison.Ordinal);
+        Assert.Contains(">AI Providers</button>", html, StringComparison.Ordinal);
+        Assert.Contains(">MCP Clients</button>", html, StringComparison.Ordinal);
+        Assert.Contains("id=\"copilot-status\"", html, StringComparison.Ordinal);
+        Assert.Contains("Coming soon", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("Not available", html, StringComparison.Ordinal);
+        Assert.Contains("data-copy=\"connections.openai.title\"", html, StringComparison.Ordinal);
+        Assert.Contains("data-copy=\"connections.anthropic.title\"", html, StringComparison.Ordinal);
+        Assert.Contains("data-copy=\"connections.chatgpt.step1\"", html, StringComparison.Ordinal);
+        Assert.Contains("<details class=\"setup-fold\">", html, StringComparison.Ordinal);
+        Assert.Contains("src/<wbr>BimIt.Revit.Server/<wbr>bin/<wbr>Release/<wbr>net10.0/<wbr>BimIt.Revit.Server.exe", html, StringComparison.Ordinal);
+        Assert.Contains("id=\"settings-skills\" hidden", html, StringComparison.Ordinal);
+        Assert.DoesNotContain(">Connect<", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("ChatGPT is connected", html, StringComparison.Ordinal);
+
+        Assert.Contains("showSettingsPage(\"connections\")", page, StringComparison.Ordinal);
+        Assert.Contains("showConnectionsSection(\"clients\")", page, StringComparison.Ordinal);
+        Assert.Contains("providerStateLabel(copilotState)", page, StringComparison.Ordinal);
+        Assert.Contains("assistantCopy.assistantSession + providerStateLabel(status.mcp)", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("type: \"connect", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("type: \"registerClient", page, StringComparison.Ordinal);
+        var chrome = page[page.IndexOf("function syncSettingsChrome()", StringComparison.Ordinal)..page.IndexOf("function showSettingsPage(", StringComparison.Ordinal)];
+        Assert.Contains("settings-open", chrome, StringComparison.Ordinal);
+        Assert.Contains("review-pending", chrome, StringComparison.Ordinal);
+        Assert.DoesNotContain("post(", chrome, StringComparison.Ordinal);
+        Assert.Contains("not_configured: \"Not configured\"", page, StringComparison.Ordinal);
+        Assert.Contains("unavailable: \"Unavailable\"", page, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Settings_general_page_uses_a_gear_and_a_trusted_boolean_toggle()
     {
         var html = File.ReadAllText(Path.Combine(RepoRoot(), "src", "BimIt.Revit.Addin", "Assistant", "Ui", "index.html"));
@@ -1332,7 +1368,9 @@ public sealed class AssistantShellTests
         Assert.Contains("id=\"settings-skills\" hidden", html, StringComparison.Ordinal);
         Assert.Contains("Generated model changes", html, StringComparison.Ordinal);
         Assert.Contains("You will still review and approve each change in Revit before it is applied.", html, StringComparison.Ordinal);
-        Assert.Contains("Ask about this model or request a change.", html, StringComparison.Ordinal);
+        Assert.Contains("How can I help you today?", html, StringComparison.Ordinal);
+        Assert.Contains("class=\"composer-bar\"", html, StringComparison.Ordinal);
+        Assert.Contains("aria-label=\"New chat\"", html, StringComparison.Ordinal);
         Assert.DoesNotContain("Ask about this model, or run a read workflow.", html, StringComparison.Ordinal);
 
         Assert.Contains("showSettingsPage(\"general\")", page, StringComparison.Ordinal);
