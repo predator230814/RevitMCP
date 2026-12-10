@@ -1,20 +1,22 @@
 # P2B.1 local MCP client registration
 
-- Status: Implementation plan. Depends on [ADR-0034](adr/ADR-0034-local-mcp-client-registration.md).
+- Status: Accepted work order for [ADR-0034](adr/ADR-0034-local-mcp-client-registration.md).
 - Date: 2026-12-10
 
-Implement only after ADR-0034 is accepted. This note is the work order. The contract is the ADR.
+The contract is the ADR. This note is the implementation and the live check Dave runs after the pull request is ready.
 
 ## Contract
 
 - Canonical id: `bim-it_revit`.
 - Native TOML edit in the Addin. No Codex CLI. No new TOML package. ADR-0034 records why.
-- Home: valid `CODEX_HOME`, otherwise `%USERPROFILE%\.codex\config.toml`.
+- Home: if `CODEX_HOME` is unset, `%USERPROFILE%\.codex\config.toml`. If `CODEX_HOME` is set and is not an absolute path to an existing directory, fail closed and do not write the default home.
 - Modify only that user file's `bim-it_revit` entry. Do not touch project configs or enterprise policy files.
 - Preserve unrelated configuration, comments, security settings, and other MCP servers.
+- The bounded editor rejects quoted keys, dotted assignment keys, inline tables, multiline strings, duplicate definitions, and nested tables. It leaves the original file untouched. `[mcp_servers.bim-it_revit]` stays supported because that dotted header is the Codex table form.
 - `register` is idempotent. Opening Settings does not write. `register` and `update` require a button.
+- An outdated path requires `update`. The page shows the current command and the command the update will write. Other user-controlled settings stay.
 - Do not replace a conflicting entry. Do not re-enable a disabled server. Do not update a disabled server.
-- Malformed input, a concurrent change, a lock, or a failed write leaves the existing file unchanged.
+- Malformed input, a concurrent change, a lock, or a failed write leaves the existing file unchanged. Replacement is atomic. The remaining race after the exclusive lock is released is documented in ADR-0034 and is not claimed closed.
 - The executable path comes from `AssistantDeployment` resolution and must be named `BimIt.Revit.Server.exe`. The WebView and the model send an action only.
 - Registered means the user entry was read back, or was already correct. It is not a live connection.
 - Keep the P2A visual identity and the manual fallback.
@@ -27,20 +29,47 @@ Closed actions on the existing WebView boundary: `refresh`, `register`, `update`
 
 The snapshot reports presence (`detected` or `not_detected`) for ChatGPT Desktop and Codex, one registration state, a stable detail code, and `connection: unknown`. The manual block may display the resolved path. The host recomputes that path on every action and does not accept it back.
 
-Registration states: `not_configured`, `configured`, `outdated`, `disabled`, `conflict`, `failed`. `configured` is the verified registration. `disabled` and `conflict` have no write button. `failed` has no write button and shows the manual steps.
+Registration states: `not_configured`, `configured`, `outdated`, `disabled`, `conflict`, `failed`. `configured` is the verified registration. `disabled` and `conflict` have no write button. `failed` has no write button and shows the manual steps. `outdated` shows the intended command change and the update button.
 
 ## Work
 
-1. Add the classifier and surgical editor in the Addin. Tests use fixture strings and a temporary directory. They do not read the developer Codex home. Cover the idempotent match, a command-only update, preservation of a neighboring server and a comment, rejection of a conflicting command, a disabled table, a non-server file name, a single quote in the path, a lock, and a byte change between read and replace.
+1. Add the classifier and surgical editor in the Addin. Tests use fixture strings and a temporary directory. They do not read the developer Codex home. Cover the idempotent match, a command-only update that preserves user-controlled keys, preservation of a neighboring server and a comment, rejection of a conflicting command, a disabled table, a non-server file name, a single quote in the path, quoted keys, dotted assignment keys, inline tables, multiline strings, duplicate definitions, nested tables, an invalid `CODEX_HOME` that does not create the default home, a lock, and a byte change between read and replace.
 2. Add the three actions to `AssistantPageMessages` and the snapshot field. Parser tests reject a path and a command.
 3. Update MCP Clients only. Keep the logo, dark pane, hidden composer, AI Providers, OpenAI mark, and `data-copy` keys. One shared registration line and one button. `Registered` is not the green Ready color. The manual steps stay collapsible and include the literal-string block. A path breaks only after slashes.
-4. Build the Addin and run the Addin tests. Do not start Revit in CI.
-5. One ChatGPT Desktop live check, same read as P1: active document, Revit version, active view, selected element. Before and after, the other servers in the user file are unchanged. After ChatGPT answers, the pane still does not say the client is connected. Record that check beside the P1 note when it is run. Update `ASSISTANT_CONNECTIVITY_AND_UX.md` and `CURRENT_STATE.md` in that implementation, not before.
+4. Build the Addin and run the Addin tests with `C:\Program Files\dotnet\dotnet.exe`. Do not start Revit in CI.
+5. Dave runs the live check below. Automated tests stay on fixtures. Do not point a test, or this implementation pass, at the everyday `%USERPROFILE%\.codex\config.toml`.
+
+## Live check for Dave
+
+This check performs a real registration. It does not inspect an already configured entry and stop. It does not use the everyday Codex home. That home can contain quoted plugin tables and nested server tables, which this editor refuses and leaves untouched. Refusal of that file is not the registration exercise.
+
+1. Create a new directory that is not `%USERPROFILE%\.codex`. Example: `%LOCALAPPDATA%\BIM-IT\P2B1CodexHome`.
+2. Write `config.toml` there with a comment and one other server. Use bare keys only. The other command must not be named `BimIt.Revit.Server.exe`. Example:
+
+```toml
+# keep this comment
+
+[mcp_servers.other]
+command = 'C:\Windows\System32\where.exe'
+args = []
+```
+
+3. Start Revit with `CODEX_HOME` set to that directory and load this Addin build. Leave the everyday Codex home alone.
+4. Open Assistant, Settings, Connections, MCP Clients. Expect Not registered. Presence lines may still say Installed, because those probes look at the machine, not at `CODEX_HOME`.
+5. Click Add server. Expect Registered. Open the disposable `config.toml` and confirm `[mcp_servers.bim-it_revit]`, an empty `args` array, `enabled = true`, the comment, and the other server unchanged.
+6. Click Add server again, or reopen the page and register once more. The file bytes stay the same and the state stays Registered. The page does not say ChatGPT or Codex is connected.
+7. Point that table's `command` at a different existing `BimIt.Revit.Server.exe`, or add `startup_timeout_sec = 30` and change the command path. Reopen MCP Clients. Expect Update available, the current command, and the command the update will write. Click Update server. Confirm the command changed and `startup_timeout_sec` stayed.
+8. Start ChatGPT Desktop with the same `CODEX_HOME`, restart it, and ask for the four P1 facts: active document, Revit version, active view, and selected element. The Assistant still does not say the client is connected.
+9. Remove `CODEX_HOME` when finished so later sessions use the everyday home again.
+
+Record the result beside the P1 note when it is run.
 
 ## Acceptance
 
 - No write without `register` or `update`.
 - A second `register` on a matching entry does not change the file and still reports registered.
 - A disabled `bim-it_revit`, a foreign command on that id, and a second table that already launches `BimIt.Revit.Server.exe` produce no write.
-- A failed or contended write leaves the original bytes in place.
+- An outdated path is unchanged until the explicit update, and that update shows the intended command.
+- An invalid `CODEX_HOME` does not create or write `%USERPROFILE%\.codex`.
+- Unsupported syntax, a lock, and a file that changed before replacement leave the original bytes in place.
 - The page never shows ChatGPT or Codex as connected.

@@ -749,6 +749,15 @@ textarea {
 .connection-state[data-state="unavailable"],
 .connection-state[data-state="not_configured"] { color: var(--error); }
 .connection-state[data-state="future"] { color: var(--muted); font-weight: 500; }
+.connection-state[data-state="registered"],
+.connection-state[data-state="detected"] { color: var(--accent); }
+.connection-state[data-state="outdated"] { color: var(--warn); }
+.connection-state[data-state="disabled"],
+.connection-state[data-state="not_detected"] { color: var(--muted); font-weight: 500; }
+.connection-state[data-state="conflict"],
+.connection-state[data-state="failed"] { color: var(--error); }
+.mcp-action { margin-top: 8px; }
+#mcp-change, #mcp-detail { overflow-wrap: anywhere; }
 
 .setup-steps {
   margin: 8px 0;

@@ -51,6 +51,8 @@ internal sealed class AssistantShell : IApprovalPresentationTarget, IApprovalDel
     private CancellationTokenSource? _providerPoll;
     private Task _sequence = Task.CompletedTask;
     private readonly GeneratedCSharpWriteEnablementStore _generatedWrite;
+    private readonly McpClientRegistration _mcpClients = McpClientRegistration.ForHost(typeof(AssistantShell).Assembly.Location);
+    private McpClientView _mcpClientView = McpClientView.NotRead();
     private string? _generatedWriteError;
     private readonly ControlledWriteOutcomeLog _outcomes = new();
     private readonly ControlledWriteOutcomeSender _outcomeSender;
@@ -284,7 +286,7 @@ internal sealed class AssistantShell : IApprovalPresentationTarget, IApprovalDel
         switch (parsed.Intent)
         {
             case AssistantPageIntent.PageReady:
-                PostSnapshot();
+                PublishMcpClients(_mcpClients.Inspect);
                 break;
             case AssistantPageIntent.RunQuickAction:
                 DismissTerminalGeneratedWriteCard();
@@ -364,7 +366,34 @@ internal sealed class AssistantShell : IApprovalPresentationTarget, IApprovalDel
             case AssistantPageIntent.RetryConnection:
                 _ = RestartAsync();
                 break;
+            case AssistantPageIntent.McpClients:
+                PublishMcpClients(parsed.Action switch
+                {
+                    "register" => _mcpClients.Register,
+                    "update" => _mcpClients.Update,
+                    _ => _mcpClients.Inspect,
+                });
+                break;
         }
+    }
+
+    private void PublishMcpClients(Func<McpClientView> read)
+    {
+        try
+        {
+            _mcpClientView = read();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _mcpClientView = new McpClientView
+            {
+                Registration = "failed",
+                Detail = "file_locked",
+                Connection = "unknown",
+            };
+        }
+
+        PostSnapshot();
     }
 
     public Task ShutdownAsync()
@@ -1367,6 +1396,7 @@ internal sealed class AssistantShell : IApprovalPresentationTarget, IApprovalDel
             };
         }
 
+        snapshot["mcpClients"] = _mcpClientView.ToSnapshot();
         snapshot["settings"] = SettingsSnapshot();
 
         return JsonSerializer.Serialize(snapshot);

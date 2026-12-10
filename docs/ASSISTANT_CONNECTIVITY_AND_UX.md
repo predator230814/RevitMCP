@@ -4,6 +4,7 @@
 - Slice in this change: P2A, Assistant presentation only
 - P1 record: [P1_CHATGPT_ENTERPRISE_STDIO_VALIDATION.md](P1_CHATGPT_ENTERPRISE_STDIO_VALIDATION.md)
 - Architecture: [ADR-0013](adr/ADR-0013-bim-it-assistant-local-architecture.md), [ADR-0014](adr/ADR-0014-provider-neutral-assistant-agent-runtime.md)
+- P2B.1: [ADR-0034](adr/ADR-0034-local-mcp-client-registration.md), accepted 2026-12-10. Plan: [P2B1_LOCAL_MCP_CLIENT_REGISTRATION.md](P2B1_LOCAL_MCP_CLIENT_REGISTRATION.md).
 
 ## Direction
 
@@ -12,9 +13,9 @@ The Assistant pane stays a compact dark DockablePane. The existing BIM-IT logo s
 Settings keeps General and Skills and adds Connections. Connections has two sections:
 
 - **AI Providers.** GitHub Copilot shows the live runtime state already posted to the page (`ready`, `starting`, `unavailable`, `not_configured`, or the raw state if a later build adds one). OpenAI and Anthropic are named as future integrations and show Coming soon. They have no connect control and no simulated session.
-- **MCP Clients.** An external client launches `BimIt.Revit.Server.exe` itself over local STDIO. That client is not an Assistant AI provider. The page explains manual ChatGPT Desktop setup. It does not detect, configure, or show that client as connected. The only session line it fills from evidence is the Assistant's own server session.
+- **MCP Clients.** An external client launches `BimIt.Revit.Server.exe` itself over local STDIO. That client is not an Assistant AI provider. The page can register the user-level `bim-it_revit` entry for ChatGPT Desktop and Codex after Add server or Update server. It does not show that client as connected. The only live session line is the Assistant's own server session. Manual steps stay available. The 2026-12-08 P2A pass was manual-only; ADR-0034 is the registration contract.
 
-The ChatGPT Desktop steps follow the OpenAI desktop MCP documentation checked on 2026-12-08 ([Model Context Protocol](https://learn.chatgpt.com/docs/extend/mcp)): Settings, MCP servers, Add server, STDIO, command set to the absolute path of `BimIt.Revit.Server.exe`, Save, then Restart in that app. chatgpt.com cannot launch this local executable. A development build is `src/BimIt.Revit.Server/bin/Release/net10.0/BimIt.Revit.Server.exe`. BIM-IT does not write that client's configuration and does not store a credential.
+The ChatGPT Desktop steps follow the OpenAI desktop MCP documentation checked on 2026-12-08 ([Model Context Protocol](https://learn.chatgpt.com/docs/extend/mcp)): Settings, MCP servers, Add server, STDIO, command set to the absolute path of `BimIt.Revit.Server.exe`, Save, then Restart in that app. chatgpt.com cannot launch this local executable. A development build is `src/BimIt.Revit.Server/bin/Release/net10.0/BimIt.Revit.Server.exe`. BIM-IT does not store a credential. A write touches only the user `bim-it_revit` entry, and only after the explicit control.
 
 ## What this slice does not change
 
@@ -24,7 +25,7 @@ The ChatGPT Desktop steps follow the OpenAI desktop MCP documentation checked on
 - Provider selection: the only selectable provider remains GitHub Copilot
 - Skills, attachments, diagnostics, chat, proposals, and the generated-write preference
 
-No new provider runtime, client registration, HTTP transport, or tunnel is included.
+No new provider runtime, HTTP transport, or tunnel is included in P2A. Client registration is the later P2B.1 slice, not this one.
 
 ## Language
 

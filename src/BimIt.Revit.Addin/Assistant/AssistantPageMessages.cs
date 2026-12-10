@@ -23,6 +23,7 @@ internal enum AssistantPageIntent
     Skills,
     SelectProvider,
     SetGeneratedWriteEnabled,
+    McpClients,
 }
 
 internal readonly record struct AssistantPageParse(bool Accepted, AssistantPageIntent Intent, string? Action, string? Text, string Reason)
@@ -103,6 +104,7 @@ internal static class AssistantPageMessages
                 "skills" => ParseSkills(message),
                 "selectProvider" => ParseProvider(message.Action),
                 "setGeneratedWriteEnabled" => ParseGeneratedWrite(message),
+                "mcpClients" => ParseMcpClients(message),
                 _ => AssistantPageParse.Reject("unknown"),
             };
         }
@@ -206,6 +208,26 @@ internal static class AssistantPageMessages
     /// <summary>
     /// Settings → General. Exactly one boolean. No path, key, or other field.
     /// </summary>
+    private static readonly string[] McpClientActions = ["refresh", "register", "update"];
+
+    /// <summary>
+    /// Settings → Connections → MCP Clients. An action only. No path, command, or enabled flag.
+    /// </summary>
+    private static AssistantPageParse ParseMcpClients(Envelope message)
+    {
+        if (message.Text is not null || message.Enabled is not null)
+        {
+            return AssistantPageParse.Reject("mcp-clients");
+        }
+
+        if (message.Action is null || !McpClientActions.Contains(message.Action, StringComparer.Ordinal))
+        {
+            return AssistantPageParse.Reject("mcp-clients");
+        }
+
+        return AssistantPageParse.Accept(AssistantPageIntent.McpClients, message.Action);
+    }
+
     private static AssistantPageParse ParseGeneratedWrite(Envelope message)
     {
         if (message.Action is not null || message.Text is not null || message.Enabled is null)

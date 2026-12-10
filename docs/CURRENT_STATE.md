@@ -1,6 +1,10 @@
 # BIM-IT Revit MCP Current State
 
-_Last updated: 2026-12-08_
+_Last updated: 2026-12-10_
+
+## Read this first (2026-12-10)
+
+**Local MCP registration (ADR-0034, Accepted 2026-12-10).** The Addin can register `bim-it_revit` in the user Codex `config.toml` after an explicit Add server or Update server action. An invalid `CODEX_HOME` fails closed. Unsupported TOML is left untouched. Registered is not a connection. Automated tests use fixtures only. Dave's live Revit check, on a disposable `CODEX_HOME`, is still open. Plan: [P2B1_LOCAL_MCP_CLIENT_REGISTRATION.md](P2B1_LOCAL_MCP_CLIENT_REGISTRATION.md).
 
 ## Read this first (2026-12-08)
 
