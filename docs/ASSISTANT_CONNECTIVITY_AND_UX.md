@@ -67,6 +67,14 @@ A Comments change on one selected element showed the approval card. Approve appl
 
 The checklist passed on Revit 2026.5 with Release `c187c92`. The visual polish is not another Revit pass.
 
+## Final visual validation (2026-12-09, P2A)
+
+The Product Owner completed the eight visual checks on Revit 2026.5 using Release `e0b5961`. The loaded add-in was `DB780A1A83B73522`, the Assistant `84C6BB619F104006`, and the server `B2891539778AC9AE`.
+
+Passed: logo and header proportions, composer layout, aligned paperclip, provider selector and Send, Settings hiding the composer, AI Providers and MCP Clients, expandable MCP steps with the executable path intact, an approval card that stayed reachable while Settings was open, and a return to chat with a sent message.
+
+During that pass the OpenAI mark differed from the original, and the Claude mark did not. The Product Owner accepted the layout and asked for the original marks. This change applies those marks. GitHub stays as accepted. ChatGPT Desktop keeps the OpenAI mark. Result formatting and the shorter approval card stay open.
+
 ## Revit validation checklist
 
 Load the add-in built from this change. Automated tests do not open Revit.
