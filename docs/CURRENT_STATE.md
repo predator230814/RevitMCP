@@ -4,7 +4,7 @@ _Last updated: 2026-12-10_
 
 ## Read this first (2026-12-10)
 
-**Local MCP registration (ADR-0034, Accepted 2026-12-10).** The Addin can register `bim-it_revit` in the user Codex `config.toml` after an explicit Add server or Update server action. An invalid `CODEX_HOME` fails closed. Unsupported TOML is left untouched. Registered is not a connection. Automated tests use fixtures only. Dave's live Revit check, on a disposable `CODEX_HOME`, is still open. Plan: [P2B1_LOCAL_MCP_CLIENT_REGISTRATION.md](P2B1_LOCAL_MCP_CLIENT_REGISTRATION.md).
+**Local MCP registration (ADR-0034, Accepted 2026-12-10).** The Addin can register `bim-it_revit` in the user Codex `config.toml` after an explicit Add server or Update server action. An invalid `CODEX_HOME` fails closed. Quoted plugin keys and nested tables outside `bim-it_revit` are preserved. Invalid TOML and a conflicting `bim-it_revit` entry are left untouched. Registered is not a connection. Automated tests use sanitized fixtures only. The disposable-home live check is documented and has not been run. Plan: [P2B1_LOCAL_MCP_CLIENT_REGISTRATION.md](P2B1_LOCAL_MCP_CLIENT_REGISTRATION.md).
 
 ## Read this first (2026-12-08)
 

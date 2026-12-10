@@ -171,13 +171,18 @@ internal static class McpConfigFile
                 return false;
             }
 
-            File.WriteAllBytes(temporary, updated);
+            using (var temp = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
+            {
+                temp.Write(updated, 0, updated.Length);
+                temp.Flush(flushToDisk: true);
+            }
+
             locked.Dispose();
             locked = null;
-
             try
             {
-                // NTFS replace is atomic. The window after this lock is released is the remaining race documented in ADR-0034.
+                // The exclusive lock is already released. File.Replace is the next call.
+                // NTFS readers see the old file or the new file. Another writer in that gap can lose.
                 File.Replace(temporary, path, destinationBackupFileName: null, ignoreMetadataErrors: true);
             }
             catch (IOException)
@@ -243,13 +248,13 @@ internal static class McpConfigFile
         var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            File.WriteAllBytes(temporary, content);
-            using (var created = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            using (var temp = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
             {
-                var bytes = File.ReadAllBytes(temporary);
-                created.Write(bytes, 0, bytes.Length);
+                temp.Write(content, 0, content.Length);
+                temp.Flush(flushToDisk: true);
             }
 
+            File.Move(temporary, path);
             var after = File.ReadAllBytes(path);
             if (!after.AsSpan().SequenceEqual(content))
             {
@@ -313,6 +318,10 @@ internal sealed class McpClientView
 
     public string? CurrentPath { get; init; }
 
+    public string? CurrentCwd { get; init; }
+
+    public string? ResolvedCwd { get; init; }
+
     public static McpClientView NotRead() => new();
 
     public Dictionary<string, object?> ToSnapshot() => new()
@@ -328,6 +337,8 @@ internal sealed class McpClientView
         ["canUpdate"] = CanUpdate,
         ["resolvedPath"] = ResolvedPath,
         ["currentPath"] = CurrentPath,
+        ["currentCwd"] = CurrentCwd,
+        ["resolvedCwd"] = ResolvedCwd,
     };
 }
 
@@ -356,13 +367,13 @@ internal sealed class McpClientRegistration
         () => McpServerExecutable.Resolve(addinAssemblyPath),
         McpClientPresence.Probe);
 
-    public McpClientView Inspect() => Run("inspect");
+    public McpClientView Inspect() => Run("inspect", null);
 
-    public McpClientView Register() => Run("register");
+    public McpClientView Register() => Run("register", null);
 
-    public McpClientView Update() => Run("update");
+    public McpClientView Update(McpClientView shown) => Run("update", shown);
 
-    private McpClientView Run(string action)
+    private McpClientView Run(string action, McpClientView? shown)
     {
         var presence = _presence();
         var executable = _executable();
@@ -442,6 +453,11 @@ internal sealed class McpClientRegistration
             return FromFacts(facts, executable, presence);
         }
 
+        if (action == "update" && (shown is null || !ShowsSameEdit(shown, facts, executable.Path)))
+        {
+            return FromFacts(facts, executable, presence);
+        }
+
         if (!executable.IsResolved || executable.Path is null)
         {
             return View("failed", executable.Detail, false, false, facts.CurrentPath, executable, presence);
@@ -450,8 +466,8 @@ internal sealed class McpClientRegistration
         string updated;
         string editDetail;
         var edited = action == "register"
-            ? CodexUserConfig.TryAppend(text, executable.Path, out updated, out editDetail)
-            : CodexUserConfig.TryUpdate(text, executable.Path, out updated, out editDetail);
+            ? CodexUserConfig.TryAppend(text, executable.Path, null, out updated, out editDetail)
+            : CodexUserConfig.TryUpdate(text, executable.Path, facts.ResolvedCwd, out updated, out editDetail);
         if (!edited)
         {
             return View("failed", editDetail, false, false, facts.CurrentPath, executable, presence);
@@ -500,8 +516,16 @@ internal sealed class McpClientRegistration
         return FromFacts(facts, executable, presence);
     }
 
+    private static bool ShowsSameEdit(McpClientView shown, McpRegistrationFacts facts, string? resolvedPath) =>
+        shown.Registration == "outdated"
+        && shown.CanUpdate
+        && string.Equals(shown.CurrentPath, facts.CurrentPath, StringComparison.Ordinal)
+        && string.Equals(shown.ResolvedPath, resolvedPath, StringComparison.Ordinal)
+        && string.Equals(shown.CurrentCwd, facts.CurrentCwd, StringComparison.Ordinal)
+        && string.Equals(shown.ResolvedCwd, facts.ResolvedCwd, StringComparison.Ordinal);
+
     private static McpClientView FromFacts(McpRegistrationFacts facts, McpExecutableResolution executable, (bool ChatGpt, bool Codex) presence)
-        => View(facts.Registration, facts.Detail, facts.CanRegister, facts.CanUpdate, facts.CurrentPath, executable, presence);
+        => View(facts.Registration, facts.Detail, facts.CanRegister, facts.CanUpdate, facts.CurrentPath, executable, presence, facts.CurrentCwd, facts.ResolvedCwd);
 
     private static McpClientView View(
         string registration,
@@ -510,7 +534,9 @@ internal sealed class McpClientRegistration
         bool canUpdate,
         string? currentPath,
         McpExecutableResolution executable,
-        (bool ChatGpt, bool Codex) presence)
+        (bool ChatGpt, bool Codex) presence,
+        string? currentCwd = null,
+        string? resolvedCwd = null)
         => new()
         {
             Executable = executable.Kind,
@@ -520,6 +546,8 @@ internal sealed class McpClientRegistration
             CanUpdate = canUpdate,
             ResolvedPath = executable.IsResolved ? executable.Path : null,
             CurrentPath = currentPath,
+            CurrentCwd = currentCwd,
+            ResolvedCwd = resolvedCwd,
             ChatGpt = presence.ChatGpt ? "detected" : "not_detected",
             Codex = presence.Codex ? "detected" : "not_detected",
             Connection = "unknown",

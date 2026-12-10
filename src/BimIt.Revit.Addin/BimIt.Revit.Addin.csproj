@@ -76,6 +76,7 @@
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
     <PackageReference Include="Microsoft.Web.WebView2" VersionOverride="$(WebView2PackageVersion)" />
+    <PackageReference Include="Tomlyn" />
   </ItemGroup>
 
   <ItemGroup>
@@ -158,6 +159,9 @@
     <Error
       Text="StreamJsonRpc.dll is missing from add-in output at $(OutputPath). CopyLocalLockFileAssemblies must copy the Bridge NuGet runtime graph."
       Condition="!Exists('$(OutputPath)StreamJsonRpc.dll')" />
+    <Error
+      Text="Tomlyn.dll is missing from add-in output at $(OutputPath). The Codex config editor must ship beside the add-in."
+      Condition="!Exists('$(OutputPath)Tomlyn.dll')" />
     <Error
       Text="Nerdbank.Streams.dll is missing from add-in output at $(OutputPath). The StreamJsonRpc runtime graph is incomplete."
       Condition="!Exists('$(OutputPath)Nerdbank.Streams.dll')" />

@@ -46,7 +46,8 @@ const assistantCopy = {
     arguments: "The bim-it_revit arguments are not empty. They were not changed.",
     env: "The bim-it_revit entry has environment settings. They were not changed.",
     environment: "The bim-it_revit environment is not local. It was not changed.",
-    read_failed: "The configuration file was not changed."
+    read_failed: "The configuration file was not changed.",
+    ambiguous: "The bim-it_revit entry is ambiguous. It was not changed."
   }
 };
 const attachIcon = `<svg class="attach-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M14 3.5H7.5A1.5 1.5 0 0 0 6 5v14a1.5 1.5 0 0 0 1.5 1.5h9A1.5 1.5 0 0 0 18 19V8.2L14 3.5z"/><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M14 3.5V8h4M12 11.5v5M9.5 14h5"/></svg>`;
@@ -626,9 +627,16 @@ function renderMcpClients(mcpClients) {
   detail.textContent = sentence;
   const current = view && typeof view.currentPath === "string" ? view.currentPath : "";
   const resolved = view && typeof view.resolvedPath === "string" ? view.resolvedPath : "";
+  const currentCwd = view && typeof view.currentCwd === "string" ? view.currentCwd : "";
+  const resolvedCwd = view && typeof view.resolvedCwd === "string" ? view.resolvedCwd : "";
   if (state === "outdated" && current && resolved) {
     change.hidden = false;
-    change.textContent = "Current command: " + current + ". Update will set the command to " + resolved + ". Other settings on this server stay as they are.";
+    let text = "Current command: " + current + ". Update will set the command to " + resolved + ".";
+    if (currentCwd && resolvedCwd) {
+      text += " Current working directory: " + currentCwd + ". Update will set the working directory to " + resolvedCwd + ".";
+    }
+    text += " Other settings on this server stay as they are.";
+    change.textContent = text;
   } else {
     change.hidden = true;
     change.textContent = "";

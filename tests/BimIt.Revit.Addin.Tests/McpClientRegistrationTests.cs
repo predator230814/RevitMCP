@@ -93,7 +93,7 @@ public sealed class McpClientRegistrationTests : IDisposable
         var original = "# keep me\r\n[mcp_servers.bim-it_revit]\r\ncommand = 'C:\\Old\\BimIt.Revit.Server.exe' # user command\r\nstartup_timeout_sec = 30\r\n";
         Write(original);
 
-        var view = Open().Update();
+        var view = ApplyShownUpdate();
         var written = File.ReadAllText(ConfigPath());
 
         Assert.Equal("configured", view.Registration);
@@ -107,21 +107,27 @@ public sealed class McpClientRegistrationTests : IDisposable
     public void Update_moves_cwd_only_when_it_is_the_previous_command_directory()
     {
         Write(Table(@"C:\Old\BimIt.Revit.Server.exe", "cwd = 'C:\\Old'\r\nstartup_timeout_sec = 30\r\n"));
-        var moved = Open().Update();
+        var shown = Open().Inspect();
+        Assert.Equal(@"C:\Old", shown.CurrentCwd);
+        Assert.Equal(Path.GetDirectoryName(_server), shown.ResolvedCwd);
+        var moved = ApplyShownUpdate();
         var written = File.ReadAllText(ConfigPath());
         Assert.Equal("configured", moved.Registration);
         Assert.Contains("cwd = '" + Path.GetDirectoryName(_server) + "'", written, StringComparison.Ordinal);
         Assert.Contains("startup_timeout_sec = 30", written, StringComparison.Ordinal);
 
         Write(Table(@"C:\Old\BimIt.Revit.Server.exe", "cwd = 'C:\\Keep'\r\n"));
-        Open().Update();
+        var kept = Open().Inspect();
+        Assert.Null(kept.CurrentCwd);
+        Assert.Null(kept.ResolvedCwd);
+        ApplyShownUpdate();
         Assert.Contains("cwd = 'C:\\Keep'", File.ReadAllText(ConfigPath()), StringComparison.Ordinal);
     }
 
     [Fact]
     public void Update_does_not_create_a_missing_file()
     {
-        var view = Open().Update();
+        var view = Open().Update(McpClientView.NotRead());
         Assert.Equal("not_configured", view.Registration);
         Assert.False(File.Exists(ConfigPath()));
     }
@@ -134,26 +140,40 @@ public sealed class McpClientRegistrationTests : IDisposable
         AssertRejected("[mcp_servers.custom]\r\ncommand = 'C:\\Build\\BimIt.Revit.Server.exe'\r\n", "conflict", "duplicate_server");
         AssertRejected(Table(_server, "args = ['--server']\r\n"), "conflict", "arguments");
         AssertRejected(Table(_server, "env = 'TOKEN'\r\n"), "conflict", "env");
+        AssertRejected("[mcp_servers.bim-it_revit.env]\r\nPATH = 'C:\\Windows'\r\n", "conflict", "env");
         AssertRejected(Table(_server, "environment_id = \"remote\"\r\n"), "conflict", "environment");
     }
 
     [Theory]
-    [InlineData("[plugins.\"codex-app-tools@openai-bundled\"]\r\n")]
-    [InlineData("market.openai = 1\r\n")]
-    [InlineData("tools = { a = 1 }\r\n")]
-    [InlineData("command = \"\"\"\r\nserver\r\n\"\"\"\r\n")]
     [InlineData("[mcp_servers.other]\r\n[mcp_servers.other]\r\n")]
     [InlineData("[mcp_servers.other]\r\ncommand = 'C:\\a.exe'\r\ncommand = 'C:\\b.exe'\r\n")]
-    [InlineData("[mcp_servers.node_repl.env]\r\nPATH = 'C:\\Windows'\r\n")]
-    [InlineData("[mcp_servers.bim-it_revit.env]\r\nPATH = 'C:\\Windows'\r\n")]
-    [InlineData("[[mcp_servers.other]]\r\n")]
-    public void Unsupported_syntax_leaves_the_file_untouched(string original)
+    [InlineData("mcp_servers = \"busy\"\r\n[mcp_servers.other]\r\ncommand = 'node'\r\n")]
+    public void Conflicting_toml_is_left_untouched(string original)
     {
         Write(original);
         var view = Open().Register();
         Assert.Equal("failed", view.Registration);
         Assert.Contains(view.Detail, new[] { "unsupported_syntax", "duplicate_definition" });
         Assert.Equal(original, File.ReadAllText(ConfigPath()));
+        Assert.Empty(TemporaryFiles());
+    }
+
+    [Theory]
+    [InlineData("[plugins.\"codex-app-tools@openai-bundled\"]\r\nenabled = true\r\n")]
+    [InlineData("market.openai = 1\r\n")]
+    [InlineData("tools = { a = 1 }\r\n")]
+    [InlineData("note = \"\"\"\r\nkeep this\r\n\"\"\"\r\n")]
+    [InlineData("[mcp_servers.node_repl.env]\r\nPATH = 'C:\\Windows'\r\n")]
+    [InlineData("[[mcp_servers.other]]\r\ncommand = 'node'\r\n")]
+    public void Realistic_syntax_outside_the_server_is_preserved(string original)
+    {
+        Write(original);
+        var view = Open().Register();
+        var written = File.ReadAllText(ConfigPath());
+        Assert.Equal("configured", view.Registration);
+        Assert.StartsWith(original, written, StringComparison.Ordinal);
+        Assert.Contains("[mcp_servers.bim-it_revit]", written, StringComparison.Ordinal);
+        Assert.Contains("command = '" + _server + "'", written, StringComparison.Ordinal);
         Assert.Empty(TemporaryFiles());
     }
 
@@ -365,13 +385,101 @@ public sealed class McpClientRegistrationTests : IDisposable
     {
         Write(original);
         var registered = Open().Register();
-        var updated = Open().Update();
+        var service = Open();
+        var updated = service.Update(service.Inspect());
         Assert.Equal(registration, registered.Registration);
         Assert.Equal(detail, registered.Detail);
         Assert.False(registered.CanRegister);
         Assert.False(registered.CanUpdate);
         Assert.Equal(registration, updated.Registration);
         Assert.Equal(original, File.ReadAllText(ConfigPath()));
+    }
+
+    [Fact]
+    public void A_sanitized_codex_fixture_keeps_unrelated_bytes()
+    {
+        var original = "# user note\r\napproval_policy = \"on-request\"\r\n\r\n[mcp_servers.node_repl]\r\ncommand = 'node'\r\nstartup_timeout_sec = 120\r\n\r\n[mcp_servers.node_repl.env]\r\nPATH = 'C:\\Windows'\r\n\r\n[mcp_servers.pyrevit]\r\ncommand = 'pyrevit.exe'\r\nenabled = false\r\n\r\n[plugins.\"codex-app-tools@openai-bundled\"]\r\nenabled = true\r\n";
+        Write(original);
+
+        var view = Open().Register();
+        var written = File.ReadAllText(ConfigPath());
+
+        Assert.Equal("configured", view.Registration);
+        Assert.StartsWith(original, written, StringComparison.Ordinal);
+        Assert.Contains("[plugins.\"codex-app-tools@openai-bundled\"]", written, StringComparison.Ordinal);
+        Assert.Contains("[mcp_servers.node_repl.env]", written, StringComparison.Ordinal);
+        Assert.Contains("enabled = false", written, StringComparison.Ordinal);
+        Assert.Contains("approval_policy = \"on-request\"", written, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Update_without_the_shown_change_does_not_write()
+    {
+        var original = Table(@"C:\Old\BimIt.Revit.Server.exe");
+        Write(original);
+        var view = Open().Update(McpClientView.NotRead());
+        Assert.Equal("outdated", view.Registration);
+        Assert.Equal(original, File.ReadAllText(ConfigPath()));
+    }
+
+    [Fact]
+    public void Update_does_not_apply_a_stale_shown_command()
+    {
+        Write(Table(@"C:\Old\BimIt.Revit.Server.exe"));
+        var service = Open();
+        var shown = service.Inspect();
+        var changed = Table(@"C:\Other\BimIt.Revit.Server.exe");
+        Write(changed);
+
+        var view = service.Update(shown);
+        var written = File.ReadAllText(ConfigPath());
+
+        Assert.Equal("outdated", view.Registration);
+        Assert.Equal(@"C:\Other\BimIt.Revit.Server.exe", view.CurrentPath);
+        Assert.Equal(changed, written);
+        Assert.DoesNotContain(_server, written, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Update_refuses_a_shown_view_that_omits_the_working_directory()
+    {
+        var original = Table(@"C:\Old\BimIt.Revit.Server.exe", "cwd = 'C:\\Old'\r\n");
+        Write(original);
+        var service = Open();
+        var shown = service.Inspect();
+        var omitted = new McpClientView
+        {
+            Registration = "outdated",
+            CanUpdate = true,
+            CurrentPath = shown.CurrentPath,
+            ResolvedPath = shown.ResolvedPath,
+        };
+
+        var refused = service.Update(omitted);
+        Assert.Equal("outdated", refused.Registration);
+        Assert.Equal(@"C:\Old", refused.CurrentCwd);
+        Assert.Equal(original, File.ReadAllText(ConfigPath()));
+
+        var applied = service.Update(refused);
+        Assert.Equal("configured", applied.Registration);
+        Assert.Contains("cwd = '" + Path.GetDirectoryName(_server) + "'", File.ReadAllText(ConfigPath()), StringComparison.Ordinal);
+        Assert.Contains("command = '" + _server + "'", File.ReadAllText(ConfigPath()), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Creating_a_new_file_does_not_overwrite_an_existing_one()
+    {
+        Write("keep\r\n");
+        var created = McpConfigFile.TryCreateNew(ConfigPath(), Encoding.UTF8.GetBytes("replaced\r\n"), out var detail);
+        Assert.False(created);
+        Assert.Equal("concurrent_modification", detail);
+        Assert.Equal("keep\r\n", File.ReadAllText(ConfigPath()));
+    }
+
+    private McpClientView ApplyShownUpdate()
+    {
+        var service = Open();
+        return service.Update(service.Inspect());
     }
 
     private McpClientRegistration Open(string? codexHome = null)

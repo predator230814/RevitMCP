@@ -370,7 +370,7 @@ internal sealed class AssistantShell : IApprovalPresentationTarget, IApprovalDel
                 PublishMcpClients(parsed.Action switch
                 {
                     "register" => _mcpClients.Register,
-                    "update" => _mcpClients.Update,
+                    "update" => () => _mcpClients.Update(_mcpClientView),
                     _ => _mcpClients.Inspect,
                 });
                 break;
