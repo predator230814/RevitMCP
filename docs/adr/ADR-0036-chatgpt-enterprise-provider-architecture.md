@@ -1,9 +1,9 @@
 # ADR-0036: ChatGPT Enterprise provider for BIM-IT Assistant
 
-- Status: Proposed
+- Status: Proposed. Blocked pending Enterprise plan-usage eligibility and BIM-IT qualification.
 - Date: 2026-12-11
-- Product Owner: Dave (acceptance pending)
-- Revision: 2026-12-11. The Tech Lead accepted the original P3.0 findings on draft PR #153 at `d3d70e3`. Enterprise plan usage and BIM-IT qualification stay unconfirmed. This revision compares two official paths and does not authorize a live sign-in.
+- Product Owner: Dave authorized the documentation merge on 2026-12-11. The provider stays Proposed until those two facts are confirmed.
+- Revision: 2026-12-11. The Tech Lead approved this architecture at `759396f`. Sign in with ChatGPT and the direct Responses API remain the preferred path. Codex App Server, API-key billing, and shared credentials are not pursued. The questions for OpenAI and the tenant administrator stay open. No live authentication or inference experiment is authorized. Provider implementation and P3 UX are not started.
 
 ## Context
 
@@ -341,9 +341,9 @@ Option C is proposed, and it is gated.
 
 The proposed provider is an Assistant-local adapter that implements `IAssistantAgentRuntime`. It uses the official Sign in with ChatGPT open-source/local flow and, when the grant includes `chatgpt.tokens.use.direct`, the public Responses API. It does not use Codex app-server, either with a supplied Sign in with ChatGPT token or with `account/login/start`. It does not read ChatGPT Desktop, Codex, or browser credential stores. Native Codex login stays a compared alternative. A refusal of Enterprise plan usage does not switch the provider to Codex, to an API key, or to a shared credential.
 
-GitHub Copilot remains the only selectable provider until this ADR is accepted, the feasibility gate has passed, and a later implementation slice is approved. The P3 UX dropdown redesign is in the plan and does not add a selectable provider.
+GitHub Copilot remains the only selectable provider until this ADR is accepted, the feasibility gate has passed, and a later implementation slice is approved. The P3 UX dropdown redesign is in the plan and does not add a selectable provider. Provider implementation and P3 UX are not started.
 
-No production adapter, OAuth client, credential store, or live call is authorized by publishing this ADR.
+No production adapter, OAuth client, credential store, or live authentication or inference experiment is authorized by publishing this ADR.
 
 ### Runtime
 

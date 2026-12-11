@@ -1,9 +1,9 @@
 # P3.0 ChatGPT Enterprise provider
 
-- Status: Proposed work order for [ADR-0036](adr/ADR-0036-chatgpt-enterprise-provider-architecture.md)
+- Status: Proposed work order for [ADR-0036](adr/ADR-0036-chatgpt-enterprise-provider-architecture.md). Blocked pending Enterprise plan-usage eligibility and BIM-IT qualification.
 - Date: 2026-12-11
-- Acceptance: pending. Dave is the Product Owner.
-- Revision: 2026-12-11. The Tech Lead accepted the original findings on draft PR #153 at `d3d70e3`. This revision adds the two-path feasibility review. It still contains no product code, no credential experiment, no live inference, no license change, no Admin Console change, and no merge.
+- Acceptance: Dave authorized this documentation on 2026-12-11. The provider stays unaccepted until those two facts are confirmed.
+- Revision: 2026-12-11. The Tech Lead approved the architecture at `759396f`. Sign in with ChatGPT and the direct Responses API remain the preferred path. Codex App Server, API-key billing, and shared credentials are not pursued. The questions for OpenAI and the tenant administrator stay open. No live authentication or inference experiment is authorized. Provider implementation and P3 UX are not started.
 
 GitHub Copilot stays the only selectable Assistant provider until this work is approved. Approval means the Product Owner accepts the ADR, the feasibility gate below has passed, and a later slice explicitly enables selection. ChatGPT Desktop registration ([ADR-0034](adr/ADR-0034-local-mcp-client-registration.md)) stays an external MCP client. It is not this provider.
 
@@ -60,9 +60,9 @@ Read the existing console. Change nothing.
 
 ## P3.0 — this proposal
 
-Deliver [ADR-0036](adr/ADR-0036-chatgpt-enterprise-provider-architecture.md) and this plan as a draft pull request to `main`. The 2026-12-11 path comparison stays on that same draft.
+[ADR-0036](adr/ADR-0036-chatgpt-enterprise-provider-architecture.md) and this plan are the architecture record. The Tech Lead approved that record at `759396f`. Dave authorized the documentation merge. The ADR stays Proposed and blocked.
 
-P3.0 remains design. No implementation slice starts from this pull request.
+P3.0 is design. Provider implementation and P3 UX are not started. No live authentication or inference experiment is authorized.
 
 ## P3.1 — feasibility gate
 
@@ -113,7 +113,7 @@ Starts only after P3.2. Implements `IAssistantAgentRuntime` with direct `POST /v
 
 ## P3 UX — composer provider dropdown
 
-Recorded 2026-12-10 in [ASSISTANT_CONNECTIVITY_AND_UX.md](ASSISTANT_CONNECTIVITY_AND_UX.md). Independent of P3.1. It can be implemented while the gate is open.
+Recorded 2026-12-10 in [ASSISTANT_CONNECTIVITY_AND_UX.md](ASSISTANT_CONNECTIVITY_AND_UX.md). Independent of P3.1. It can be implemented while the gate is open. This phase is not started.
 
 - Replace the native `#provider` presentation: alignment, padding, typography, and menu, at about 320 px and about 480 px pane width.
 - `AssistantProviderChoice` still accepts only `github-copilot`. The posted `selectProvider` action stays that id.
@@ -149,9 +149,9 @@ Starts only after the Product Owner accepts ADR-0036, P3.1 has passed, and the P
 
 ## Acceptance for P3.0
 
-- ADR-0036 is Proposed and linked from the ADR index.
+- ADR-0036 is Proposed, blocked pending Enterprise plan-usage eligibility and BIM-IT qualification, and linked from the ADR index.
 - Verified facts, preview limitations, assumptions, and the Enterprise blocker are separate.
 - Path A and path B are compared with Copilot. Path B is not selected and is not a bypass.
-- The OpenAI and tenant-admin questions are listed, and no live sign-in is included.
+- The OpenAI and tenant-admin questions are listed. No live authentication or inference experiment is authorized. Provider implementation and P3 UX are not started.
 - The plan gates implementation on P3.1 and gates model content on the data-governance decision.
 - `main` behavior is unchanged.

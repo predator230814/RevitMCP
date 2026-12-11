@@ -52,7 +52,7 @@ Product Owner, 2026-12-10: the provider dropdown in the message composer needs a
 
 This requirement does not change the provider set. GitHub Copilot stays the only selectable provider. OpenAI and Anthropic stay Coming soon on AI Providers, with no connect control and no simulated session. The redesign does not add a provider runtime, a transport, or an approval path.
 
-[ADR-0036](adr/ADR-0036-chatgpt-enterprise-provider-architecture.md) is a proposed Assistant provider that would add ChatGPT only after acceptance and a feasibility gate. Until that gate passes and a later slice is approved, the redesign still offers GitHub Copilot alone. The sequence is [P3_CHATGPT_ENTERPRISE_PROVIDER.md](P3_CHATGPT_ENTERPRISE_PROVIDER.md).
+[ADR-0036](adr/ADR-0036-chatgpt-enterprise-provider-architecture.md) is a proposed Assistant provider, blocked pending Enterprise plan-usage eligibility and BIM-IT qualification. ChatGPT would be added only after acceptance and a feasibility gate. Until that gate passes and a later slice is approved, the redesign still offers GitHub Copilot alone. The redesign is not started. The sequence is [P3_CHATGPT_ENTERPRISE_PROVIDER.md](P3_CHATGPT_ENTERPRISE_PROVIDER.md).
 
 ## Live validation (2026-12-08, P2A)
 
