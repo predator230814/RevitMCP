@@ -749,6 +749,39 @@ textarea {
 .connection-state[data-state="unavailable"],
 .connection-state[data-state="not_configured"] { color: var(--error); }
 .connection-state[data-state="future"] { color: var(--muted); font-weight: 500; }
+.connection-state[data-state="registered"],
+.connection-state[data-state="detected"] { color: var(--accent); }
+.connection-state[data-state="outdated"] { color: var(--warn); }
+.connection-state[data-state="disabled"],
+.connection-state[data-state="not_detected"] { color: var(--muted); font-weight: 500; }
+.connection-state[data-state="conflict"],
+.connection-state[data-state="failed"] { color: var(--error); }
+.mcp-action {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  margin-top: 8px;
+  min-height: var(--control);
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.mcp-action:hover {
+  border-color: var(--accent);
+  background: var(--chip);
+}
+
+#mcp-change, #mcp-detail { overflow-wrap: anywhere; }
 
 .setup-steps {
   margin: 8px 0;

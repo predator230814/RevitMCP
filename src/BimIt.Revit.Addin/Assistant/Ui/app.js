@@ -13,7 +13,42 @@ const assistantCopy = {
     ready: "Ready",
     unavailable: "Unavailable"
   },
-  assistantSession: "Assistant server session: "
+  assistantSession: "Assistant server session: ",
+  mcpRegistration: {
+    not_configured: "Not registered",
+    configured: "Registered",
+    outdated: "Update available",
+    disabled: "Disabled",
+    conflict: "Conflict",
+    failed: "Not changed"
+  },
+  mcpPresence: {
+    detected: "Installed",
+    not_detected: "Not found"
+  },
+  mcpActionLabel: {
+    register: "Add server",
+    update: "Update server"
+  },
+  mcpDetail: {
+    codex_home_invalid: "CODEX_HOME is set but is not a usable directory. BIM-IT did not write a configuration file.",
+    unsupported_syntax: "This configuration uses syntax BIM-IT will not rewrite. The file was not changed.",
+    duplicate_definition: "This configuration has a duplicate table or key. The file was not changed.",
+    file_locked: "The configuration file is in use. It was not changed.",
+    concurrent_modification: "The configuration file changed while BIM-IT was reading it. It was not changed.",
+    write_failed: "The configuration file could not be replaced. The previous file was left in place.",
+    too_large: "The configuration file is too large to edit safely. It was not changed.",
+    executable_missing: "BimIt.Revit.Server.exe was not found.",
+    executable_rejected: "The server executable could not be verified. No configuration file was written.",
+    disabled: "This server is disabled. BIM-IT will not enable it.",
+    duplicate_server: "Another server already launches BimIt.Revit.Server.exe. No second entry was added.",
+    foreign_command: "The bim-it_revit command is not BimIt.Revit.Server.exe. It was not changed.",
+    arguments: "The bim-it_revit arguments are not empty. They were not changed.",
+    env: "The bim-it_revit entry has environment settings. They were not changed.",
+    environment: "The bim-it_revit environment is not local. It was not changed.",
+    read_failed: "The configuration file was not changed.",
+    ambiguous: "The bim-it_revit entry is ambiguous. It was not changed."
+  }
 };
 const attachIcon = `<svg class="attach-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M14 3.5H7.5A1.5 1.5 0 0 0 6 5v14a1.5 1.5 0 0 0 1.5 1.5h9A1.5 1.5 0 0 0 18 19V8.2L14 3.5z"/><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M14 3.5V8h4M12 11.5v5M9.5 14h5"/></svg>`;
 const welcome = document.getElementById("welcome");
@@ -164,6 +199,7 @@ function render(snapshot) {
     timeline.insertAdjacentHTML("beforeend", activityCard(status.activities));
   }
   renderSkills(snapshot.skills);
+  renderMcpClients(snapshot.mcpClients);
   renderGeneratedWrite(snapshot.settings);
   renderAttachment(snapshot.attachment);
   renderApproval(snapshot.approval);
@@ -563,10 +599,78 @@ function showConnectionsSection(section) {
   if (clients) {
     clientsTab.setAttribute("aria-current", "page");
     providersTab.removeAttribute("aria-current");
+    post({ type: "mcpClients", action: "refresh" });
     return;
   }
   providersTab.setAttribute("aria-current", "page");
   clientsTab.removeAttribute("aria-current");
+}
+
+function renderMcpClients(mcpClients) {
+  const registration = document.getElementById("mcp-registration");
+  const detail = document.getElementById("mcp-detail");
+  const change = document.getElementById("mcp-change");
+  const action = document.getElementById("mcp-action");
+  if (!registration || !detail || !change || !action) {
+    return;
+  }
+  const view = mcpClients && typeof mcpClients === "object" ? mcpClients : null;
+  const state = view && typeof view.registration === "string" ? view.registration : "not_configured";
+  const label = assistantCopy.mcpRegistration[state] || assistantCopy.mcpRegistration.not_configured;
+  registration.dataset.state = state === "configured" ? "registered" : state;
+  registration.textContent = label;
+  renderMcpPresence("mcp-chatgpt-presence", view && view.chatgptDesktop);
+  renderMcpPresence("mcp-codex-presence", view && view.codex);
+  const code = view && typeof view.detail === "string" ? view.detail : "";
+  const sentence = code && assistantCopy.mcpDetail[code] ? assistantCopy.mcpDetail[code] : "";
+  detail.hidden = sentence.length === 0;
+  detail.textContent = sentence;
+  const current = view && typeof view.currentPath === "string" ? view.currentPath : "";
+  const resolved = view && typeof view.resolvedPath === "string" ? view.resolvedPath : "";
+  const currentCwd = view && typeof view.currentCwd === "string" ? view.currentCwd : "";
+  const resolvedCwd = view && typeof view.resolvedCwd === "string" ? view.resolvedCwd : "";
+  if (state === "outdated" && current && resolved) {
+    change.hidden = false;
+    let text = "Current command: " + current + ". Update will set the command to " + resolved + ".";
+    if (currentCwd && resolvedCwd) {
+      text += " Current working directory: " + currentCwd + ". Update will set the working directory to " + resolvedCwd + ".";
+    }
+    text += " Other settings on this server stay as they are.";
+    change.textContent = text;
+  } else {
+    change.hidden = true;
+    change.textContent = "";
+  }
+  const pathNode = document.getElementById("mcp-path");
+  if (pathNode && resolved) {
+    pathNode.innerHTML = pathHtml(resolved);
+  }
+  if (view && view.canRegister === true) {
+    action.hidden = false;
+    action.dataset.action = "register";
+    action.textContent = assistantCopy.mcpActionLabel.register;
+  } else if (view && view.canUpdate === true) {
+    action.hidden = false;
+    action.dataset.action = "update";
+    action.textContent = assistantCopy.mcpActionLabel.update;
+  } else {
+    action.hidden = true;
+    action.dataset.action = "";
+  }
+}
+
+function renderMcpPresence(id, value) {
+  const node = document.getElementById(id);
+  if (!node) {
+    return;
+  }
+  const detected = value === "detected";
+  node.dataset.state = detected ? "detected" : "not_detected";
+  node.textContent = detected ? assistantCopy.mcpPresence.detected : assistantCopy.mcpPresence.not_detected;
+}
+
+function pathHtml(path) {
+  return escapeHtml(path).replace(/[\\/]/g, (mark) => mark + "<wbr>");
 }
 
 function renderGeneratedWrite(settingsState) {
@@ -958,6 +1062,12 @@ document.getElementById("settings-tab-skills").addEventListener("click", () => s
 document.getElementById("settings-tab-connections").addEventListener("click", () => showSettingsPage("connections"));
 document.getElementById("connections-tab-providers").addEventListener("click", () => showConnectionsSection("providers"));
 document.getElementById("connections-tab-clients").addEventListener("click", () => showConnectionsSection("clients"));
+document.getElementById("mcp-action").addEventListener("click", () => {
+  const action = document.getElementById("mcp-action").dataset.action;
+  if (action === "register" || action === "update") {
+    post({ type: "mcpClients", action });
+  }
+});
 document.getElementById("generated-write-toggle").addEventListener("click", toggleGeneratedWrite);
 document.getElementById("skills-reload").addEventListener("click", () => post({ type: "skills", action: "reload" }));
 document.getElementById("skills-import").addEventListener("click", () => post({ type: "skills", action: "import" }));

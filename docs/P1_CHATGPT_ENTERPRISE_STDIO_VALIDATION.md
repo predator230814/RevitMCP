@@ -19,3 +19,7 @@ No project name, model identifier, view name, element id, or person name is reco
 - The report confirms those four facts. It does not list every tool the client called.
 - Write, approval, and the rest of `tools/list` were not exercised.
 - The 9 seconds is the activity time ChatGPT reported. It is not a BIM-IT benchmark.
+
+## Later check
+
+On 2026-12-10 the Product Owner ran the P2B.1 registration check on a disposable `CODEX_HOME`, then removed that variable. The P1 session above is unchanged. Record: [P2B1_LOCAL_MCP_REGISTRATION_VALIDATION.md](P2B1_LOCAL_MCP_REGISTRATION_VALIDATION.md).

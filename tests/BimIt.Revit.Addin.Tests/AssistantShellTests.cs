@@ -1515,8 +1515,20 @@ public sealed class AssistantShellTests
     private static async Task WaitFor(Func<bool> condition)
     {
         var deadline = DateTime.UtcNow.AddSeconds(5);
-        while (!condition() && DateTime.UtcNow < deadline)
+        while (DateTime.UtcNow < deadline)
         {
+            try
+            {
+                if (condition())
+                {
+                    return;
+                }
+            }
+            catch (InvalidOperationException)
+            {
+                // The transcript list can grow on the assistant thread while a poll enumerates it.
+            }
+
             await Task.Delay(15);
         }
 
