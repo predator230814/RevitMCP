@@ -3,6 +3,7 @@
 - Status: Proposed
 - Date: 2026-12-11
 - Product Owner: Dave (acceptance pending)
+- Revision: 2026-12-11. The Tech Lead accepted the original P3.0 findings on draft PR #153 at `d3d70e3`. Enterprise plan usage and BIM-IT qualification stay unconfirmed. This revision compares two official paths and does not authorize a live sign-in.
 
 ## Context
 
@@ -184,6 +185,116 @@ The plan-usage guide shows a `models` array with `visibility`, `slug`, and `disp
 - Core Revit capabilities stay independent of OpenAI.
 - The smallest check that can confirm or reject Enterprise plan usage happens before the provider is built.
 
+## Two official paths
+
+Retrieved 2026-12-11. These paths are different grants. Codex login does not answer the Sign in with ChatGPT plan-usage question, and a Sign in with ChatGPT token is not the credential for path B.
+
+### Path A — Sign in with ChatGPT plan sharing through the direct Responses API
+
+This is the path already specified above. The Assistant runs the open-source loopback flow, keeps the tokens, and calls `POST https://api.openai.com/v1/responses` with `store: false` and `stream: true`. Inference waits on `chatgpt.tokens.use.direct`.
+
+The open-source overview also documents a Codex app-server consumer of that same plan-usage token. The preview page says the host refreshes the token and, for the `env_key` setup, restarts app-server with the renewed token. That consumer is still path A’s token. It is not path B.
+
+### Path B — Codex App Server with its own ChatGPT login
+
+Source: [Codex App Server](https://developers.openai.com/codex/app-server), retrieved 2026-12-11. The same text is published on the ChatGPT Learn app-server page.
+
+**Verified.**
+
+- App-server is the protocol Codex uses for rich clients such as the VS Code extension. The stated use is a deep integration inside the host product: authentication, conversation history, approvals, and streamed agent events. The implementation is open source in `openai/codex`.
+- The supported local transport for a product client is stdio JSON-RPC 2.0, with the `"jsonrpc":"2.0"` header omitted on the wire. Unix sockets are also listed. WebSocket listen mode is experimental and unsupported. A non-loopback WebSocket listener allows unauthenticated connections by default during rollout.
+- The message schema is generated from the Codex CLI that is installed (`codex app-server generate-ts` or `generate-json-schema`). The page says each artifact matches that version exactly.
+- `initialize` is required on every connection. `capabilities.experimentalApi` left unset or false keeps the client on the stable surface, and the server rejects experimental methods. Setting it true opts into experimental methods. `dynamicTools` on `thread/start`, and the `item/tool/call` flow, are experimental.
+- Native ChatGPT login is `account/login/start` with `type: "chatgpt"` (browser) or `type: "chatgptDeviceCode"`. Codex owns that OAuth flow, persists the tokens, and refreshes them. `account/read` can return `type: "chatgpt"`, an email, and `planType`. The published browser example uses `planType: "plus"`. The example `authUrl` uses a `localhost` callback that app-server hosts.
+- `type: "chatgptAuthTokens"` is a different, experimental mode. The host supplies `accessToken`, `chatgptAccountId`, and optional `chatgptPlanType`, and answers `account/chatgptAuthTokens/refresh`. It requires `experimentalApi`. It is not native managed login.
+- `type: "apiKey"` stores an OpenAI API key. That mode is outside this product direction.
+- The auth section says local or open-source applications that already use app-server authentication may continue, recommends migration to Sign in with ChatGPT for usage visibility, and states that app-server authentication has never been permitted for commercial or hosted services. Sign in with ChatGPT is the launch named for those use cases. A new enterprise integration sets `clientInfo.name` for the Compliance Logs Platform and is told to contact OpenAI to be added to a known-clients list.
+- Threads and turns are Codex-owned. New persistent local threads use paginated history by default. `thread/archive` and `thread/delete` operate on stored rollouts. `thread/fork` accepts `ephemeral: true` for an in-memory fork. The `thread/start` example returns `ephemeral: false`. `history.persistence` in config is `save-all` or `none` for `history.jsonl`.
+- The protocol includes command execution, a v2 filesystem API (`fs/readFile`, `fs/writeFile`, and the other `fs/*` methods), MCP server calls, app connectors, plugins, skills, hooks, and multi-agent tools. `thread/shellCommand` runs outside the sandbox with full access and does not inherit the thread sandbox policy. `process/spawn` is experimental and also runs outside the sandbox.
+- Config keys that narrow that surface, from the [configuration reference](https://learn.chatgpt.com/docs/config-file/config-reference): `features.shell_tool` (command execution tools, stable, on by default); `features.unified_exec` (resumable execution, stable, user opt-out ignored; managed requirements can disable resumable processes and `write_stdin`, and one-shot `exec_command` remains); `web_search` (`disabled`, `cached`, `indexed`, or `live`; default `cached`; `disabled` removes the tool); `features.multi_agent` (on by default, can be pinned off in requirements); `features.plugins` (can be pinned off); `features.apps` (stable, on by default; app traffic is not controlled by the sandboxed-command network proxy); `features.memories` (off by default); `features.view_image` (on by default); per-server `mcp_servers.*.enabled` and `enabled_tools`. `approval_policy` can be `never`, which the reference describes as the non-interactive setting, not as removal of the tools.
+- Codex skills are a separate system: `skills/list`, `skills/config/write`, and a `skill` input item on `turn/start`. They are not the BIM-IT Skill registry.
+- Codex approvals are a second channel: command execution, file changes, `request_permissions`, and MCP elicitation. The client answers those JSON-RPC requests. Destructive app tool annotations still ask for approval. The Help Center says auto-review can approve an action that would otherwise pause, and that it does not remove workspace restrictions or every approval prompt.
+- `$CODEX_HOME` is the documented home for `config.toml`, credential files, logs, and profiles. `cli_auth_credentials_store` is `file` (`CODEX_HOME/auth.json`), `keyring`, `auto`, or `ephemeral` (memory for the current process). The four authentication requirement fields `allowed_login_methods`, `allowed_chatgpt_workspaces`, `cli_auth_credentials_store`, and `chatgpt_base_url` are read from local system requirements or macOS MDM. Cloud-managed requirements ignore them.
+
+**Verified about Codex the product, which is not the same statement as third-party embedding.** Source: [Using Codex with your ChatGPT plan](https://help.openai.com/en/articles/11369540-using-codex-with-your-chatgpt-plan).
+
+- Codex is included across ChatGPT plans, including Free and Go. Codex Cloud is available to eligible Plus, all Pro tiers, Business, Enterprise, Healthcare, and Education accounts, subject to rollout and workspace settings. Codex Cloud is not included with Free or Go.
+- Codex Local (CLI, IDE extension, and desktop) is controlled separately from Codex Cloud. Enterprise cloud access is off until the workspace enables it. Guest, K–12, and Enterprise view-only seats cannot create cloud environments.
+- Signing in to Codex with a ChatGPT account brings the ChatGPT terms, or the online services agreement for API and ChatGPT Enterprise, Education, or Business users, onto data shared between Codex and ChatGPT.
+- Workspace admins set Codex starting model, reasoning, speed, Fast mode, and new-chat behavior under Workspace settings > Models. Managed `requirements.toml` overrides those starting defaults. A member can leave a starting default only when the model is still available and no requirement forbids it.
+- For plans that share an allowance, Codex shares that pool with ChatGPT Work and the other named agent surfaces when those features are on the plan. On token-based Enterprise agreements, Codex usage is billed in US dollars instead of deducted from credits. The article tells the member to ask the admin which billing model applies.
+- By default, OpenAI does not use Business, Enterprise, or Edu inputs and outputs, including the API, to improve models. Enterprise organizations are among those that cannot opt in to share API data. This sentence is about Codex and those products. It does not identify the retention schedule for an embedded app-server thread.
+- When a supported local client signs in with ChatGPT, it can receive workspace requirements. That delivery does not grant workspace access and does not replace RBAC. Source: [Managed configuration](https://learn.chatgpt.com/docs/enterprise/managed-configuration).
+
+**Preview limits and protocol constraints.**
+
+- `dynamicTools` is experimental. Names must follow Responses naming rules and must avoid reserved built-in namespaces. Supplying BIM-IT tools this way does not, on the published page, remove the built-in tools.
+- Plugin list, read, install, and uninstall methods are marked under development, with an instruction not to call them from production clients yet.
+- Full-history `thread/resume` and `thread/fork` responses are deprecated for paginated threads and emit `deprecationNotice`.
+- `features.unified_exec` leaves one-shot `exec_command` available even where managed requirements disable resumable processes.
+- WebSocket is not a production transport.
+
+**Assumptions.**
+
+- A dedicated `CODEX_HOME` for the Assistant process would keep that process off the employee’s everyday Codex `auth.json`, `config.toml`, and sessions. The variable is the documented home. The pages do not promise that a private home ignores cloud-delivered workspace requirements after ChatGPT login.
+- `history.persistence = "none"`, no `mcp_servers` entries, `web_search = "disabled"`, `features.shell_tool = false`, `features.multi_agent = false`, and `features.plugins = false` are the strongest published narrowing. They are not documented as an empty mode.
+- BIM-IT would refuse to call `thread/shellCommand`, `command/exec`, `process/spawn`, and `fs/*`. That is a host choice. It does not delete those methods from the server.
+
+**Unresolved for path B.**
+
+- Whether a locally installed BIM-IT build may embed app-server authentication. The page permits continued use by local or open-source apps and says commercial and hosted services have never been permitted. BIM-IT’s license status is still unresolved, so this permission is unresolved too.
+- Whether an Enterprise workspace that can sign in to Codex CLI can also sign in through `account/login/start` inside a third-party host. Product availability is verified. Embedding permission is not.
+- Whether any published configuration removes shell, one-shot exec, filesystem tools, network, MCP, apps, plugins, multi-agent, hooks, and Codex skills together, and leaves only host-executed tools. No such empty mode was found.
+- Whether `thread/start` itself can be ephemeral. Ephemeral is verified for `thread/fork` only.
+- Whether an unknown `clientInfo.name` blocks Enterprise use or only Compliance Logs attribution.
+- Which retention and admin-audit rules apply to prompts stored in an app-server rollout when the account is Enterprise.
+- The `planType` string an Enterprise seat returns. The examples on the page are `plus`, `pro`, and `business`.
+
+## Comparison with the GitHub Copilot adapter
+
+The accepted adapter is `GitHubCopilotAgentRuntime` in `CopilotClientMode.Empty`, with an isolated base directory, session store disabled, memory disabled, provider skills disabled, no Copilot-hosted MCP servers, and an allow-list of BIM-IT functions. The model cannot supply `instance_id` or `document_id`. Approval stays in the Revit pane. The adapter stores no BIM-IT token. ADR-0014 records this.
+
+| Boundary | Copilot empty mode | Path A, direct Responses | Path B, native Codex login |
+|---|---|---|---|
+| Who holds the credential | The GitHub user login. BIM-IT stores no token. | The Assistant, in the proposed DPAPI store. | Codex, in its home or memory. BIM-IT does not supply a token. |
+| What pays for inference | The Copilot plan already on the machine. | The ChatGPT plan, only with `chatgpt.tokens.use.direct`. Enterprise is unconfirmed. | Codex usage on the ChatGPT account. Enterprise Codex is a documented product. Some Enterprise agreements bill Codex in USD. This is not the SIWC grant. |
+| Tool admission | BIM-IT’s allow-list only. | BIM-IT function tools only, within the Responses preview limits. | Codex built-ins plus optional experimental dynamic tools. Partial disable flags exist. No empty mode was found. |
+| Skills | BIM-IT registry only. | Same registry, sent as instructions and `bimit_read_skill`. | Codex skill discovery and plugins, separate from the BIM-IT registry. |
+| Revit binding | Injected by the Assistant. | Same injection. | Not exclusive while shell, filesystem, or MCP remain available to the agent. |
+| Approval | Revit pane only. | Revit pane only. | Codex command, file, permission, and MCP approvals, plus optional auto-review, in addition to the Revit pane. |
+| Conversation state | In memory. New Chat resets the provider session. | In memory. `store: false`. No `previous_response_id`. | Persisted threads by default. `history.persistence = "none"` covers `history.jsonl` only. |
+| Protocol stability | Pinned `GitHub.Copilot.SDK` 1.0.21. | Public Responses API plus the published preview limits. | Schema taken from the installed Codex version. Experimental opt-in. Deprecation notices. WebSocket unsupported. |
+
+Path A can sit behind `IAssistantAgentRuntime` the way Copilot does. Path B is a second agent runtime. It keeps its own login, its own transcript, and its own approval prompts. Exclusive BIM-IT control of tool admission, Skills, instance binding, and trusted approval is not established for path B.
+
+## Questions still open
+
+No live sign-in, inference call, license change, or Admin Console edit is part of asking them.
+
+### For OpenAI
+
+1. Does ChatGPT Enterprise plan usage through Sign in with ChatGPT include `chatgpt.tokens.use.direct` and `POST /v1/responses`, or do the published Go, Plus, Pro, and Business lists exclude Enterprise?
+2. Does this public repository, which has no license, qualify as an open-source partner for the local Sign in with ChatGPT flow, or is the commercial interest form required?
+3. Which retention, training, Compliance API, and admin-audit rules apply to an Enterprise workspace’s Responses calls made with `store: false`?
+4. May a local third-party Windows product embed `account/login/start` with `type: "chatgpt"`, or does the statement that app-server authentication has never been permitted for commercial or hosted services apply to BIM-IT?
+5. Confirm that native Codex ChatGPT login does not waive Sign in with ChatGPT plan-usage eligibility, and that `chatgptAuthTokens` is not a supported substitute for that eligibility.
+6. Is there a supported, non-experimental configuration that disables shell, one-shot `exec_command`, filesystem tools, network, web search, MCP, apps, plugins, multi-agent, hooks, and Codex skills, and leaves only host-executed tools?
+7. Can `thread/start` be ephemeral, and does `history.persistence = "none"` keep the transcript out of `CODEX_HOME`?
+8. Does an unknown `clientInfo.name` block Enterprise Codex use, or only Compliance Logs attribution, and what does known-client registration require?
+9. On a token-based Enterprise agreement, is embedded app-server usage billed in USD to the workspace, and is that the employee’s authorized ChatGPT plan rather than a separate API bill?
+
+### For the tenant administrator
+
+Read the existing console. Change nothing.
+
+1. Under External access, is Sign in with ChatGPT identity allowed, and is there a separate Enterprise control for using the ChatGPT plan? Who can change it: a global admin, or a workspace owner?
+2. Can a member set an app usage limit on this Enterprise workspace?
+3. Is Codex Local enabled for members, and is Codex Cloud still off?
+4. Which billing model applies to Codex: included allowance, workspace credits, or token-based USD? What is the member limit and the reset?
+5. Do current requirements restrict `allowed_login_methods`, `allowed_chatgpt_workspaces`, sandbox mode, shell, MCP, or web search?
+6. Can members switch from the Enterprise workspace to a personal ChatGPT account on the same login?
+7. Are any seats guest or view-only, and does that block Codex Local as well as Codex Cloud?
+
 ## Options considered
 
 ### Option A: Leave OpenAI on the external MCP client
@@ -196,13 +307,21 @@ Disadvantages: the conversational product, Skills, and Assistant proposals stay 
 
 This option remains available. ADR-0034 is unchanged. It does not meet the Assistant provider direction.
 
-### Option B: Codex app-server as a second agent runtime
+### Option B: Codex app-server with a Sign in with ChatGPT token
 
-The SIWC access token is handed to Codex app-server. App-server owns tools, threads, and child agents.
+The path A access token is handed to app-server through the documented `env_key` setup or through experimental `chatgptAuthTokens`.
 
-Advantages: OpenAI documents that configuration for the same plan-usage token, including local thread resume with `store: false`.
+Advantages: OpenAI documents app-server as a consumer of a plan-usage token, including local thread resume with `store: false`.
 
-Disadvantages: app-server is a second agent runtime. It can run shell and MCP tools. Token renewal restarts it. Tool exposure and approval policy would sit in that runtime. That conflicts with ADR-0013 and ADR-0014.
+Disadvantages: this is still the unconfirmed Sign in with ChatGPT grant, plus a second agent runtime. Token renewal restarts app-server in the `env_key` setup. `chatgptAuthTokens` is experimental. Tool exposure and a Codex approval channel sit beside BIM-IT. This option is not native Codex login, and it is not a bypass of path A eligibility.
+
+### Option B2: Codex app-server with native ChatGPT login
+
+`account/login/start` uses `type: "chatgpt"`. Codex holds the credential. BIM-IT does not supply a Sign in with ChatGPT token.
+
+Advantages: Codex the product is documented for Enterprise accounts, with workspace model defaults, separate local and cloud controls, and employee ChatGPT billing rather than an API key the product creates.
+
+Disadvantages: commercial and hosted embedding of app-server authentication is stated as never permitted. The published tool surface is an agent harness, not an empty mode. Dynamic tools are experimental. Codex approvals are a second authority. Conversation state is stored by app-server unless a narrower setting is proven. Native login does not establish `chatgpt.tokens.use.direct` for path A. This option is not selected.
 
 ### Option C: Direct Responses API behind `IAssistantAgentRuntime`
 
@@ -220,7 +339,7 @@ Rejected for this provider. The product direction is the employee's ChatGPT plan
 
 Option C is proposed, and it is gated.
 
-The proposed provider is an Assistant-local adapter that implements `IAssistantAgentRuntime`. It uses the official Sign in with ChatGPT open-source/local flow and, when the grant includes `chatgpt.tokens.use.direct`, the public Responses API. It does not use Codex app-server. It does not read ChatGPT Desktop, Codex, or browser credential stores.
+The proposed provider is an Assistant-local adapter that implements `IAssistantAgentRuntime`. It uses the official Sign in with ChatGPT open-source/local flow and, when the grant includes `chatgpt.tokens.use.direct`, the public Responses API. It does not use Codex app-server, either with a supplied Sign in with ChatGPT token or with `account/login/start`. It does not read ChatGPT Desktop, Codex, or browser credential stores. Native Codex login stays a compared alternative. A refusal of Enterprise plan usage does not switch the provider to Codex, to an API key, or to a shared credential.
 
 GitHub Copilot remains the only selectable provider until this ADR is accepted, the feasibility gate has passed, and a later implementation slice is approved. The P3 UX dropdown redesign is in the plan and does not add a selectable provider.
 
@@ -269,7 +388,7 @@ The connection snapshot may carry the validated email, a plan-usage state, a mod
 ## Consequences
 
 - Publishing this ADR records a proposal and a blocker. It does not make ChatGPT selectable and it does not change tenant policy.
-- The feasibility gate can reject the provider before any product code exists. A rejection is a product result, not a prompt to add API billing.
+- The feasibility gate can reject the provider before any product code exists. A rejection is a product result. It does not switch the design to Codex native login, API-key billing, or a shared credential.
 - If the gate passes, the adapter still has to obey the preview limitations, including client-side conversation state and the supported tool forms.
 - One Windows user running two Revit sessions shares one host id and one refresh lock.
 - A second machine is a second host. Copying the credential directory between machines is out of scope.
@@ -285,3 +404,4 @@ The connection snapshot may carry the validated email, a plan-usage state, a mod
 - Sign in with ChatGPT: [overview](https://developers.openai.com/siwc), [quickstart](https://developers.openai.com/siwc/quickstart), [open-source overview](https://developers.openai.com/siwc/token-sharing-open-source), [registration and sign-in](https://developers.openai.com/siwc/token-sharing-open-source/sign-in), [accounts and sessions](https://developers.openai.com/siwc/token-sharing-open-source/profiles-and-sessions), [models and inference](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference), [token reference](https://developers.openai.com/siwc/token-sharing-open-source/token-reference), [errors and recovery](https://developers.openai.com/siwc/token-sharing-open-source/errors-and-recovery), [preview limitations](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations)
 - Help Center: [identity sign-in](https://help.openai.com/en/articles/20001410-sign-in-with-chatgpt), [plan usage](https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites), [Enterprise workspace settings](https://help.openai.com/en/articles/8411955-managing-workspace-settings-in-chatgpt-enterprise), [managed account access](https://help.openai.com/en/articles/20001067-data-access-for-your-managed-chatgpt-account), [data controls](https://help.openai.com/en/articles/7730893-data-controls-in-chatgpt), [model-training use](https://help.openai.com/en/articles/5722486-how-your-data-is-used-to-improve-model-performance), [chat and file retention](https://help.openai.com/en/articles/8983778-chat-and-file-retention-in-chatgpt)
 - Public discovery, retrieved 2026-12-11: `https://auth.openai.com/.well-known/openid-configuration`
+- Codex: [App Server](https://developers.openai.com/codex/app-server), [Using Codex with your ChatGPT plan](https://help.openai.com/en/articles/11369540-using-codex-with-your-chatgpt-plan), [configuration reference](https://learn.chatgpt.com/docs/config-file/config-reference), [managed configuration](https://learn.chatgpt.com/docs/enterprise/managed-configuration)

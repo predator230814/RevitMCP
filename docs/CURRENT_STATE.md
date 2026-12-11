@@ -4,7 +4,7 @@ _Last updated: 2026-12-11_
 
 ## Read this first (2026-12-11)
 
-**ChatGPT Enterprise as an Assistant provider (ADR-0036, Proposed).** Design only. Each employee would sign in with their own ChatGPT account and, when the grant allows it, use that plan through the Responses API inside the existing Assistant runtime. Public docs verify Enterprise identity sign-in. They do not confirm Enterprise plan usage. BIM-IT's qualification for the open-source plan-usage flow is also unconfirmed. GitHub Copilot remains the only selectable provider. No adapter, credential store, or live call is authorized. Proposal: [ADR-0036](adr/ADR-0036-chatgpt-enterprise-provider-architecture.md). Plan: [P3_CHATGPT_ENTERPRISE_PROVIDER.md](P3_CHATGPT_ENTERPRISE_PROVIDER.md).
+**ChatGPT Enterprise as an Assistant provider (ADR-0036, Proposed).** Design only. The Tech Lead accepted the original findings on draft PR #153 at `d3d70e3`. Each employee would sign in with their own ChatGPT account and, when the grant allows it, use that plan through the direct Responses API inside the existing Assistant runtime. Public docs verify Enterprise identity sign-in. They do not confirm Enterprise plan usage. BIM-IT's qualification for the open-source plan-usage flow is also unconfirmed. A later revision compares Codex App Server native ChatGPT login (`account/login/start`, type `chatgpt`). That login is not a bypass of Sign in with ChatGPT eligibility, and it is not selected. GitHub Copilot remains the only selectable provider. No adapter, credential store, or live call is authorized. Proposal: [ADR-0036](adr/ADR-0036-chatgpt-enterprise-provider-architecture.md). Plan: [P3_CHATGPT_ENTERPRISE_PROVIDER.md](P3_CHATGPT_ENTERPRISE_PROVIDER.md).
 
 ## Read this first (2026-12-10)
 
