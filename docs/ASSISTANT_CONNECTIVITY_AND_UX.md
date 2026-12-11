@@ -52,6 +52,8 @@ Product Owner, 2026-12-10: the provider dropdown in the message composer needs a
 
 This requirement does not change the provider set. GitHub Copilot stays the only selectable provider. OpenAI and Anthropic stay Coming soon on AI Providers, with no connect control and no simulated session. The redesign does not add a provider runtime, a transport, or an approval path.
 
+[ADR-0036](adr/ADR-0036-chatgpt-enterprise-provider-architecture.md) is a proposed Assistant provider that would add ChatGPT only after acceptance and a feasibility gate. Until that gate passes and a later slice is approved, the redesign still offers GitHub Copilot alone. The sequence is [P3_CHATGPT_ENTERPRISE_PROVIDER.md](P3_CHATGPT_ENTERPRISE_PROVIDER.md).
+
 ## Live validation (2026-12-08, P2A)
 
 The Product Owner completed all 15 live checks on Revit 2026.5 using Release `c187c92`, including a controlled Comments change to `P2A`, the approval card, and Undo. Functional validation passed. Visual quality was refined after that pass. The observations below are kept as recorded.
