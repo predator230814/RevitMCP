@@ -43,6 +43,13 @@ These later choices need Tech Lead review before implementation:
 - HTTP or a tunnel
 - treating an external client as connected without evidence from that client
 - the shape of the French Canadian catalog
+- the P3 composer provider dropdown below
+
+## P3 — composer provider dropdown
+
+Product Owner, 2026-12-10: the provider dropdown in the message composer needs a redesign. The current control is the native select `#provider` in `src/BimIt.Revit.Addin/Assistant/Ui/index.html`. Its alignment, padding, typography, and menu are not part of P2B.1.
+
+This requirement does not change the provider set. GitHub Copilot stays the only selectable provider. OpenAI and Anthropic stay Coming soon on AI Providers, with no connect control and no simulated session. The redesign does not add a provider runtime, a transport, or an approval path.
 
 ## Live validation (2026-12-08, P2A)
 

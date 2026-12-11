@@ -756,7 +756,31 @@ textarea {
 .connection-state[data-state="not_detected"] { color: var(--muted); font-weight: 500; }
 .connection-state[data-state="conflict"],
 .connection-state[data-state="failed"] { color: var(--error); }
-.mcp-action { margin-top: 8px; }
+.mcp-action {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  margin-top: 8px;
+  min-height: var(--control);
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.mcp-action:hover {
+  border-color: var(--accent);
+  background: var(--chip);
+}
+
 #mcp-change, #mcp-detail { overflow-wrap: anywhere; }
 
 .setup-steps {

@@ -379,6 +379,15 @@ public sealed class McpClientRegistrationTests : IDisposable
         Assert.Contains("Other settings on this server stay as they are.", page, StringComparison.Ordinal);
         Assert.Contains("data-state=\"registered\"]", css, StringComparison.Ordinal);
         Assert.DoesNotContain(".connection-state[data-state=\"registered\"] { color: var(--ok);", css, StringComparison.Ordinal);
+        Assert.Contains("app.css?rev=" + AssistantContent.AssetRevision, html, StringComparison.Ordinal);
+        Assert.Contains("app.js?rev=" + AssistantContent.AssetRevision, html, StringComparison.Ordinal);
+        Assert.Contains("assistant-markdown.js?rev=" + AssistantContent.AssetRevision, html, StringComparison.Ordinal);
+        var actionStart = css.IndexOf(".mcp-action {", StringComparison.Ordinal);
+        var actionEnd = css.IndexOf('}', actionStart);
+        var action = css[actionStart..actionEnd];
+        Assert.Contains("align-items: center", action, StringComparison.Ordinal);
+        Assert.Contains("justify-content: center", action, StringComparison.Ordinal);
+        Assert.Contains("line-height: 1", action, StringComparison.Ordinal);
     }
 
     private void AssertRejected(string original, string registration, string detail)
