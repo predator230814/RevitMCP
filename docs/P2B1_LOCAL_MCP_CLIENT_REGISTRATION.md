@@ -3,7 +3,7 @@
 - Status: Accepted work order for [ADR-0034](adr/ADR-0034-local-mcp-client-registration.md).
 - Date: 2026-12-10
 
-The contract is the ADR. This note is the implementation and the live check Dave runs after the pull request is ready.
+The contract is the ADR. This note is the implementation. The Product Owner ran the live check on 2026-12-10. The result is below and in [P2B1_LOCAL_MCP_REGISTRATION_VALIDATION.md](P2B1_LOCAL_MCP_REGISTRATION_VALIDATION.md).
 
 ## Contract
 
@@ -69,7 +69,17 @@ enabled = true
 8. Start ChatGPT Desktop with the same `CODEX_HOME`, restart it, and ask for the four P1 facts: active document, Revit version, active view, and selected element. The Assistant still does not say the client is connected.
 9. Remove `CODEX_HOME` when finished so later sessions use the everyday home again.
 
-Record the result beside the P1 note when it is run.
+## Live check result — 2026-12-10
+
+The Product Owner ran this check on Revit 2026.5, America/Toronto, against Release `63115ac` and a disposable `CODEX_HOME` only. The everyday Codex configuration was not the target, and its MCP settings were not removed. He removed the user `CODEX_HOME` variable when finished.
+
+- MCP Clients started at Not registered. Add server moved it to Registered.
+- A second register left no Add server button. The page did not report ChatGPT or Codex as connected.
+- Codex showed `bim-it_revit` enabled, with 26 tools and about 7,000 tokens.
+- The outdated-path step was skipped. No second `BimIt.Revit.Server.exe` was available.
+- Codex, using MCP `bim-it_revit`, returned the active document `525413_E_EG_dave.otis_détaché`, Revit 2026 (build 26.5.10.38), the active view `{3D - DAVE.OTIS}` (3D view, ID 5628269), and one selected element, `GÉNÉRATRICE`, category Tableaux/Baies, family `Tt_EQE_Distribution_Divers`, type `GÉNÉRATRICE`. Activity was about 9 seconds.
+
+This is the registration and representative read. It is not the outdated-path update, and it is not a write or approval pass. The full note is [P2B1_LOCAL_MCP_REGISTRATION_VALIDATION.md](P2B1_LOCAL_MCP_REGISTRATION_VALIDATION.md), beside [P1_CHATGPT_ENTERPRISE_STDIO_VALIDATION.md](P1_CHATGPT_ENTERPRISE_STDIO_VALIDATION.md).
 
 ## Acceptance
 

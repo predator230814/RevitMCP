@@ -4,7 +4,7 @@ _Last updated: 2026-12-10_
 
 ## Read this first (2026-12-10)
 
-**Local MCP registration (ADR-0034, Accepted 2026-12-10).** The Addin can register `bim-it_revit` in the user Codex `config.toml` after an explicit Add server or Update server action. An invalid `CODEX_HOME` fails closed. Quoted plugin keys and nested tables outside `bim-it_revit` are preserved. Invalid TOML and a conflicting `bim-it_revit` entry are left untouched. Registered is not a connection. Automated tests use sanitized fixtures only. The disposable-home live check is documented and has not been run. Plan: [P2B1_LOCAL_MCP_CLIENT_REGISTRATION.md](P2B1_LOCAL_MCP_CLIENT_REGISTRATION.md).
+**Local MCP registration (ADR-0034, Accepted 2026-12-10).** The Addin can register `bim-it_revit` in the user Codex `config.toml` after an explicit Add server or Update server action. An invalid `CODEX_HOME` fails closed. Quoted plugin keys and nested tables outside `bim-it_revit` are preserved. Invalid TOML and a conflicting `bim-it_revit` entry are left untouched. Registered is not a connection. Automated tests use sanitized fixtures only. On 2026-12-10 the Product Owner passed the disposable-home registration and a Codex read of the open model on Revit 2026.5, Release `63115ac`. The outdated-path step was skipped. He then removed the user `CODEX_HOME` variable. Record: [P2B1_LOCAL_MCP_REGISTRATION_VALIDATION.md](P2B1_LOCAL_MCP_REGISTRATION_VALIDATION.md). Plan: [P2B1_LOCAL_MCP_CLIENT_REGISTRATION.md](P2B1_LOCAL_MCP_CLIENT_REGISTRATION.md).
 
 ## Read this first (2026-12-08)
 
