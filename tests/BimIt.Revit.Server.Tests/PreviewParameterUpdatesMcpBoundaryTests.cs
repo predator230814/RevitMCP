@@ -74,7 +74,9 @@ public sealed class PreviewParameterUpdatesMcpBoundaryTests
     [Fact]
     public void Output_schema_has_explicit_ready_variants_and_closed_items()
     {
-        var variants = CreateProtocolTool().OutputSchema!.Value.GetProperty("oneOf").EnumerateArray().ToArray();
+        var output = CreateProtocolTool().OutputSchema!.Value;
+        Assert.Equal("object", output.GetProperty("type").GetString());
+        var variants = output.GetProperty("oneOf").EnumerateArray().ToArray();
         Assert.Equal(2, variants.Length);
 
         var notReady = Assert.Single(variants, shape =>

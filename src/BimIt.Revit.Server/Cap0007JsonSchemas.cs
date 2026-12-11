@@ -269,6 +269,7 @@ internal static class Cap0007JsonSchemas
     public static JsonElement Output { get; } = Parse(
         """
         {
+          "type": "object",
           "oneOf": [
             {
               "type": "object",
