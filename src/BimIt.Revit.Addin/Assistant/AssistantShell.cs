@@ -53,6 +53,8 @@ internal sealed class AssistantShell : IApprovalPresentationTarget, IApprovalDel
     private readonly GeneratedCSharpWriteEnablementStore _generatedWrite;
     private readonly McpClientRegistration _mcpClients = McpClientRegistration.ForHost(typeof(AssistantShell).Assembly.Location);
     private McpClientView _mcpClientView = McpClientView.NotRead();
+    private readonly ClaudeDesktopRegistration _claudeDesktop = ClaudeDesktopRegistration.ForHost(typeof(AssistantShell).Assembly.Location);
+    private ClaudeDesktopView _claudeDesktopView = ClaudeDesktopView.NotRead();
     private string? _generatedWriteError;
     private readonly ControlledWriteOutcomeLog _outcomes = new();
     private readonly ControlledWriteOutcomeSender _outcomeSender;
@@ -287,6 +289,7 @@ internal sealed class AssistantShell : IApprovalPresentationTarget, IApprovalDel
         {
             case AssistantPageIntent.PageReady:
                 PublishMcpClients(_mcpClients.Inspect);
+                PublishClaudeDesktop(_claudeDesktop.Inspect);
                 break;
             case AssistantPageIntent.RunQuickAction:
                 DismissTerminalGeneratedWriteCard();
@@ -374,6 +377,14 @@ internal sealed class AssistantShell : IApprovalPresentationTarget, IApprovalDel
                     _ => _mcpClients.Inspect,
                 });
                 break;
+            case AssistantPageIntent.ClaudeDesktop:
+                PublishClaudeDesktop(parsed.Action switch
+                {
+                    "register" => _claudeDesktop.Register,
+                    "update" => () => _claudeDesktop.Update(_claudeDesktopView),
+                    _ => _claudeDesktop.Inspect,
+                });
+                break;
         }
     }
 
@@ -386,6 +397,25 @@ internal sealed class AssistantShell : IApprovalPresentationTarget, IApprovalDel
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _mcpClientView = new McpClientView
+            {
+                Registration = "failed",
+                Detail = "file_locked",
+                Connection = "unknown",
+            };
+        }
+
+        PostSnapshot();
+    }
+
+    private void PublishClaudeDesktop(Func<ClaudeDesktopView> read)
+    {
+        try
+        {
+            _claudeDesktopView = read();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _claudeDesktopView = new ClaudeDesktopView
             {
                 Registration = "failed",
                 Detail = "file_locked",
@@ -1397,6 +1427,7 @@ internal sealed class AssistantShell : IApprovalPresentationTarget, IApprovalDel
         }
 
         snapshot["mcpClients"] = _mcpClientView.ToSnapshot();
+        snapshot["claudeDesktop"] = _claudeDesktopView.ToSnapshot();
         snapshot["settings"] = SettingsSnapshot();
 
         return JsonSerializer.Serialize(snapshot);

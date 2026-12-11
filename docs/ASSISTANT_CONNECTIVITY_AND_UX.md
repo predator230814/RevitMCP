@@ -5,6 +5,7 @@
 - P1 record: [P1_CHATGPT_ENTERPRISE_STDIO_VALIDATION.md](P1_CHATGPT_ENTERPRISE_STDIO_VALIDATION.md)
 - Architecture: [ADR-0013](adr/ADR-0013-bim-it-assistant-local-architecture.md), [ADR-0014](adr/ADR-0014-provider-neutral-assistant-agent-runtime.md)
 - P2B.1: [ADR-0034](adr/ADR-0034-local-mcp-client-registration.md), accepted 2026-12-10. Plan: [P2B1_LOCAL_MCP_CLIENT_REGISTRATION.md](P2B1_LOCAL_MCP_CLIENT_REGISTRATION.md).
+- P2B.2: [ADR-0035](adr/ADR-0035-claude-desktop-mcp-registration.md), accepted 2026-12-11. Plan: [P2B2_CLAUDE_DESKTOP_MCP_REGISTRATION.md](P2B2_CLAUDE_DESKTOP_MCP_REGISTRATION.md). Implemented. Live check: [P2B2_CLAUDE_DESKTOP_MCP_REGISTRATION_VALIDATION.md](P2B2_CLAUDE_DESKTOP_MCP_REGISTRATION_VALIDATION.md).
 
 ## Direction
 

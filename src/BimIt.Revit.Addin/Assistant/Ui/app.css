@@ -781,7 +781,7 @@ textarea {
   background: var(--chip);
 }
 
-#mcp-change, #mcp-detail { overflow-wrap: anywhere; }
+#mcp-change, #mcp-detail, #claude-change, #claude-detail { overflow-wrap: anywhere; }
 
 .setup-steps {
   margin: 8px 0;
