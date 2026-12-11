@@ -24,6 +24,7 @@ internal enum AssistantPageIntent
     SelectProvider,
     SetGeneratedWriteEnabled,
     McpClients,
+    ClaudeDesktop,
 }
 
 internal readonly record struct AssistantPageParse(bool Accepted, AssistantPageIntent Intent, string? Action, string? Text, string Reason)
@@ -105,6 +106,7 @@ internal static class AssistantPageMessages
                 "selectProvider" => ParseProvider(message.Action),
                 "setGeneratedWriteEnabled" => ParseGeneratedWrite(message),
                 "mcpClients" => ParseMcpClients(message),
+                "claudeDesktop" => ParseClaudeDesktop(message),
                 _ => AssistantPageParse.Reject("unknown"),
             };
         }
@@ -226,6 +228,24 @@ internal static class AssistantPageMessages
         }
 
         return AssistantPageParse.Accept(AssistantPageIntent.McpClients, message.Action);
+    }
+
+    /// <summary>
+    /// Claude Desktop card. An action only. No path, command, or enabled flag.
+    /// </summary>
+    private static AssistantPageParse ParseClaudeDesktop(Envelope message)
+    {
+        if (message.Text is not null || message.Enabled is not null)
+        {
+            return AssistantPageParse.Reject("claude-desktop");
+        }
+
+        if (message.Action is null || !McpClientActions.Contains(message.Action, StringComparer.Ordinal))
+        {
+            return AssistantPageParse.Reject("claude-desktop");
+        }
+
+        return AssistantPageParse.Accept(AssistantPageIntent.ClaudeDesktop, message.Action);
     }
 
     private static AssistantPageParse ParseGeneratedWrite(Envelope message)

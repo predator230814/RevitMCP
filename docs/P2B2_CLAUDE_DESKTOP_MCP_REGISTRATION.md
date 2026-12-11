@@ -1,16 +1,17 @@
 # P2B.2 Claude Desktop MCP registration
 
-- Status: Proposed work order for [ADR-0035](adr/ADR-0035-claude-desktop-mcp-registration.md).
+- Status: Accepted work order for [ADR-0035](adr/ADR-0035-claude-desktop-mcp-registration.md).
 - Date: 2026-12-10
+- Accepted: 2026-12-11
 
-The contract is the ADR. This note is the implementation plan. It is not an implementation. Do not run the live check while the ADR is only proposed.
+The contract is the ADR. The Tech Lead approved this plan at `7d43f4d`. The Product Owner accepted it on 2026-12-11. The implementation follows this note, including the path, quit, and residual-race refinements recorded in the ADR. The live check below is for the Product Owner. It was not run as part of the implementation.
 
 ## Contract
 
 - Canonical id: `bim-it_revit`, the existing `CodexUserConfig.ServerId`.
 - Native JSON edit in the Addin. No Claude CLI and no new NuGet package. The parser is `System.Text.Json`. The editor does not reserialize the file.
 - The splice helper is `JsonUserConfig`. It takes the parent property name and the server id. `ClaudeDesktopRegistration` owns the path rule and the allowed keys. No client registry and no merge with the Codex state machine.
-- File: the one resolved `claude_desktop_config.json` from ADR-0035. If two candidates exist, fail closed with `claude_config_ambiguous`. If none exist, create the file only when the Claude-Data package directory or `%APPDATA%\Claude` already exists, in that order. Do not create those directories.
+- File: the one resolved `claude_desktop_config.json` from ADR-0035. A Claude-Data package directory is the active root, and a stale pre-migration file beside it is ignored. Without that directory, use the package cache only when the MSIX package is installed and no roaming config file makes the location uncertain. Use `%APPDATA%\Claude` only when `claude-desktop.exe` is present, that directory already exists, and the MSIX package directory does not. Any other leftover fails closed with `claude_config_ambiguous`. Do not create the data directories.
 - Modify only `mcpServers.bim-it_revit` in that file. Do not touch `config.json`, `mcp-user-tool-toggles.json`, `~/.claude.json`, `~/.claude\settings.json`, a project `.mcp.json`, Codex `config.toml`, or an enterprise policy file.
 - Preserve unrelated JSON. `coworkUserFilesPath`, `preferences`, other servers, key order, whitespace, and the file's newline stay. Invalid JSON, a comment, a trailing comma, a duplicate key, and an ambiguous `bim-it_revit` object are left untouched.
 - `register` is idempotent. Opening Settings does not write. `register` and `update` require the Claude card's button.
@@ -18,7 +19,7 @@ The contract is the ADR. This note is the implementation plan. It is not an impl
 - Do not replace a conflicting entry. Do not re-enable a disabled server. `enabled: false` and `disabled: true` are disabled. Do not write `enabled: true` on create.
 - A new member is `command` plus `args: []`. No `type`, `env`, `cwd`, `enabled`, or `disabled`.
 - An existing object may contain only `command`, empty or omitted `args`, omitted or `stdio` `type`, omitted or true `enabled`, and omitted or false `disabled`. Any other key, including `env`, `cwd`, and `url`, is a conflict.
-- Malformed input, a concurrent change, a lock, or a failed write leaves the existing file unchanged. Replacement uses `McpConfigFile`. The remaining race in ADR-0034 is not claimed closed. The ceiling is 256 KiB.
+- Malformed input, a concurrent change, a lock, or a failed write leaves the existing file unchanged. Replacement uses `McpConfigFile`. The exclusive lock is released before `File.Replace`. Another writer in that gap can lose, and the read-back does not restore the loser. That residual race from ADR-0034 is documented and not closed. The ceiling is 256 KiB.
 - The executable path comes from `McpServerExecutable.Resolve`. The shared apostrophe check stays. The WebView and the model send an action only.
 - Registered means the user entry was read back, or was already correct. It is not a live connection.
 - Keep the P2A visual identity, the ChatGPT card, and a manual fallback.
@@ -35,7 +36,7 @@ Registration states: `not_configured`, `configured`, `outdated`, `disabled`, `co
 
 New detail sentences, in the same voice as the existing ones:
 
-- `claude_config_ambiguous`: "More than one Claude Desktop configuration file was found. None was changed."
+- `claude_config_ambiguous`: "Claude Desktop's configuration file could not be identified. None was changed."
 - `claude_home_missing`: "Claude Desktop has no configuration file yet. BIM-IT did not create its data folder."
 - `cwd`: "The bim-it_revit entry has a working directory. It was not changed."
 - `transport`: "The bim-it_revit entry is not a local command. It was not changed."
@@ -49,6 +50,7 @@ One card, after the ChatGPT card. The mark is the inline Claude SVG already used
 - Title: Claude Desktop.
 - Lead: One registration for Chat and for local Code sessions in Claude Desktop. claude.ai cannot launch this executable.
 - Evidence: BIM-IT does not report Claude as connected.
+- Quit, outside the collapsed steps: Quit Claude Desktop completely before you add or update this server. BIM-IT will not close it. The product does not terminate the app.
 - Presence label: Claude Desktop. Values stay Installed and Not found.
 - Manual summary: Manual setup steps.
 - Step 1: Open Settings. In the current layout, choose Desktop app, Manage next to Extensions, then Local MCP servers. In the older layout, choose Developer, then Edit Config.
@@ -64,14 +66,14 @@ Strings that are fixed copy use `data-copy` keys under `connections.claude`. Str
 
 ## Work
 
-1. Add `JsonUserConfig` and `ClaudeDesktopRegistration` in the Addin. Tests use sanitized fixture strings and a temporary directory. They do not read `%LOCALAPPDATA%\Claude-Data`, `%APPDATA%\Claude`, `%USERPROFILE%\.claude.json`, or `%USERPROFILE%\.codex`. Cover a file shaped like the verified Desktop file (`coworkUserFilesPath`, a `preferences` object, no `mcpServers`), a file that already has another server, the idempotent match, a command-only update, preservation of a neighboring server and of `preferences` bytes, rejection of a conflicting command, `enabled: false`, `disabled: true`, `env`, non-empty args, `url`, `cwd`, a duplicate key, a second server that launches `BimIt.Revit.Server.exe`, an update that does not match the shown change, two candidate files, a missing data directory that is not created, a lock, a byte change between read and replace, and a create that does not overwrite an existing file.
+1. Add `JsonUserConfig` and `ClaudeDesktopRegistration` in the Addin. Tests use sanitized fixture strings and a temporary directory. They do not call `ForHost` and they do not read `%LOCALAPPDATA%\Claude-Data`, `%APPDATA%\Claude`, `%USERPROFILE%\.claude.json`, or `%USERPROFILE%\.codex`. Cover a file shaped like the verified Desktop file (`coworkUserFilesPath`, a `preferences` object, no `mcpServers`), a file that already has another server, the idempotent match, a command-only update, preservation of a neighboring server and of `preferences` bytes, rejection of a conflicting command, `enabled: false`, `disabled: true`, `env`, non-empty args, `url`, `cwd`, a duplicate key, a second server that launches `BimIt.Revit.Server.exe`, an update that does not match the shown change, a stale roaming file ignored beside a Claude-Data directory, an MSIX install that does not adopt a pre-migration file, a package cache used only when no roaming file makes it uncertain, a classic install that writes only the roaming file, an uncorrelated leftover, a missing data directory that is not created, a lock, a byte change before replace, and a create that does not overwrite an existing file.
 2. Add the `claudeDesktop` message beside `mcpClients`. Parser tests reject a path and a command. Existing `mcpClients` tests stay green, including rejection of unknown members.
 3. Add the Claude card only. Keep the logo, dark pane, hidden composer, AI Providers, OpenAI mark, Claude mark on the provider row, ChatGPT card, and existing `data-copy` keys. `Registered` is not the green Ready color. Paths break only after slashes.
 4. Build the Addin and run the Addin tests with `C:\Program Files\dotnet\dotnet.exe`. Do not start Revit in CI. Do not start Claude Desktop in CI.
 
 ## Validation plan
 
-Do not run this plan as part of publishing the ADR. Automated tests in the implementation use fixtures only.
+Automated tests use fixtures only. The live check is separate and has not been run.
 
 ### Automatic
 
@@ -79,10 +81,10 @@ The work list above is the automatic gate. A test that opens the real `claude_de
 
 ### Live check for Dave
 
-This check writes the real Desktop file. Anthropic does not document an override that redirects `claude_desktop_config.json` the way `CODEX_HOME` redirects Codex. `CLAUDE_CONFIG_DIR` is not that override. The implementation must not perform this check.
+This check writes the real Desktop file. Anthropic does not document an override that redirects `claude_desktop_config.json` the way `CODEX_HOME` redirects Codex. `CLAUDE_CONFIG_DIR` is not that override. The implementation does not perform this check. It has not been run.
 
-1. Quit Claude Desktop.
-2. Copy the resolved `claude_desktop_config.json` to a folder outside Claude-Data. On the machine checked for this ADR, that file is `C:\Users\DAVE.OTIS\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\claude_desktop_config.json`. Record its hash, and the hashes of `%USERPROFILE%\.claude.json` and `%USERPROFILE%\.codex\config.toml`. The product does not write a backup into the Claude data folder.
+1. Quit Claude Desktop completely. BIM-IT will not close it.
+2. Copy the resolved `claude_desktop_config.json` to a folder outside Claude-Data. On the install checked for this ADR, that file is `%LOCALAPPDATA%\Claude-Data\Claude_pzs8sxrjxfjjc\claude_desktop_config.json`, with the package-family directory matched without regard to case. Record its hash, and the hashes of `%USERPROFILE%\.claude.json` and `%USERPROFILE%\.codex\config.toml`. The product does not write a backup into the Claude data folder.
 3. Start Revit with this Addin build. Open Assistant, Settings, Connections, MCP Clients.
 4. Expect the Claude card at Not registered when `bim-it_revit` is absent. Expect the ChatGPT card's registration to be unchanged. Presence may say Installed, because the probe looks for `claude-desktop.exe`, not at the JSON entry.
 5. Click Add server on the Claude card. Expect Registered. Open the Desktop JSON and confirm `mcpServers.bim-it_revit` with the resolved command and an empty `args` array. Confirm `coworkUserFilesPath`, `preferences`, and any other server are unchanged. Confirm `.claude.json` and the Codex file still have the hashes from step 2.
@@ -99,7 +101,7 @@ After the check, the person may restore the copied JSON if the `bim-it_revit` en
 - A second `register` on a matching entry does not change the file and still reports registered.
 - A disabled `bim-it_revit`, a foreign command on that id, an extra key, and a second object that already launches `BimIt.Revit.Server.exe` produce no write.
 - An outdated path is unchanged until the explicit update, and that update shows the intended command.
-- Two candidate config files, and a missing data directory, produce no write and no new directory.
+- An uncertain location, a stale pre-migration file that is not the active file, and a missing data directory produce no write and no new directory.
 - Unsupported syntax, a lock, and a file that changed before replacement leave the original bytes in place.
 - `preferences` and `coworkUserFilesPath` from a fixture shaped like the verified file survive a register byte for byte.
 - The Codex message, the Codex file, and the ChatGPT card behave as they do under ADR-0034.

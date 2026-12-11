@@ -1,8 +1,11 @@
 # ADR-0035: Local STDIO registration for Claude Desktop
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-10
+- Accepted: 2026-12-11
 - Plan: [P2B2_CLAUDE_DESKTOP_MCP_REGISTRATION.md](../P2B2_CLAUDE_DESKTOP_MCP_REGISTRATION.md)
+
+The Tech Lead approved the proposal at `7d43f4d`. The Product Owner accepted it on 2026-12-11 with four refinements, which this record includes. The active file is chosen only when installation evidence supports that candidate, so a stale pre-migration file is not treated as current. Docs and fixtures do not name a person's profile path. The card tells the person to quit Claude Desktop completely before Add server or Update server, and the product does not close the app. The residual replacement race from ADR-0034 stays open. Enterprise policy, standalone Claude Code configuration, and project configuration stay untouched.
 
 ## Context
 
@@ -38,11 +41,9 @@ Read only. No Claude, Codex, or policy file was written.
 
 The installed app is the MSIX package `Claude` version `18.35363.2.0`, family name `Claude_pzs8sxrjxfjjc`. The Desktop executable is `%LOCALAPPDATA%\Microsoft\WindowsApps\claude-desktop.exe`. `CLAUDE_CONFIG_DIR` is unset.
 
-The file the app is using:
+The file the app was using is `claude_desktop_config.json` in the package-family directory under `%LOCALAPPDATA%\Claude-Data`. On that machine the directory name matched `Claude_pzs8sxrjxfjjc` without regard to case.
 
-`C:\Users\DAVE.OTIS\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\claude_desktop_config.json`
-
-It is 4481 bytes, UTF-8, no BOM, and LF line endings. It is strict JSON. The top-level keys are `coworkUserFilesPath` and `preferences`. There is no `mcpServers` member. The folder's `README.txt`, written by the app, says this folder holds Claude's settings and that older files may remain in `%APPDATA%\Claude`.
+That file was 4481 bytes, UTF-8, no BOM, and LF line endings. It is strict JSON. The top-level keys were `coworkUserFilesPath` and `preferences`. There was no `mcpServers` member. The folder's `README.txt`, written by the app, says this folder holds Claude's settings and that older files may remain in `%APPDATA%\Claude`.
 
 Also present, and not write targets:
 
@@ -75,7 +76,7 @@ Anthropic's HIPAA setup page says the Desktop data folder on Windows is `%APPDAT
 
 The MCP project's "Connect to local MCP servers" guide, spec pages dated 2025-11-25 and 2026-07-28, says the Windows file is `%APPDATA%\Claude\claude_desktop_config.json` and shows `mcpServers` with `command` and `args`. Windows paths in that example escape backslashes.
 
-These sources conflict on the Windows directory. The running app on this machine resolves the conflict: version `18.35363.2.0` stores the file under `%LOCALAPPDATA%\Claude-Data\claude_pzs8sxrjxfjjc\`. Writing the MCP guide's path would create a file this install does not read, and the page would report registered for a server Desktop never starts. This decision follows the file the installed app uses, and it fails closed when more than one candidate exists.
+These sources conflict on the Windows directory. The running app on the machine checked for this ADR resolves the conflict for that install: version `18.35363.2.0` stores the file under `%LOCALAPPDATA%\Claude-Data`, in the package-family directory. Writing the MCP guide's path on that install would create a file Desktop does not read, and the page would report registered for a server Desktop never starts. This decision uses a candidate only when installation evidence identifies it. When the active file is uncertain, it fails closed and writes nothing.
 
 The official examples do not define `enabled` or `disabled`. A feature request for an `enabled` flag remains a request, not a schema. This decision still treats `enabled: false` and `disabled: true` as a disabled server so a later or hand-written flag is not deleted.
 
@@ -107,7 +108,7 @@ Disadvantages: the path has to be resolved, because the published directories di
 
 ## Decision
 
-Option D is the proposed decision. It is not an implementation, and it does not change ADR-0034.
+Option D is the accepted decision. It does not change ADR-0034.
 
 The editor is `System.Text.Json`, which the Addin already uses. No JSON package is added. The editor parses and validates the document. It does not reserialize it. An update replaces the `command` string's source span. A new member is inserted into the original text. The original and the candidate are both validated, including duplicate keys, before any write. If either check fails, the destination is unchanged.
 
@@ -119,25 +120,29 @@ The canonical id remains `CodexUserConfig.ServerId`, `bim-it_revit`. The executa
 
 ### Which file
 
-The only file this decision may create or modify is `claude_desktop_config.json` in exactly one of these locations. The package family is Anthropic's published family `Claude_pzs8sxrjxfjjc`, matched without case sensitivity.
+The only file this decision may create or modify is `claude_desktop_config.json`. The package family is Anthropic's published family `Claude_pzs8sxrjxfjjc`. Directory checks use that name and succeed when Windows matches it without regard to case. A file is active only when the install evidence below identifies it. A leftover file is not chosen because it is the only file on disk.
 
-1. `%LOCALAPPDATA%\Claude-Data\claude_pzs8sxrjxfjjc\claude_desktop_config.json`
-2. `%APPDATA%\Claude\claude_desktop_config.json`
-3. `%LOCALAPPDATA%\Packages\Claude_pzs8sxrjxfjjc\LocalCache\Roaming\Claude\claude_desktop_config.json`
+The candidates are:
 
-If more than one of those files exists, the operation fails closed with `claude_config_ambiguous`. It reads nothing further for a write and does not choose one.
+1. `%LOCALAPPDATA%\Claude-Data\Claude_pzs8sxrjxfjjc\claude_desktop_config.json`
+2. `%LOCALAPPDATA%\Packages\Claude_pzs8sxrjxfjjc\LocalCache\Roaming\Claude\claude_desktop_config.json`
+3. `%APPDATA%\Claude\claude_desktop_config.json`
 
-If exactly one file exists, that file is the file.
+Resolution:
 
-If none of the files exist:
-
-- When the directory `%LOCALAPPDATA%\Claude-Data\claude_pzs8sxrjxfjjc` already exists, an explicit register may create the JSON file there.
-- Otherwise, when the directory `%APPDATA%\Claude` already exists, an explicit register may create the JSON file there.
+- When the directory `%LOCALAPPDATA%\Claude-Data\Claude_pzs8sxrjxfjjc` exists, that directory is the current data root. Its `claude_desktop_config.json` is the active file, whether or not the file exists yet. A file under `%APPDATA%\Claude` or under the package `LocalCache` is ignored. It is not a second candidate and it is not written. An explicit register may create the JSON file inside the existing Claude-Data directory.
+- Otherwise, when the MSIX package directory `%LOCALAPPDATA%\Packages\Claude_pzs8sxrjxfjjc` exists and `%APPDATA%\Claude\claude_desktop_config.json` also exists, the result is `claude_config_ambiguous`. The pre-migration file is not treated as active. Nothing is written.
+- Otherwise, when that package directory exists and the package `LocalCache\Roaming\Claude` directory exists, the cache file is the active file. An explicit register may create it when the directory exists and the file does not.
+- Otherwise, when that package directory exists and neither the roaming file nor the cache directory exists, the result is `claude_home_missing`. The operation does not create the cache directory or `%APPDATA%\Claude`.
+- Otherwise, when `%LOCALAPPDATA%\Microsoft\WindowsApps\claude-desktop.exe` exists and the directory `%APPDATA%\Claude` exists, that is a classic install. The roaming file is the active file. An explicit register may create it when the directory exists and the file does not.
+- Otherwise, when a roaming file, a cache file, the roaming directory, or the cache directory exists without the evidence above, the result is `claude_config_ambiguous`. An uncorrelated leftover is not written.
 - Otherwise the result is `claude_home_missing`. The operation does not create `%LOCALAPPDATA%\Claude-Data`, `%APPDATA%\Claude`, or the package `LocalCache` directory.
 
-Inspect and refresh never create a file or a directory. `Claude-3p`, `%USERPROFILE%\.claude.json`, `%USERPROFILE%\.claude\`, a project `.mcp.json`, `config.json`, `mcp-user-tool-toggles.json`, log files, and every managed-settings path stay unread for writes and are never modified. Registry policy under `SOFTWARE\Policies\Claude` and `SOFTWARE\Policies\ClaudeCode` is not read or written.
+`claude_config_ambiguous` means the active file could not be identified. The detail sentence is: "Claude Desktop's configuration file could not be identified. None was changed." A stale file beside a Claude-Data package directory does not produce that sentence, because the active file is known.
 
-There is no documented Desktop equivalent of `CODEX_HOME`. `CLAUDE_CONFIG_DIR` redirects Claude Code's home. This decision does not honor it and does not point a test at the real Desktop file.
+Inspect and refresh never create a file or a directory. `Claude-3p`, `%USERPROFILE%\.claude.json`, `%USERPROFILE%\.claude\`, a project `.mcp.json`, `config.json`, `mcp-user-tool-toggles.json`, log files, and every managed-settings path stay unread for writes and are never modified. Registry policy under `SOFTWARE\Policies\Claude` and `SOFTWARE\Policies\ClaudeCode` is not read or written. Standalone Claude Code configuration and project configuration stay untouched.
+
+There is no documented Desktop equivalent of `CODEX_HOME`. `CLAUDE_CONFIG_DIR` redirects Claude Code's home. This decision does not honor it and does not point a test at the real Desktop file. Tests use temporary directories and sanitized fixtures. They do not name a person's profile path.
 
 ### The only entry
 
@@ -177,9 +182,9 @@ No write in these cases:
 - The root value is not one JSON object, the file has a comment, a trailing comma, a duplicate key, or bytes that are not UTF-8.
 - The file is larger than 256 KiB, locked, or changed since it was read.
 - The executable does not resolve, or the resolved file name is not `BimIt.Revit.Server.exe`.
-- More than one candidate file exists, or no existing directory is eligible for create.
+- The active file cannot be identified, or no existing directory is eligible for create.
 
-Those cases use the manual fallback. The fallback shows the resolved executable path, the JSON string block, and the one config path when the location is known. When two files exist, it says that none was changed. claude.ai cannot launch the executable.
+Those cases use the manual fallback. The fallback shows the resolved executable path, the JSON string block, and the one config path when the location is known. When the location is uncertain, the config path is not shown and the detail sentence says that none was changed. claude.ai cannot launch the executable.
 
 Absence of `bim-it_revit` is not a disabled state. The official file has no reliable off switch, and the toggles file is a different document. The next explicit Add server may insert the member. A disable flag that is stored only outside `claude_desktop_config.json` is not visible here. This decision does not hunt for it.
 
@@ -187,7 +192,7 @@ Absence of `bim-it_revit` is not a disabled state. The official file has no reli
 
 The editor snapshots the file bytes and edits that snapshot. It does not replace the file when the edited bytes equal the snapshot.
 
-Replacement and create use the existing `McpConfigFile` exclusive lock, temporary file, `File.Replace`, and read-back. The remaining race after the lock is released is the one ADR-0034 records. It is not closed. Registered is reported only when the read-back bytes are the intended file, or when the existing member already matched and nothing was written.
+Replacement and create use the existing `McpConfigFile` exclusive lock, temporary file, `File.Replace`, and read-back. The exclusive lock is released before `File.Replace`. NTFS readers see the old file or the new file. Another writer in that gap can lose. The read-back refuses registered unless the bytes match, and it does not restore the loser. That residual race is the one ADR-0034 records. Acceptance of this decision keeps it. It is not closed. Registered is reported only when the read-back bytes are the intended file, or when the existing member already matched and nothing was written.
 
 A locked file and a file that changed before the lock is taken are left untouched. Temporary files are removed. There is no backup copy inside the Claude data folder.
 
@@ -203,6 +208,7 @@ The P2A pane stays. The ChatGPT and Codex card stays, including its registration
 - A presence line says Installed or Not found. Presence is `claude-desktop.exe` under WindowsApps, or the package family directory. It is not the `claude` CLI on `PATH`.
 - The registration line uses the existing state words. Registered is not the green Ready color.
 - The button uses the existing `mcp-action` class and the existing Add server and Update server labels. It is a separate button. The ChatGPT button is not retargeted.
+- A line above the button, outside the collapsed steps, says: "Quit Claude Desktop completely before you add or update this server. BIM-IT will not close it." The product does not terminate Claude Desktop.
 - Manual steps stay collapsible. They name Settings → Desktop app → Extensions → Local MCP servers, and the older Settings → Developer → Edit Config path. They say to quit Claude Desktop completely and open it again. A path breaks only after slashes.
 
 The clients introduction states that the page does not show ChatGPT, Codex, or Claude as connected.
@@ -224,7 +230,7 @@ An SSH or cloud Code session is not the local session this card registers. WSL i
 - One explicit registration can serve Claude Desktop Chat and a local Code session. It does not serve the standalone CLI, an IDE extension, claude.ai, or a cloud Cowork session.
 - The Addin gains a JSON splice editor and a Claude registration type. It does not gain an Anthropic package, a CLI dependency, or an MCPB package.
 - The Codex TOML editor, its tests, and its card stay. The shared executable resolver stays strict about apostrophes.
-- A trusted allowlist, an organization switch, or a second copy of the JSON file can still hide or block the server. An ambiguous pair of files produces no write.
+- A trusted allowlist or an organization switch can still hide or block the server. An uncertain location produces no write. A stale pre-migration file next to the current Claude-Data directory is not the active file and is not written.
 - The server implementation name, tool list, Bridge, approval, and the GitHub Copilot adapter are unchanged.
 
 ## References
