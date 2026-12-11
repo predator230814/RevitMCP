@@ -4,7 +4,7 @@
 - Date: 2026-12-10
 - Accepted: 2026-12-11
 
-The contract is the ADR. The Tech Lead approved this plan at `7d43f4d`. The Product Owner accepted it on 2026-12-11. The implementation follows this note, including the path, quit, and residual-race refinements recorded in the ADR. The live check below is for the Product Owner. It was not run as part of the implementation.
+The contract is the ADR. The Tech Lead approved this plan at `7d43f4d`. The Product Owner accepted it on 2026-12-11. The implementation follows this note, including the path, quit, and residual-race refinements recorded in the ADR. The Product Owner ran the live check on 2026-12-11. The result is below and in [P2B2_CLAUDE_DESKTOP_MCP_REGISTRATION_VALIDATION.md](P2B2_CLAUDE_DESKTOP_MCP_REGISTRATION_VALIDATION.md).
 
 ## Contract
 
@@ -73,7 +73,7 @@ Strings that are fixed copy use `data-copy` keys under `connections.claude`. Str
 
 ## Validation plan
 
-Automated tests use fixtures only. The live check is separate and has not been run.
+Automated tests use fixtures only. The live check is separate. The Product Owner ran it on 2026-12-11.
 
 ### Automatic
 
@@ -81,7 +81,7 @@ The work list above is the automatic gate. A test that opens the real `claude_de
 
 ### Live check for Dave
 
-This check writes the real Desktop file. Anthropic does not document an override that redirects `claude_desktop_config.json` the way `CODEX_HOME` redirects Codex. `CLAUDE_CONFIG_DIR` is not that override. The implementation does not perform this check. It has not been run.
+This check writes the real Desktop file. Anthropic does not document an override that redirects `claude_desktop_config.json` the way `CODEX_HOME` redirects Codex. `CLAUDE_CONFIG_DIR` is not that override. The implementation does not perform this check. The Product Owner ran it on 2026-12-11. The recorded result is below.
 
 1. Quit Claude Desktop completely. BIM-IT will not close it.
 2. Copy the resolved `claude_desktop_config.json` to a folder outside Claude-Data. On the install checked for this ADR, that file is `%LOCALAPPDATA%\Claude-Data\Claude_pzs8sxrjxfjjc\claude_desktop_config.json`, with the package-family directory matched without regard to case. Record its hash, and the hashes of `%USERPROFILE%\.claude.json` and `%USERPROFILE%\.codex\config.toml`. The product does not write a backup into the Claude data folder.
@@ -94,6 +94,16 @@ This check writes the real Desktop file. Anthropic does not document an override
 9. Visual check, including the Add server button deferred from P2B.1: the Claude card shows the original Claude mark, and both the Claude button and the ChatGPT button use the same centered Add server or Update server label. No new button chrome.
 
 After the check, the person may restore the copied JSON if the `bim-it_revit` entry should not remain. Restoring is a manual file copy. The product does not delete the entry.
+
+## Live check result — 2026-12-11
+
+The Product Owner ran this check on Revit 2026.5, America/Toronto. Claude Desktop updated to 19.9903.1 during the check. Revit already showed Registered. The local Code client discarded `tools/list` because `revit_preview_parameter_updates` omitted `"type": "object"` on its `outputSchema`. The first attempt used pyrevit. pyrevit was not unregistered. `acf548b` fixed that schema. CI on that commit was green, 5 checks. The everyday Codex configuration was not modified.
+
+After Dave quit Claude Desktop, a local Code session called `revit_get_context` and `revit_get_selection` on `bim-it_revit`. About 12:54 PM it returned document `525413_E_EG_dave.otis_détaché` (workshared detached, not in the cloud, not read-only, modified), Revit 2026 build 26.5.10.38, view `{3D - dave.otis}` (ThreeD, id 5621685), and one opaque reference `0b5ff5db-3993-477f-b6f6-63a92ea1ddb5-004f5b96`. An earlier call in that session still saw `SYNCHRONISATION` and an empty selection.
+
+About 12:57 PM, Chat called `revit_get_context`, `revit_get_selection`, and `revit_get_elements` on `bim-it_revit`. The document, build, and view were the same. The selected element was category Luminaires, family `Tt_LUM_Rectangle_Mural(P)`, type `L21 (EXTÉRIEUR DESSUS PORTES)`, level null.
+
+The outdated-path step was not run. The Add server visual alignment was not separately captured. This is a representative read, not a write or approval pass. The full note is [P2B2_CLAUDE_DESKTOP_MCP_REGISTRATION_VALIDATION.md](P2B2_CLAUDE_DESKTOP_MCP_REGISTRATION_VALIDATION.md).
 
 ## Acceptance
 
