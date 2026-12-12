@@ -1,6 +1,10 @@
 # BIM-IT Revit MCP Current State
 
-_Last updated: 2026-12-11_
+_Last updated: 2026-12-12_
+
+## Read this first (2026-12-12)
+
+**Composer keyboard live check (accepted).** On Saturday 2026-12-12, America/Toronto, the Product Owner accepted the live Revit 2026 Release check of the deployed add-in `eaeb708`, Assistant asset revision `2026-12-11.3`. He confirmed every keyboard check passed: Enter submits through the existing form, Shift+Enter inserts a newline, empty or whitespace does not send, Send and attachment still work, and Enter inside the provider menu does not send the chat. The Assistant pane screenshot shows status Ready with a green check. The composer shows the paperclip, the GitHub mark, Copilot · Auto, the chevron, and a blue Send button, with the placeholder "Ask anything about your Revit model...". "quel est le nom de la vue active?" was answered "Le nom de la vue active est SYNCHRONISATION." Tools named: `revit_get_context` and Read skill. "J'ai combien de luminaire dans le projet?" was answered "Le projet contient 2 615 luminaires (catégorie « Lighting Fixtures »)." Tools named: `revit_get_context`, `revit_query_elements`, `revit_run_csharp_query`, and Read skill. He did not report a document name, a Revit build number, or a failure. This record is not a merge pass. ADR-0037 stays Proposed and deferred. The recommendation remains to defer Anthropic. GitHub Copilot remains the only selectable provider. Record: [ASSISTANT_CONNECTIVITY_AND_UX.md](ASSISTANT_CONNECTIVITY_AND_UX.md).
 
 ## Read this first (2026-12-11)
 
