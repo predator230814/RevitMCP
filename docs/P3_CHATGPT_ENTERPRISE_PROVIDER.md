@@ -3,7 +3,7 @@
 - Status: Proposed work order for [ADR-0036](adr/ADR-0036-chatgpt-enterprise-provider-architecture.md). Blocked pending Enterprise plan-usage eligibility and BIM-IT qualification.
 - Date: 2026-12-11
 - Acceptance: Dave authorized this documentation on 2026-12-11. The provider stays unaccepted until those two facts are confirmed.
-- Revision: 2026-12-11. The Tech Lead approved the architecture at `759396f`. Sign in with ChatGPT and the direct Responses API remain the preferred path. Codex App Server, API-key billing, and shared credentials are not pursued. The questions for OpenAI and the tenant administrator stay open. No live authentication or inference experiment is authorized. Provider implementation and P3 UX are not started.
+- Revision: 2026-12-11. The Tech Lead approved the architecture at `759396f`. Sign in with ChatGPT and the direct Responses API remain the preferred path. Codex App Server, API-key billing, and shared credentials are not pursued. The questions for OpenAI and the tenant administrator stay open. No live authentication or inference experiment is authorized. Provider implementation is not started. The P3 UX composer menu is presentation only and still offers GitHub Copilot alone.
 
 GitHub Copilot stays the only selectable Assistant provider until this work is approved. Approval means the Product Owner accepts the ADR, the feasibility gate below has passed, and a later slice explicitly enables selection. ChatGPT Desktop registration ([ADR-0034](adr/ADR-0034-local-mcp-client-registration.md)) stays an external MCP client. It is not this provider.
 
@@ -62,7 +62,7 @@ Read the existing console. Change nothing.
 
 [ADR-0036](adr/ADR-0036-chatgpt-enterprise-provider-architecture.md) and this plan are the architecture record. The Tech Lead approved that record at `759396f`. Dave authorized the documentation merge. The ADR stays Proposed and blocked.
 
-P3.0 is design. Provider implementation and P3 UX are not started. No live authentication or inference experiment is authorized.
+P3.0 is design. Provider implementation is not started. The P3 UX composer menu is a later presentation slice and does not start the provider. No live authentication or inference experiment is authorized.
 
 ## P3.1 — feasibility gate
 
@@ -113,10 +113,11 @@ Starts only after P3.2. Implements `IAssistantAgentRuntime` with direct `POST /v
 
 ## P3 UX — composer provider dropdown
 
-Recorded 2026-12-10 in [ASSISTANT_CONNECTIVITY_AND_UX.md](ASSISTANT_CONNECTIVITY_AND_UX.md). Independent of P3.1. It can be implemented while the gate is open. This phase is not started.
+Recorded 2026-12-10 in [ASSISTANT_CONNECTIVITY_AND_UX.md](ASSISTANT_CONNECTIVITY_AND_UX.md). Independent of P3.1. It can be implemented while the gate is open. The composer menu is implemented as presentation. The Product Owner accepted the live Revit check on 2026-12-11, about 8:20 PM America/Toronto, on the deployed add-in `b8146ee`. The record is the P3 UX checklist in that note. GitHub Copilot stays the only selectable provider.
 
-- Replace the native `#provider` presentation: alignment, padding, typography, and menu, at about 320 px and about 480 px pane width.
+- `#provider` is a compact menu: the GitHub mark, Copilot · Auto, and a chevron. The menu opens above the composer at about 320 px and about 480 px pane width.
 - `AssistantProviderChoice` still accepts only `github-copilot`. The posted `selectProvider` action stays that id.
+- The host snapshot is the provider state. Manage AI providers opens Settings → Connections → AI Providers.
 - AI Providers still shows live Copilot state. OpenAI and Anthropic still say Coming soon and have no connect control.
 - The redesign adds no runtime, no transport, and no approval path.
 - Automated UI-message tests still reject an unknown provider id. Revit check is the existing P2A checklist items for the composer and AI Providers, plus the new control at both widths.
@@ -152,6 +153,6 @@ Starts only after the Product Owner accepts ADR-0036, P3.1 has passed, and the P
 - ADR-0036 is Proposed, blocked pending Enterprise plan-usage eligibility and BIM-IT qualification, and linked from the ADR index.
 - Verified facts, preview limitations, assumptions, and the Enterprise blocker are separate.
 - Path A and path B are compared with Copilot. Path B is not selected and is not a bypass.
-- The OpenAI and tenant-admin questions are listed. No live authentication or inference experiment is authorized. Provider implementation and P3 UX are not started.
+- The OpenAI and tenant-admin questions are listed. No live authentication or inference experiment is authorized. Provider implementation is not started. The P3 UX composer menu is presentation only.
 - The plan gates implementation on P3.1 and gates model content on the data-governance decision.
 - `main` behavior is unchanged.

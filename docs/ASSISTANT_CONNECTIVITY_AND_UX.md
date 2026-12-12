@@ -44,15 +44,31 @@ These later choices need Tech Lead review before implementation:
 - HTTP or a tunnel
 - treating an external client as connected without evidence from that client
 - the shape of the French Canadian catalog
-- the P3 composer provider dropdown below
 
 ## P3 — composer provider dropdown
 
-Product Owner, 2026-12-10: the provider dropdown in the message composer needs a redesign. The current control is the native select `#provider` in `src/BimIt.Revit.Addin/Assistant/Ui/index.html`. Its alignment, padding, typography, and menu are not part of P2B.1.
+Product Owner, 2026-12-10: the provider dropdown in the message composer needs a redesign. The control was the native select `#provider` in `src/BimIt.Revit.Addin/Assistant/Ui/index.html`. Its alignment, padding, typography, and menu were not part of P2B.1.
 
 This requirement does not change the provider set. GitHub Copilot stays the only selectable provider. OpenAI and Anthropic stay Coming soon on AI Providers, with no connect control and no simulated session. The redesign does not add a provider runtime, a transport, or an approval path.
 
-[ADR-0036](adr/ADR-0036-chatgpt-enterprise-provider-architecture.md) is a proposed Assistant provider, blocked pending Enterprise plan-usage eligibility and BIM-IT qualification. ChatGPT would be added only after acceptance and a feasibility gate. Until that gate passes and a later slice is approved, the redesign still offers GitHub Copilot alone. The redesign is not started. The sequence is [P3_CHATGPT_ENTERPRISE_PROVIDER.md](P3_CHATGPT_ENTERPRISE_PROVIDER.md).
+The presentation is implemented. `#provider` is a compact menu button in the composer bar: the original GitHub mark, the label Copilot · Auto, and a chevron. The menu opens above the composer. GitHub Copilot is the only row, and the host snapshot's `active` flag marks it selected. The same snapshot supplies the state text. Manage AI providers opens Settings → Connections → AI Providers. The page posts `selectProvider` with `github-copilot` only. `AssistantProviderChoice` still rejects every other id. The WebView content security policy and local asset policy are unchanged. The Assistant asset revision is `2026-12-11.2`.
+
+[ADR-0036](adr/ADR-0036-chatgpt-enterprise-provider-architecture.md) stays Proposed and blocked pending Enterprise plan-usage eligibility and BIM-IT qualification. ChatGPT would be added only after acceptance and a feasibility gate. The sequence is [P3_CHATGPT_ENTERPRISE_PROVIDER.md](P3_CHATGPT_ENTERPRISE_PROVIDER.md).
+
+### Live Revit visual checklist (P3 UX)
+
+Load the add-in built from this change. Automated tests do not open Revit. GitHub Copilot stays the only selectable provider.
+
+#### Live check result — 2026-12-11
+
+The Product Owner accepted this check on Revit 2026, about 8:20 PM America/Toronto, on the deployed add-in `b8146ee`. All six checks passed. This record is not a merge pass.
+
+1. The closed and open selector were accepted. The closed state shows the GitHub mark, Copilot · Auto, and the chevron beside the attachment and Send buttons.
+2. Resizing the pane produced no overflow.
+3. Arrow keys, Tab, and Escape worked.
+4. Manage AI providers opened the right page.
+5. Return to chat worked.
+6. A simple Copilot question worked. The question was how many electrical outlets are in the project. The Assistant status was Ready. The answer was 1732 placed outlets in the host model, including normal, USB, special, and emergency outlets, including ceiling and floor devices, and excluding direct connections and other electrical devices. Tools used: `revit_get_context`, `revit_query_family_types`, and Read skill.
 
 ## Live validation (2026-12-08, P2A)
 

@@ -3,7 +3,7 @@
 - Status: Proposed. Blocked pending Enterprise plan-usage eligibility and BIM-IT qualification.
 - Date: 2026-12-11
 - Product Owner: Dave authorized the documentation merge on 2026-12-11. The provider stays Proposed until those two facts are confirmed.
-- Revision: 2026-12-11. The Tech Lead approved this architecture at `759396f`. Sign in with ChatGPT and the direct Responses API remain the preferred path. Codex App Server, API-key billing, and shared credentials are not pursued. The questions for OpenAI and the tenant administrator stay open. No live authentication or inference experiment is authorized. Provider implementation and P3 UX are not started.
+- Revision: 2026-12-11. The Tech Lead approved this architecture at `759396f`. Sign in with ChatGPT and the direct Responses API remain the preferred path. Codex App Server, API-key billing, and shared credentials are not pursued. The questions for OpenAI and the tenant administrator stay open. No live authentication or inference experiment is authorized. Provider implementation is not started. The P3 UX composer menu is presentation only and still offers GitHub Copilot alone.
 
 ## Context
 
@@ -13,7 +13,7 @@ The target organization uses ChatGPT Enterprise. The intended Assistant experien
 
 ChatGPT Desktop and Codex can already launch `BimIt.Revit.Server.exe` over local STDIO. [P1](../P1_CHATGPT_ENTERPRISE_STDIO_VALIDATION.md) recorded one representative Enterprise read on that path. [ADR-0034](ADR-0034-local-mcp-client-registration.md) can register that client. That path is an external MCP client. It is not an Assistant provider, it does not exercise `IAssistantAgentRuntime`, and it does not show that an Enterprise workspace can pay for Assistant inference.
 
-[ADR-0022](ADR-0022-agent-skills-and-knowledge-architecture.md) keeps Skills as guidance in a provider-neutral registry. The Assistant model sees ready Skill summaries and loads one file through `bimit_read_skill`. Reads, `revit_ui_interact`, proposal tools, and generated-write preview stay on the existing Assistant facades. `AssistantProviderChoice` accepts only `github-copilot`. The composer control is the native select `#provider` in `src/BimIt.Revit.Addin/Assistant/Ui/index.html`. Its redesign is recorded as P3 UX in [ASSISTANT_CONNECTIVITY_AND_UX.md](../ASSISTANT_CONNECTIVITY_AND_UX.md).
+[ADR-0022](ADR-0022-agent-skills-and-knowledge-architecture.md) keeps Skills as guidance in a provider-neutral registry. The Assistant model sees ready Skill summaries and loads one file through `bimit_read_skill`. Reads, `revit_ui_interact`, proposal tools, and generated-write preview stay on the existing Assistant facades. `AssistantProviderChoice` accepts only `github-copilot`. The composer control is the custom menu `#provider` in `src/BimIt.Revit.Addin/Assistant/Ui/index.html`. Its redesign is recorded as P3 UX in [ASSISTANT_CONNECTIVITY_AND_UX.md](../ASSISTANT_CONNECTIVITY_AND_UX.md).
 
 This ADR proposes the provider architecture. It does not implement it. A later feasibility gate, in [P3_CHATGPT_ENTERPRISE_PROVIDER.md](../P3_CHATGPT_ENTERPRISE_PROVIDER.md), stands in front of any provider implementation and in front of any live credential use.
 
@@ -341,7 +341,7 @@ Option C is proposed, and it is gated.
 
 The proposed provider is an Assistant-local adapter that implements `IAssistantAgentRuntime`. It uses the official Sign in with ChatGPT open-source/local flow and, when the grant includes `chatgpt.tokens.use.direct`, the public Responses API. It does not use Codex app-server, either with a supplied Sign in with ChatGPT token or with `account/login/start`. It does not read ChatGPT Desktop, Codex, or browser credential stores. Native Codex login stays a compared alternative. A refusal of Enterprise plan usage does not switch the provider to Codex, to an API key, or to a shared credential.
 
-GitHub Copilot remains the only selectable provider until this ADR is accepted, the feasibility gate has passed, and a later implementation slice is approved. The P3 UX dropdown redesign is in the plan and does not add a selectable provider. Provider implementation and P3 UX are not started.
+GitHub Copilot remains the only selectable provider until this ADR is accepted, the feasibility gate has passed, and a later implementation slice is approved. The P3 UX composer menu is presentation only and does not add a selectable provider. Provider implementation is not started.
 
 No production adapter, OAuth client, credential store, or live authentication or inference experiment is authorized by publishing this ADR.
 

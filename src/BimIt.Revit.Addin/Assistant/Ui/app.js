@@ -1,7 +1,10 @@
 const statusLine = document.getElementById("status-line");
 const statusText = document.getElementById("status-text");
 const statusDot = document.getElementById("status-dot");
-const providerSelect = document.getElementById("provider");
+const providerTrigger = document.getElementById("provider");
+const providerMenu = document.getElementById("provider-menu");
+const providerOption = document.getElementById("provider-option");
+const selectableProviderId = "github-copilot";
 
 // New user-facing strings use data-copy keys in index.html. This object holds
 // the strings the page fills from runtime state. A future fr-CA catalog can
@@ -130,28 +133,14 @@ function renderProvider(status) {
     ? status.providers.filter((item) => item && typeof item.id === "string" && item.id && typeof item.label === "string" && item.label)
     : [];
   const list = providers.length ? providers : [{ id: "github-copilot", label: "GitHub Copilot", active: true }];
-  const active = list.find((item) => item.active) || list[0];
-  const signature = list.map((item) => item.id + "\n" + item.label).join("\n");
-  if (providerSelect.dataset.providers !== signature) {
-    providerSelect.replaceChildren();
-    for (const item of list) {
-      const option = document.createElement("option");
-      option.value = item.id;
-      option.textContent = item.id === "github-copilot" ? "Copilot · Auto" : item.label;
-      providerSelect.appendChild(option);
-    }
-    providerSelect.dataset.providers = signature;
-  }
-  if (active && providerSelect.value !== active.id) {
-    providerSelect.value = active.id;
-  }
   const summary = compactStatus(status);
   const tone = statusDotState(summary);
   statusText.textContent = summary;
   statusDot.dataset.state = tone;
   statusLine.dataset.state = tone;
-  const copilot = list.find((item) => item.id === "github-copilot");
+  const copilot = list.find((item) => item.id === selectableProviderId);
   const copilotState = copilot && typeof copilot.state === "string" ? copilot.state : status.aiProviderState;
+  syncComposerProvider(copilot, copilotState);
   const copilotNode = document.getElementById("copilot-status");
   if (copilotNode) {
     const label = providerStateLabel(copilotState);
@@ -556,10 +545,67 @@ let selectedSkill = "";
 let generatedWriteEnabled = false;
 let generatedWriteBusy = false;
 
+// The host snapshot is the provider state. The page can select only github-copilot.
+function syncComposerProvider(copilot, copilotState) {
+  if (!providerOption) {
+    return;
+  }
+  const selected = !!(copilot && copilot.active === true);
+  providerOption.setAttribute("aria-checked", selected ? "true" : "false");
+  providerOption.classList.toggle("is-selected", selected);
+  const stateNode = document.getElementById("provider-option-state");
+  if (stateNode) {
+    stateNode.textContent = providerStateLabel(copilotState);
+    stateNode.dataset.state = typeof copilotState === "string" && copilotState ? copilotState : "not_configured";
+  }
+}
+
+function providerMenuItems() {
+  return [providerOption, document.getElementById("provider-manage")].filter((item) => item && !item.hidden);
+}
+
+function openProviderMenu() {
+  if (!providerMenu.hidden) {
+    return;
+  }
+  providerMenu.hidden = false;
+  providerTrigger.setAttribute("aria-expanded", "true");
+  const items = providerMenuItems();
+  const selected = items.find((item) => item.getAttribute("aria-checked") === "true") || items[0];
+  if (selected) {
+    selected.focus();
+  }
+}
+
+function closeProviderMenu(restoreFocus) {
+  if (providerMenu.hidden) {
+    return;
+  }
+  providerMenu.hidden = true;
+  providerTrigger.setAttribute("aria-expanded", "false");
+  if (restoreFocus) {
+    providerTrigger.focus();
+  }
+}
+
 function openSettings() {
+  closeProviderMenu(false);
   settings.hidden = false;
   showSettingsPage("general");
   syncSettingsChrome();
+  post({ type: "pageReady" });
+}
+
+function openAiProviders() {
+  closeProviderMenu(false);
+  settings.hidden = false;
+  showSettingsPage("connections");
+  showConnectionsSection("providers");
+  syncSettingsChrome();
+  const providersTab = document.getElementById("connections-tab-providers");
+  if (providersTab) {
+    providersTab.focus();
+  }
   post({ type: "pageReady" });
 }
 
@@ -1109,7 +1155,93 @@ document.getElementById("new-chat").addEventListener("click", () => post({ type:
 retry.addEventListener("click", () => post({ type: "retryConnection" }));
 document.getElementById("diagnostics").addEventListener("click", () => post({ type: "openDiagnostics" }));
 document.getElementById("attach").addEventListener("click", () => post({ type: "attachDocument" }));
-providerSelect.addEventListener("change", () => post({ type: "selectProvider", action: providerSelect.value }));
+providerTrigger.addEventListener("click", () => {
+  if (providerMenu.hidden) {
+    openProviderMenu();
+  } else {
+    closeProviderMenu(false);
+  }
+});
+providerTrigger.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") {
+    if (!providerMenu.hidden) {
+      event.preventDefault();
+      closeProviderMenu(true);
+    }
+    return;
+  }
+  if (event.key !== "ArrowDown" && event.key !== "ArrowUp") {
+    return;
+  }
+  event.preventDefault();
+  const opening = providerMenu.hidden;
+  if (opening) {
+    openProviderMenu();
+  }
+  if (event.key === "ArrowUp") {
+    const items = providerMenuItems();
+    const last = items[items.length - 1];
+    if (last) {
+      last.focus();
+    }
+  } else if (!opening) {
+    const first = providerMenuItems()[0];
+    if (first) {
+      first.focus();
+    }
+  }
+});
+providerMenu.addEventListener("keydown", (event) => {
+  const items = providerMenuItems();
+  const index = items.indexOf(document.activeElement);
+  if (event.key === "Escape") {
+    event.preventDefault();
+    closeProviderMenu(true);
+    return;
+  }
+  if (event.key === "ArrowDown" || event.key === "ArrowUp" || event.key === "Home" || event.key === "End") {
+    event.preventDefault();
+    if (!items.length) {
+      return;
+    }
+    const current = index >= 0 ? index : event.key === "ArrowUp" ? 0 : -1;
+    const next = event.key === "Home" ? 0
+      : event.key === "End" ? items.length - 1
+      : event.key === "ArrowDown" ? (current + 1) % items.length
+      : (current - 1 + items.length) % items.length;
+    if (items[next]) {
+      items[next].focus();
+    }
+    return;
+  }
+  if (event.key === "Tab") {
+    closeProviderMenu(false);
+    return;
+  }
+  if ((event.key === "Enter" || event.key === " ") && items.includes(document.activeElement)) {
+    event.preventDefault();
+    document.activeElement.click();
+  }
+});
+providerOption.addEventListener("click", () => {
+  const id = providerOption.dataset.provider;
+  if (id !== selectableProviderId) {
+    return;
+  }
+  post({ type: "selectProvider", action: id });
+  closeProviderMenu(true);
+});
+document.getElementById("provider-manage").addEventListener("click", () => openAiProviders());
+document.addEventListener("click", (event) => {
+  if (providerMenu.hidden) {
+    return;
+  }
+  const target = event.target;
+  if (target instanceof Node && (providerTrigger.contains(target) || providerMenu.contains(target))) {
+    return;
+  }
+  closeProviderMenu(false);
+});
 document.getElementById("settings-open").addEventListener("click", openSettings);
 document.getElementById("settings-close").addEventListener("click", closeSettings);
 document.getElementById("settings-dismiss").addEventListener("click", closeSettings);
