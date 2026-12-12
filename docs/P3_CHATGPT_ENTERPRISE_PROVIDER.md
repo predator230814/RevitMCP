@@ -113,7 +113,7 @@ Starts only after P3.2. Implements `IAssistantAgentRuntime` with direct `POST /v
 
 ## P3 UX — composer provider dropdown
 
-Recorded 2026-12-10 in [ASSISTANT_CONNECTIVITY_AND_UX.md](ASSISTANT_CONNECTIVITY_AND_UX.md). Independent of P3.1. It can be implemented while the gate is open. The composer menu is implemented as presentation. The live Revit check is the P3 UX checklist in that note. It has not been run.
+Recorded 2026-12-10 in [ASSISTANT_CONNECTIVITY_AND_UX.md](ASSISTANT_CONNECTIVITY_AND_UX.md). Independent of P3.1. It can be implemented while the gate is open. The composer menu is implemented as presentation. The Product Owner accepted the live Revit check on 2026-12-11, about 8:20 PM America/Toronto, on the deployed add-in `b8146ee`. The record is the P3 UX checklist in that note. GitHub Copilot stays the only selectable provider.
 
 - `#provider` is a compact menu: the GitHub mark, Copilot · Auto, and a chevron. The menu opens above the composer at about 320 px and about 480 px pane width.
 - `AssistantProviderChoice` still accepts only `github-copilot`. The posted `selectProvider` action stays that id.

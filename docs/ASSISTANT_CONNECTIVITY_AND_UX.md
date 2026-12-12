@@ -57,15 +57,18 @@ The presentation is implemented. `#provider` is a compact menu button in the com
 
 ### Live Revit visual checklist (P3 UX)
 
-Load the add-in built from this change. Automated tests do not open Revit. This checklist has not been run in Revit.
+Load the add-in built from this change. Automated tests do not open Revit. GitHub Copilot stays the only selectable provider.
 
-1. Open BIM-IT Assistant. The pane stays dark. The composer, paperclip, and Send stay in place.
-2. Resize the pane to about 320 px and about 480 px. The closed control shows the GitHub mark, Copilot · Auto, and a chevron. Nothing scrolls sideways, and opening the menu does not move the composer.
-3. The menu opens above the composer. GitHub Copilot is marked selected. No other provider and no model list appear.
-4. Arrow keys move through the menu, focus stays visible, Escape closes it, and a click outside closes it.
-5. Manage AI providers opens Settings → Connections → AI Providers. GitHub Copilot shows the live runtime state. OpenAI and Anthropic say Coming soon and have no connect control.
-6. Choosing GitHub Copilot keeps that provider. Diagnostics still matches the short status.
-7. New chat, attach, and send still work. MCP Clients is unchanged.
+#### Live check result — 2026-12-11
+
+The Product Owner accepted this check on Revit 2026, about 8:20 PM America/Toronto, on the deployed add-in `b8146ee`. All six checks passed. This record is not a merge pass.
+
+1. The closed and open selector were accepted. The closed state shows the GitHub mark, Copilot · Auto, and the chevron beside the attachment and Send buttons.
+2. Resizing the pane produced no overflow.
+3. Arrow keys, Tab, and Escape worked.
+4. Manage AI providers opened the right page.
+5. Return to chat worked.
+6. A simple Copilot question worked. The question was how many electrical outlets are in the project. The Assistant status was Ready. The answer was 1732 placed outlets in the host model, including normal, USB, special, and emergency outlets, including ceiling and floor devices, and excluding direct connections and other electrical devices. Tools used: `revit_get_context`, `revit_query_family_types`, and Read skill.
 
 ## Live validation (2026-12-08, P2A)
 
