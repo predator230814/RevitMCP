@@ -62,6 +62,7 @@ const welcome = document.getElementById("welcome");
 const timeline = document.getElementById("timeline");
 const diagnostics = document.getElementById("diagnostics-panel");
 const command = document.getElementById("command");
+let commandComposing = false;
 const retry = document.getElementById("retry");
 
 const webview = window.chrome && window.chrome.webview;
@@ -1267,6 +1268,30 @@ document.getElementById("skills-reload").addEventListener("click", () => post({ 
 document.getElementById("skills-import").addEventListener("click", () => post({ type: "skills", action: "import" }));
 document.getElementById("skills-add-source").addEventListener("click", () => post({ type: "skills", action: "addSource" }));
 document.getElementById("skills-open-custom").addEventListener("click", () => post({ type: "skills", action: "openCustomFolder" }));
+command.addEventListener("compositionstart", () => {
+  commandComposing = true;
+});
+command.addEventListener("compositionend", () => {
+  window.setTimeout(() => {
+    commandComposing = false;
+  }, 0);
+});
+command.addEventListener("keydown", (event) => {
+  if (event.key !== "Enter" || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) {
+    return;
+  }
+  if (event.isComposing || event.keyCode === 229 || commandComposing) {
+    return;
+  }
+  event.preventDefault();
+  if (event.repeat) {
+    return;
+  }
+  const form = event.currentTarget.form;
+  if (form) {
+    form.requestSubmit();
+  }
+});
 document.getElementById("composer").addEventListener("submit", (event) => {
   event.preventDefault();
   const text = command.value.trim();

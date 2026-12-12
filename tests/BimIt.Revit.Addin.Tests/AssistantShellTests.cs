@@ -884,6 +884,50 @@ public sealed class AssistantShellTests
     }
 
     [Fact]
+    public void Composer_enter_submits_through_the_form_and_does_not_duplicate_send()
+    {
+        var html = File.ReadAllText(Path.Combine(RepoRoot(), "src", "BimIt.Revit.Addin", "Assistant", "Ui", "index.html"));
+        var script = File.ReadAllText(Path.Combine(RepoRoot(), "src", "BimIt.Revit.Addin", "Assistant", "Ui", "app.js"));
+
+        Assert.Contains("id=\"command\"", html, StringComparison.Ordinal);
+        Assert.Contains("title=\"Enter to send. Shift+Enter for a new line.\"", html, StringComparison.Ordinal);
+        Assert.Contains("id=\"attach\"", html, StringComparison.Ordinal);
+        Assert.Contains("type=\"button\"", html, StringComparison.Ordinal);
+        Assert.Contains("type=\"submit\"", html, StringComparison.Ordinal);
+        Assert.Contains("app.js?rev=" + AssistantContent.AssetRevision, html, StringComparison.Ordinal);
+
+        var sendPosts = script.Split("post({ type: \"sendCommand\", text })", StringSplitOptions.None).Length - 1;
+        Assert.Equal(1, sendPosts);
+        Assert.Contains("const text = command.value.trim();", script, StringComparison.Ordinal);
+        Assert.Contains("command.addEventListener(\"compositionstart\"", script, StringComparison.Ordinal);
+        Assert.Contains("command.addEventListener(\"compositionend\"", script, StringComparison.Ordinal);
+        Assert.Contains("command.addEventListener(\"keydown\"", script, StringComparison.Ordinal);
+
+        var keyStart = script.IndexOf("command.addEventListener(\"keydown\"", StringComparison.Ordinal);
+        var submitStart = script.IndexOf("document.getElementById(\"composer\").addEventListener(\"submit\"", StringComparison.Ordinal);
+        Assert.True(keyStart >= 0 && submitStart > keyStart);
+        var keyHandler = script[keyStart..submitStart];
+        Assert.Contains("event.key !== \"Enter\"", keyHandler, StringComparison.Ordinal);
+        Assert.Contains("event.shiftKey", keyHandler, StringComparison.Ordinal);
+        Assert.Contains("event.altKey", keyHandler, StringComparison.Ordinal);
+        Assert.Contains("event.ctrlKey", keyHandler, StringComparison.Ordinal);
+        Assert.Contains("event.metaKey", keyHandler, StringComparison.Ordinal);
+        Assert.Contains("event.isComposing", keyHandler, StringComparison.Ordinal);
+        Assert.Contains("event.keyCode === 229", keyHandler, StringComparison.Ordinal);
+        Assert.Contains("commandComposing", keyHandler, StringComparison.Ordinal);
+        Assert.Contains("event.repeat", keyHandler, StringComparison.Ordinal);
+        Assert.Contains("event.preventDefault()", keyHandler, StringComparison.Ordinal);
+        Assert.Contains("form.requestSubmit()", keyHandler, StringComparison.Ordinal);
+        Assert.DoesNotContain("sendCommand", keyHandler, StringComparison.Ordinal);
+        Assert.DoesNotContain("addEventListener(\"keydown\", (event) => {\n  if (event.key !== \"Enter\"", script[submitStart..], StringComparison.Ordinal);
+
+        var providerMenu = script[script.IndexOf("providerMenu.addEventListener(\"keydown\"", StringComparison.Ordinal)..script.IndexOf("providerOption.addEventListener", StringComparison.Ordinal)];
+        Assert.Contains("event.key === \"Enter\"", providerMenu, StringComparison.Ordinal);
+        Assert.DoesNotContain("requestSubmit", providerMenu, StringComparison.Ordinal);
+        Assert.Contains("document.getElementById(\"attach\").addEventListener(\"click\", () => post({ type: \"attachDocument\" }))", script, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Chat_activity_resets_and_placement_actions_stay_contextual()
     {
         var link = new ScriptedLink

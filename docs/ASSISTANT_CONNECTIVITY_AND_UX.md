@@ -51,9 +51,34 @@ Product Owner, 2026-12-10: the provider dropdown in the message composer needs a
 
 This requirement does not change the provider set. GitHub Copilot stays the only selectable provider. OpenAI and Anthropic stay Coming soon on AI Providers, with no connect control and no simulated session. The redesign does not add a provider runtime, a transport, or an approval path.
 
-The presentation is implemented. `#provider` is a compact menu button in the composer bar: the original GitHub mark, the label Copilot · Auto, and a chevron. The menu opens above the composer. GitHub Copilot is the only row, and the host snapshot's `active` flag marks it selected. The same snapshot supplies the state text. Manage AI providers opens Settings → Connections → AI Providers. The page posts `selectProvider` with `github-copilot` only. `AssistantProviderChoice` still rejects every other id. The WebView content security policy and local asset policy are unchanged. The Assistant asset revision is `2026-12-11.2`.
+The presentation is implemented. `#provider` is a compact menu button in the composer bar: the original GitHub mark, the label Copilot · Auto, and a chevron. The menu opens above the composer. GitHub Copilot is the only row, and the host snapshot's `active` flag marks it selected. The same snapshot supplies the state text. Manage AI providers opens Settings → Connections → AI Providers. The page posts `selectProvider` with `github-copilot` only. `AssistantProviderChoice` still rejects every other id. The WebView content security policy and local asset policy are unchanged. The Assistant asset revision is `2026-12-11.3`.
+
+Enter in the message field submits the current composer form. Shift+Enter inserts a newline. The field's key handler calls `requestSubmit` on that form, so the existing submit listener remains the only `sendCommand` post. Empty and whitespace-only text is not sent. A repeated Enter keydown does not submit again. Enter during IME composition, including the Enter that commits a composition, does not submit. Enter in the provider menu, Settings, and the approval controls is not handled by that field listener. The attachment control stays a button, and Send stays the form's submit button.
+
+[ADR-0037](adr/ADR-0037-anthropic-subscription-feasibility.md) is Proposed and deferred. Anthropic stays Coming soon. The keyboard change does not add a provider. The recommendation remains to defer Anthropic.
 
 [ADR-0036](adr/ADR-0036-chatgpt-enterprise-provider-architecture.md) stays Proposed and blocked pending Enterprise plan-usage eligibility and BIM-IT qualification. ChatGPT would be added only after acceptance and a feasibility gate. The sequence is [P3_CHATGPT_ENTERPRISE_PROVIDER.md](P3_CHATGPT_ENTERPRISE_PROVIDER.md).
+
+### Live Revit keyboard checklist
+
+Load the add-in built from `eaeb708`. Automated tests do not open Revit. The Assistant asset revision is `2026-12-11.3`. GitHub Copilot stays the only selectable provider.
+
+#### Live check result — 2026-12-12
+
+The Product Owner accepted this check on Saturday 2026-12-12, America/Toronto, on the Revit 2026 Release add-in deployed from `eaeb708`, asset revision `2026-12-11.3`. He wrote: "tout fonctionne parfaitement. Je te confirme que les test sont tous success." Every keyboard check passed. This record is not a merge pass. He did not report a document name, a Revit build number, or a failure.
+
+1. Enter submits through the existing form.
+2. Shift+Enter inserts a newline.
+3. Empty or whitespace does not send.
+4. Send and attachment still work.
+5. Enter inside the provider menu does not send the chat.
+
+The screenshot of the Assistant pane shows status Ready with a green check. The composer shows the paperclip, the GitHub mark, Copilot · Auto, the chevron, and a blue Send button. The placeholder is "Ask anything about your Revit model...".
+
+Two questions were asked:
+
+- "quel est le nom de la vue active?" The answer was "Le nom de la vue active est SYNCHRONISATION." Tools named: `revit_get_context` and Read skill.
+- "J'ai combien de luminaire dans le projet?" The answer was "Le projet contient 2 615 luminaires (catégorie « Lighting Fixtures »)." Tools named: `revit_get_context`, `revit_query_elements`, `revit_run_csharp_query`, and Read skill.
 
 ### Live Revit visual checklist (P3 UX)
 
