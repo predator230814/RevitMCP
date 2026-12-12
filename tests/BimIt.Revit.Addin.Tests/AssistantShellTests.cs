@@ -839,6 +839,51 @@ public sealed class AssistantShellTests
     }
 
     [Fact]
+    public void Composer_provider_menu_posts_only_the_allowed_provider()
+    {
+        var html = File.ReadAllText(Path.Combine(RepoRoot(), "src", "BimIt.Revit.Addin", "Assistant", "Ui", "index.html"));
+        var script = File.ReadAllText(Path.Combine(RepoRoot(), "src", "BimIt.Revit.Addin", "Assistant", "Ui", "app.js"));
+        var css = File.ReadAllText(Path.Combine(RepoRoot(), "src", "BimIt.Revit.Addin", "Assistant", "Ui", "app.css"));
+
+        Assert.Contains("default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self' data:", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("<select", html, StringComparison.Ordinal);
+        Assert.Equal(1, html.Split("data-provider=", StringSplitOptions.None).Length - 1);
+        Assert.Contains("data-provider=\"github-copilot\"", html, StringComparison.Ordinal);
+        Assert.Contains("id=\"provider\"", html, StringComparison.Ordinal);
+        Assert.Contains("aria-haspopup=\"menu\"", html, StringComparison.Ordinal);
+        Assert.Contains("aria-controls=\"provider-menu\"", html, StringComparison.Ordinal);
+        Assert.Contains("aria-expanded=\"false\"", html, StringComparison.Ordinal);
+        Assert.Contains("id=\"provider-menu\"", html, StringComparison.Ordinal);
+        Assert.Contains("role=\"menu\"", html, StringComparison.Ordinal);
+        Assert.Contains("role=\"menuitemradio\"", html, StringComparison.Ordinal);
+        Assert.Contains("aria-checked=\"true\"", html, StringComparison.Ordinal);
+        Assert.Contains("Copilot · Auto", html, StringComparison.Ordinal);
+        Assert.Contains("data-copy=\"composer.provider.manage\">Manage AI providers", html, StringComparison.Ordinal);
+        Assert.Contains("class=\"provider-popover\"", html, StringComparison.Ordinal);
+        Assert.Contains("id=\"attach\"", html, StringComparison.Ordinal);
+        Assert.Contains("aria-label=\"Send\"", html, StringComparison.Ordinal);
+
+        Assert.Contains("selectableProviderId = \"github-copilot\"", script, StringComparison.Ordinal);
+        Assert.Contains("if (id !== selectableProviderId)", script, StringComparison.Ordinal);
+        Assert.Contains("post({ type: \"selectProvider\", action: id })", script, StringComparison.Ordinal);
+        Assert.Contains("copilot.active === true", script, StringComparison.Ordinal);
+        Assert.Contains("showSettingsPage(\"connections\")", script, StringComparison.Ordinal);
+        Assert.Contains("showConnectionsSection(\"providers\")", script, StringComparison.Ordinal);
+        Assert.Contains("function openAiProviders()", script, StringComparison.Ordinal);
+        Assert.Contains("Escape", script, StringComparison.Ordinal);
+        Assert.Contains("ArrowDown", script, StringComparison.Ordinal);
+        Assert.Contains("closeProviderMenu(false)", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("gpt-4", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("gpt-5", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("claude-3", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("type: \"connect", script, StringComparison.Ordinal);
+
+        Assert.Contains(".provider-popover", css, StringComparison.Ordinal);
+        Assert.Contains("bottom: calc(100% + 6px)", css, StringComparison.Ordinal);
+        Assert.Contains("overflow-x: hidden", css, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Chat_activity_resets_and_placement_actions_stay_contextual()
     {
         var link = new ScriptedLink
