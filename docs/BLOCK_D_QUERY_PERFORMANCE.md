@@ -1,0 +1,197 @@
+# Block D: query performance and inventory reliability
+
+- Status: Proposed for Tech Lead review. Documentation only. No production code, budget, tool, or policy change.
+- Date: 2026-12-14
+- Base: `6aee9b2280b327b9878b2de5a436cb1390c839fd` (`6aee9b22`)
+- Product Owner: Dave approved Block D, starting with project preparation and intelligent documentation workflows. This note records D.1.0a findings and the D.1.0b direction. It does not implement either.
+- Admission: [ADR-0027](adr/ADR-0027-layered-revit-capability-admission.md). Read executor: [ADR-0028](adr/ADR-0028-bounded-generated-csharp-read-executor.md), [CAP-0020](capabilities/CAP-0020-bounded-generated-csharp-read.md).
+
+## Recommendation
+
+Do not raise a budget or add an MCP tool. The next implementation slice is one cursor-paginated host documentation-inventory operation on the existing `revit_read` registry if the sanitized logs below show that a level, view, and sheet inventory failed because `revit_query_elements` could not page past 100 references or because a generated read returned a dump that exceeds 1,024 nodes; linked-wall visibility and fire-rating aggregation stay on bounded C# until those logs show `CSHARP_QUERY_BUDGET_EXCEEDED` or `CSHARP_QUERY_RESULT_TOO_LARGE` rather than a tool timeout or a compile failure.
+
+## What this note will not do
+
+- It does not treat the reported counts as a measured baseline.
+- It does not assign a cause to UC-D001 or UC-D002. No session log was available in the repository.
+- It does not increase the loop budget, the result caps, the 15-second capability timeout, the 40-second C# timeout, or the 360-second Assistant turn.
+- It does not add a tool, change a production policy, or implement Working Sets, a Skill, or a compiled operation.
+
+## Roadmap
+
+| Slice | State | Content |
+| --- | --- | --- |
+| D.1.0a | This note, in review | Failure classes, admission check, benchmark definitions, log request, and the candidate next slice. |
+| D.1.0a implementation | Not started. Gated by the logs and by Tech Lead review. | The candidate in "Recommendation". Reuse CAP-0016 cursor pagination and `ReadResultBudget`. |
+| D.1.0b | Direction recorded below. Not designed and not implemented. | Provider-neutral temporary element sets. |
+
+## Reported observations
+
+These are reported observations. They are not an independent measurement, and they are not evidence that one particular limit fired.
+
+**UC-D001 — Project documentation inventory.** A real detached electrical project was reported to have about 7 levels, 699 views, and 95 sheets. BIM-IT Assistant returned partial results after read failures and timeouts. Claude Desktop obtained more information and still could not complete the inventory with structured tools.
+
+**UC-D002 — Linked wall analysis.** BIM-IT Assistant reported 6,222 architectural linked walls and 193 structural linked walls, without establishing active-view visibility. A later fire-rating parameter discovery request failed with an execution-budget message.
+
+The C1 probe record already published "6,222 walls" for one architectural link on a detached workshared host ([LINKED_MODEL_REVIT_API_PROBES.md](LINKED_MODEL_REVIT_API_PROBES.md)). The same integer appears in UC-D002. This note does not treat that match as proof of the same session. That probe did not measure active-view visibility or a fire-rating parameter. The structural count 193 is not in that probe table.
+
+## Failure classes that already exist
+
+The classes below are independent. A message that says "budget" or "timeout" can belong to only one of them. The MCP text the client shows is the discriminator. None of these values is a proposal to change the bound.
+
+| Class | Bound in code | Code the client can see | Message the client can see |
+| --- | --- | --- | --- |
+| Read loop budget | `CSharpQueryLimits.LoopCharges` = 10,000. One charge per entry of a `for`, `foreach`, `while`, or `do` body inserted by `LoopChargeRewriter`. LINQ method calls and query comprehensions are not rewritten. | `CSHARP_QUERY_BUDGET_EXCEEDED` | `The C# query could not be completed.` The sentence `The generated code exceeded the loop budget of 10000 iterations.` is the internal exception. `RevitRunCSharpQueryService` does not put it on the MCP error. |
+| Read result size | 1,024 nodes, depth 8, 16,000 serialized characters. No partial result. | `CSHARP_QUERY_RESULT_TOO_LARGE` | The same generic C# message. |
+| Read compile | At most 8 diagnostics, message flattened to 180 characters. | `CSHARP_QUERY_COMPILE_FAILED` | The same generic C# message, plus diagnostics. |
+| Read policy | Policy 3, or policy 6 when the connection is protocol 32 or 33. | `CSHARP_QUERY_POLICY_REJECTED` | The same generic C# message, plus diagnostics. |
+| Compiler process | 30 seconds, request ≤ 32,768 bytes, response ≤ 262,144 bytes. | `CSHARP_QUERY_COMPILER_FAILED` | The same generic C# message. |
+| C# tool deadline | `ServerTimeouts.RunCSharpQueryTimeout` = 40 seconds. | `REVIT_EXECUTION_TIMEOUT` | `The C# query timed out.` |
+| Ordinary tool deadline | `ServerTimeouts.CapabilityTimeout` = 15 seconds. | `REVIT_EXECUTION_TIMEOUT` | For element query: `The Revit query request timed out.` Inspection, describe-parameters, and read operations have their own sentences in `NamedPipeBridgeClient`. |
+| Predicate candidate budget | 10,000 candidates after coarse filters. Predicate-free queries do not use it. No partial result. | `QUERY_CANDIDATE_LIMIT` | `The query exceeded the candidate limit.` |
+| Assistant result budget | `AssistantMcpReadFacade.MaxResultCharacters` = 120,000. The call fails. It is not truncated. | `result_too_large` | `The {tool} result is too large to return in full ({n} characters). Call it again with a smaller limit or a narrower filter.` |
+| Compiled-read result budget | `ReadResultBudget.MaxCharacters` = 120,000. | `RESULT_TOO_LARGE` | `The read operation result is too large.` |
+| Assistant provider turn | `AssistantProviderTimeouts.Turn` = 360 seconds. Chat IPC is 7 minutes. | No Revit error code. | `The AI provider did not answer in time.` |
+| Generated-write loop budget | `GeneratedCSharpWriteLimits.LoopCharges` = 5,000,000. Not the read budget. | status `loop_budget_exceeded` | `The generated code exceeded the generated C# write loop budget of 5000000 iterations.` |
+| Assistant repair budget | Starts only after the first `revit_preview_csharp_write` in that turn. A pure read turn is not limited by it. | `assistant_read_budget_exhausted` or `assistant_discovery_budget_exhausted` | `A failed preview is not a reason to repeat model-fact discovery.` or `Eight symbol reads are the limit after a compile failure.` |
+
+A blocking Revit API call is not interrupted by the loop budget (ADR-0028). The 40-second and 15-second deadlines stop the Bridge wait. They are not proof that the Revit call itself stopped.
+
+When the Bridge reports `REVIT_EXECUTION_TIMEOUT`, the Server keeps that code and the sentence in the table. A timeout or cancellation that reaches the Server as a raw `TimeoutException`, `IOException`, or `OperationCanceledException` is returned as `INSTANCE_UNAVAILABLE` with `The selected Revit instance is not available.` That sentence is a transport failure. It does not by itself mean the Revit process exited. The code is the discriminator. Several C# failures share `The C# query could not be completed.` and are told apart by `CSHARP_QUERY_BUDGET_EXCEEDED`, `CSHARP_QUERY_RESULT_TOO_LARGE`, `CSHARP_QUERY_COMPILE_FAILED`, `CSHARP_QUERY_POLICY_REJECTED`, `CSHARP_QUERY_COMPILER_FAILED`, and `CSHARP_QUERY_EXECUTION_FAILED`.
+
+## What the current primitives can return
+
+Admission order for both use cases:
+
+1. **Existing primitives.** `revit_query_elements` (CAP-0002, CAP-0018) searches the host document, or the host active view. It does not traverse linked documents. A `RevitLinkInstance` can match only as a host element. `limit` is 1..100 (default 50) and bounds the returned `element_refs`, not the scan. `QueryElementsMatchPlan` collects every match, sorts by `UniqueId`, then slices. `matched_count` and `truncated` say when the slice is short. There is no cursor, so references after the first 100 sorted ids cannot be requested. Document scope requires a filter. Category match uses the localized category display name. `revit_get_elements` (CAP-0003) inspects 1..10 host `element_refs` and can return `source` `instance` or `type` for at most 10 parameter names and 20 entries. It does not accept an ADR-0032 `linked_element_ref`. `revit_query_parameter_bindings` reads the active host document's `ParameterBindings` and labels each binding instance or type. It does not read a linked document. `revit_get_context` returns the active view summary, not an inventory of views or sheets. The registered reads are `project.user_worksets`, `revit_api.metadata`, `revit_api.element_properties`, and `revit_api.symbols`. None of them inventories levels, views, sheets, or linked walls. `project.user_worksets` is a Revit workset inventory. It is not D.1.0b.
+2. **Skill or composition.** A Skill can tell the model to ask for counts and pages. It cannot page past the 100-reference slice, and it cannot aggregate inside Revit. This slice does not add a Skill.
+3. **Bounded C# (CAP-0020).** This is the only current way to read elements inside a loaded link, through the host `Document` and `linkedElementRef` on policy 6. It is also the only current way to return a host name list longer than the 100-reference slice. The local opt-in defaults off. A disabled setting returns `CSHARP_QUERY_DISABLED` before the compiler starts.
+4. **Compiled read.** Justified only for a reason in ADR-0027 item 4. The candidate reason for host documentation inventory is stable document semantics plus specialized performance: the agent needs counts and a bounded name page, CAP-0002 cannot page, and a two-field row for every view does not fit the C# node cap. That candidate stays gated on the logs. Linked walls do not yet have that justification, because an aggregating C# result of a few integers fits the node cap, and a single `foreach` of 6,222 walls is under 10,000 charges.
+
+### Contract arithmetic, not a measured timing
+
+Node count: the root `List<T>`, array, `Dictionary<string, T>`, or anonymous object is not a node. Each list element is a node. Each property of an anonymous element is another node (`CSharpQueryResultCopier`).
+
+- A list of 699 strings is 699 nodes, under 1,024. Whether those strings also fit in 16,000 serialized characters is not measured.
+- A list of 699 anonymous values with two properties is 2,097 nodes, over 1,024. The call fails with `CSHARP_QUERY_RESULT_TOO_LARGE` and returns nothing.
+- A list of 6,222 strings is over 1,024 nodes. A handful of counts is a few nodes.
+
+Loop count, only when the source contains an instrumented loop:
+
+- One `foreach` over 6,222 walls is 6,222 charges, under 10,000.
+- A nested `foreach` that enters its body once per wall is at least 12,444 charges, over 10,000, and fails with `CSHARP_QUERY_BUDGET_EXCEEDED`.
+- A LINQ method call or a query comprehension with no `for`, `foreach`, `while`, or `do` does not spend that budget. A slow call can still hit `The C# query timed out.`
+
+This arithmetic does not say which shape UC-D002 used.
+
+### Host inventory (UC-D001)
+
+If `revit_query_elements` succeeds, `matched_count` can already answer "how many" for one category, and `truncated: true` means the names of the other matches are not in the payload. `revit_get_elements` can name at most 10 of the 100 returned references per call. The other matches, when `matched_count` is about 699, have no second page.
+
+A generated read can return the count as an integer. It can return 699 view names only as a compact value that stays within 1,024 nodes and 16,000 characters. It cannot return 699 two-field rows in one result.
+
+The Assistant facade's `duration_ms` in the turn log includes the injected `revit_get_context` that precedes a document-bound tool. It is not a pure Revit execution time. `RunCSharpQueryResult.duration_ms` is the Addin execution duration after the document gate, and it is present on success. Failures do not carry it.
+
+Claude Desktop is an external MCP client (ADR-0035). It is not under the Assistant 360-second turn or the Assistant repair budget. It is under the same Server timeouts and the same result caps. That difference is a contract fact. It is not an explanation of UC-D001 until the error codes are known.
+
+`SERVER-0016` says the Assistant model tools do not expose `revit_run_csharp_query`. Current `AssistantReadToolPolicy` exposes a tool when `readOnlyHint` is true, `openWorldHint` is false, and the schema is bindable. `RunCSharpQueryMcpTools` sets those hints. The 2026-12-12 current-state record says the Assistant used `revit_run_csharp_query` for a luminaire count. The code and that later record win. The local opt-in still defaults off, so a machine without `csharp_query_enabled: true` still receives `CSHARP_QUERY_DISABLED`.
+
+### Linked walls (UC-D002)
+
+Whole-document inventory and active-view visibility are different questions.
+
+- A collector on a linked document counts walls in that document. It does not say the wall is visible in the host active view.
+- CAP-0002 `scope=active_view` uses `FilteredElementCollector(hostDocument, activeView.Id)`. Linked contents are not in that collector.
+- ADR-0032 gives each wall a `linked_element_ref` that includes the link instance, so two instances of one link stay distinct. It does not define visibility. The C1 probes did not measure it.
+- A reported pair of counts with no visibility statement is consistent with a whole-link count. It is not evidence that those walls are, or are not, visible in the active view. The visibility rule remains unprobed. This note does not invent one.
+
+Instance parameters and type parameters are also different.
+
+- CAP-0003 reads `GetOrderedParameters` on the host element (`source: instance`) and, when a type exists, on that type (`source: type`). The same display name can occur on both.
+- CAP-0018 evaluates a predicate on the source carried by the `parameter_ref`.
+- Neither path accepts a linked element. A generated read that walks only the wall's own parameters does not establish that a fire-rating value is absent from the wall type. The benchmark requires the result to say which surface was read.
+
+`elementRef` on a linked element returns `element-ref-foreign-document`. Cross-call identity for a linked wall is `linkedElementRef` (policy 6). Policy 6 is not live-validated (ADR-0032).
+
+## Logs the Product Owner can provide
+
+No live log was in the repository. The files below already exist. Paste the named lines only. Do not paste generated source, element names, sheet numbers, view names, parameter values, file paths, or a model name.
+
+**Assistant turns.** `%LOCALAPPDATA%\RevitMCP\generated-csharp-write-turn.log`, written by `GitHubCopilotAgentRuntime.WriteTurnTrace`. For each UC-D001 and UC-D002 turn, the timestamp line, the `calls=` summary, every `call` line (`name`, `start_ms`, `duration_ms`, `repeated`, `symbols`), and the `budget engaged=` line. The file does not store the argument fingerprint. `repeated=yes` means the same tool name and arguments, ignoring `instance_id` and `document_id`, occurred earlier in that turn. `repeated=` on the summary line is the count of such fingerprints, not their text.
+
+**Structured tool errors.** The MCP `code` and `message` for each failed call, and no other payload. Match them to the table above. In particular, record whether the fire-rating failure was `CSHARP_QUERY_BUDGET_EXCEEDED`, `CSHARP_QUERY_RESULT_TOO_LARGE`, `CSHARP_QUERY_COMPILE_FAILED`, `CSHARP_QUERY_POLICY_REJECTED`, `CSHARP_QUERY_COMPILER_FAILED`, `REVIT_EXECUTION_TIMEOUT`, `QUERY_CANDIDATE_LIMIT`, `result_too_large`, `loop_budget_exceeded`, `assistant_read_budget_exhausted`, or `The AI provider did not answer in time.`
+
+**Successful C# calls, if the client still has the structured result.** `source_sha256`, `policy_version`, `compile_outcome`, `duration_ms`, `result_characters`, and the error code if any. Omit `result` when it contains project text. A count-only result may be copied as integers.
+
+**Local opt-in.** Only the boolean `csharp_query_enabled` from `%LOCALAPPDATA%\RevitMCP\capabilities.json` at the time of the session. Do not send the rest of the file.
+
+**Generated write, only if a preview actually ran.** From `%LOCALAPPDATA%\RevitMCP\generated-csharp-write-attempt.log`, the header line (`sha`, `phase`, `status`, `transaction_started`, `repair_allowed`) and, from the JSON, `loop_budget`, `loop_charges`, `exception_type`, and `message`. Stop at `----- source -----`. Do not send `generated-csharp-write-preview.log` until it has been checked for source text.
+
+**Claude Desktop.** That client does not write the Assistant turn log. The same error `code` and `message`, plus `duration_ms` and `result_characters` on success, are the useful record.
+
+**Context that is safe to add.** Revit build, UI language, active-view kind (plan, sheet, 3D, schedule) without the view name, and whether the C# opt-in was on. The reported counts stay labeled as reported.
+
+## Benchmarks
+
+Read-only. Run on a disposable project or on the Product Owner's own model. Publish integers, error codes, hashes, and durations. Do not publish names, paths, or parameter values. Do not change a budget to make a scenario pass. pyRevit may be used the way the C1 probe used it: an independent count, not a product dependency.
+
+The Assistant turn log is the timing record for Assistant runs. An external MCP client records `duration_ms` from a successful C# result and the timeout message from a failed one. A second client, or a pyRevit count of the same three host categories and of walls per link instance, is the independent check. Publish whether the integers match. A mismatch is a finding. It is not a reason to trust either side silently.
+
+### BN-D001 Host documentation inventory
+
+1. `revit_get_context`. Keep `document_id`. Do not publish the document title.
+2. Three `revit_query_elements` calls, `scope=document`, `limit=100`, one category display name each, in the UI language of that Revit, for levels, views, and sheets. Record `matched_count`, `truncated`, `returned_count` or the length of `element_refs`, the error code, and the turn-log `duration_ms`. Do not record the references.
+3. The same three calls with `scope=active_view`. A schedule or other view that cannot be iterated returns `NO_ACTIVE_VIEW`. That is a result, not a crash.
+4. If the opt-in is on, one CAP-0020 body whose result is only three integers: level count, view count, sheet count. Record `source_sha256`, `policy_version`, `duration_ms`, `result_characters`, or the error code. The body uses one loop per category and returns no names.
+5. One CAP-0020 body that returns at most 50 view names as a `List<string>` and no other fields. Record the same fields. This checks the character cap. It is not a request to return 699 rows.
+
+Independent check: a second read-only count of the same three categories. Compare to `matched_count` and to step 4. The benchmark is informative when each step has a code or a count. It does not, by itself, accept a new operation.
+
+### BN-D002 Linked walls
+
+Keep whole-document inventory, active-view visibility, and parameter source in separate results.
+
+1. One aggregating CAP-0020 body. For each loaded top-level link instance, return the link identity only as the handle or a stable hash already produced by `linkedElementRef` for that instance, plus the wall count in that linked document. Return no wall references and no wall names. Two instances of one link stay two rows (ADR-0032). Record the same C# fields as BN-D001.
+2. A separate result for the active view. State the visibility rule in the benchmark record before comparing numbers. "Walls in the linked document" and "walls visible in the host active view" are recorded as two integers. This repository has not defined the second rule. The benchmark must not collapse them, and it must not invent a rule in product code. If the rule cannot be stated from a cited Revit API page or a new probe, record `visibility_unprobed` and skip the comparison.
+3. Parameter source, on a sample of at most 20 walls or as a histogram of counts. For the fire-rating display name used in that model, report how many sample walls had a value on the instance surface, the type surface, both, or neither. Do not publish the values. Do not use a nested parameter `foreach` over every wall. Read the named parameter on the wall and on its type.
+4. Do not run a nested scan of every parameter of every wall on a company model. The contract arithmetic above already predicts `CSHARP_QUERY_BUDGET_EXCEEDED` for that shape when the nested body runs once per wall and the wall count is 6,222.
+
+Independent check: a second read-only wall count per link instance. The C1 figure 6,222 is a prior probe, not this benchmark's expected value.
+
+### What the benchmarks decide
+
+| Recorded outcome | Next implementation |
+| --- | --- |
+| BN-D001 category query returns `matched_count` and `truncated: true`, and the name page in step 5 succeeds inside the current caps | No compiled operation. The count already exists. A name list is a bounded C# page. |
+| BN-D001 category query returns `The Revit query request timed out.`, or step 4 or 5 returns `CSHARP_QUERY_RESULT_TOO_LARGE`, `CSHARP_QUERY_BUDGET_EXCEEDED`, or `The C# query timed out.` | The candidate compiled read is justified for host inventory. |
+| BN-D002 step 1 succeeds and step 3 returns a source histogram inside the current caps | No compiled linked-wall operation. |
+| BN-D002 step 1 or 3 returns `CSHARP_QUERY_BUDGET_EXCEEDED` or `CSHARP_QUERY_RESULT_TOO_LARGE` on the aggregating body, not on a dump | A later slice may consider a compiled linked-wall aggregate. It is not part of the next slice. |
+| The code is `CSHARP_QUERY_COMPILE_FAILED`, `CSHARP_QUERY_POLICY_REJECTED`, or `CSHARP_QUERY_DISABLED` | Fix the call or the opt-in. Do not add an operation and do not raise a budget. |
+| The Assistant text is `The AI provider did not answer in time.` while individual tools succeeded | The turn deadline fired. The tool ceilings did not. Do not raise the 360-second turn in that slice. |
+
+## Candidate operation, if the log or BN-D001 justifies it
+
+One new operation id on the existing `revit_lookup` / `revit_read` tools (CAP-0016, ADR-0024). No new MCP tool. No protocol bump beyond what CAP-0016 already requires for a registered operation. Cursor pagination, fingerprint, and `ReadResultBudget` stay as they are. `page_size` stays inside the existing 1..200 range.
+
+The result is host-only: a count of levels, of views, and of sheets, plus one page of compact rows. A row carries a kind, a display name, and the existing host `element_ref`. It does not carry a sheet image, a view definition, or a parameter dump. Linked documents are out of this operation.
+
+That shape is the ADR-0027 item 4 case "stable engineering semantics" and "specialized performance": the facts are ordinary project-documentation facts, and the agent needs the aggregate without a 699-row generated graph. It is not justified while BN-D001 shows the primitives and one aggregating C# query already return the counts and a 50-name page.
+
+## D.1.0b — Working Sets (direction only)
+
+The Product Owner approved this direction. This slice does not design the store, the tool, or the freshness protocol.
+
+Working Sets here are not Revit worksets and not `project.user_worksets`.
+
+- Provider-neutral. Any MCP client can use them. They do not depend on BIM-IT Assistant or on a model vendor.
+- Temporary and reusable within a document and a session. They are not written into the Revit model.
+- They retain host element identity as ADR-0006 `element_ref` and linked element identity as ADR-0032 `linked_element_ref`, including link-instance ownership. A bare linked `UniqueId` is not a member.
+- Creating, replacing, or reading a set does not change the Revit selection. Selection remains the transient `revit_ui_interact` action (ADR-0031).
+- Later operations may inspect a set, filter it, select it through that existing transient action, or pass it as an input to a controlled write. A write still requires the trusted approval boundary (ADR-0008, ADR-0010). Membership in a set is not approval.
+- Document isolation and session isolation stay. A set from one `document_id` is not resolved against another. Link ownership, source-fingerprint freshness, and document freshness are validated at use. A stale member fails that use and is not rebound.
+
+## Review questions
+
+1. Is the candidate host-inventory operation the right next slice if the logs match the table, or should the first slice only run BN-D001 and BN-D002?
+2. Should the visibility rule for linked walls be probed and written down before any linked aggregate is specified?
+3. Is the D.1.0b direction complete enough to keep, with design deferred to its own ADR?

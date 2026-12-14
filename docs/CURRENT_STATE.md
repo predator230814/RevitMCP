@@ -1,6 +1,10 @@
 # BIM-IT Revit MCP Current State
 
-_Last updated: 2026-12-12_
+_Last updated: 2026-12-14_
+
+## Read this first (2026-12-14)
+
+**Block D query performance (D.1.0a, in Tech Lead review).** Documentation only, from main at `6aee9b22`. No budget, tool, policy, or production-code change. Reported inventory and linked-wall sessions are not a measured baseline, and no session log was in the repository, so the note does not assign a cause. It separates loop budget, result size, tool deadlines, and the Assistant turn deadline, defines read-only benchmarks BN-D001 and BN-D002, and asks for sanitized existing logs. The candidate next slice is one cursor-paginated host documentation inventory on the existing `revit_read` registry, gated on those logs. Linked-wall visibility and fire-rating aggregation stay on bounded C#. D.1.0b records the approved Working Sets direction only: provider-neutral temporary element sets that keep host and linked identities and do not change the Revit selection. They are not Revit worksets, and they are not implemented. Note: [BLOCK_D_QUERY_PERFORMANCE.md](BLOCK_D_QUERY_PERFORMANCE.md).
 
 ## Read this first (2026-12-12)
 
