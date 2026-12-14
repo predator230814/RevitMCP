@@ -1,6 +1,6 @@
 # Block D: query performance and inventory reliability
 
-- Status: Preliminary Tech Lead review of `8fcfa0b2` accepted the diagnostic approach and the Working Sets direction. This revision corrects BN-D001 before final review. Documentation only. No production code, budget, tool, or policy change.
+- Status: Tech Lead accepted the revised benchmark strategy on PR #156 after verifying `006d7718edd97194f2cb7c5b6cf0d8c82b74bce1` and the five passing CI checks. This revision prepares BN-D001 and BN-D002 for live execution. Execution has not started. Documentation only. No production code, budget, tool, or policy change.
 - Date: 2026-12-14
 - Base: `6aee9b2280b327b9878b2de5a436cb1390c839fd` (`6aee9b22`)
 - Product Owner: Dave approved Block D, starting with project preparation and intelligent documentation workflows. This note records D.1.0a findings and the D.1.0b direction. It does not implement either.
@@ -154,16 +154,16 @@ Cover every host view and every host sheet that step 2 counted, using the bounds
 Two paths, both read-only:
 
 - **Primitive batches.** For views, then for sheets: take the `element_refs` step 2 actually returned (at most 100) and name them with `revit_get_elements`, at most 10 references per call, requesting the `name` field only. There is no cursor, so matches past that slice are not available to this path. Record them as not accounted.
-- **C# batches, only when the opt-in is on.** Separate continuations for views and for sheets. Each body returns at most 50 names as a `List<string>`, plus a boolean `done`, and no other project text. Order is ordinal `UniqueId`, the same order `QueryElementsMatchPlan` uses, so a later batch starts after the last identity of the previous batch. The continuation identity is used only to build the next body. Do not publish it. Stop a category when `done` is true or a batch is shorter than 50. A short batch is not complete unless the number of names accounted for that category equals its `matched_count`.
+- **C# batches, only when the opt-in is on.** Separate pages for views and for sheets. Each page returns at most 50 host `element_ref` values and one continuation identity, and no names. Order is ordinal on that identity string, the same order `QueryElementsMatchPlan` uses. The next page starts strictly after the continuation. Stop a category when the continuation is empty. A short page is not complete unless the distinct identities from the pages match the independent baseline in the live procedure.
 
 Publish this record and no names:
 
 | Field | What to record |
 | --- | --- |
 | `views_matched`, `sheets_matched` | Step 2 `matched_count`. |
-| `views_accounted`, `sheets_accounted` | How many matches were named across batches. Count locally. Do not publish the names or the references. |
-| `duplicates` | Names or identities that appeared in more than one batch. |
-| `completeness` | `complete` only when both accounted counts equal the matched counts. Otherwise `incomplete`, including when every call succeeded and the remainder past the first slice was never returned. |
+| `views_accounted`, `sheets_accounted` | Distinct host `element_ref` values collected from the pages. Count locally. Do not publish the references. |
+| `duplicates` | Identities that appeared in more than one page. |
+| `completeness` | `complete` only when the distinct identities equal the independent baseline for the same `document_id` and the same unchanged document. A matching count alone is not completeness. `incomplete` includes every call succeeding while the remainder past the first slice was never returned. |
 | `total_calls` | Every MCP call that belonged to step 6: context, query, inspection, and C#. The Assistant turn-log `calls=` value is the model-facing count. Injected `revit_get_context` calls are not separate lines in that log. An external client counts each MCP call it made. Say which count was used. |
 | `calls_succeeded`, `calls_failed` | A call succeeds when it returns a closed result. A call fails when it returns an error code or a timeout message. These two numbers are not the workflow verdict. |
 | `compilation_count` | CAP-0020 starts one CompilerHost per admitted call and does not keep a compiler or a compilation cache. Count a call when it returns success or `compile_outcome`, or one of `CSHARP_QUERY_POLICY_REJECTED`, `CSHARP_QUERY_COMPILE_FAILED`, `CSHARP_QUERY_BUDGET_EXCEEDED`, `CSHARP_QUERY_EXECUTION_FAILED`, `CSHARP_QUERY_INVALID_RESULT`, `CSHARP_QUERY_RESULT_TOO_LARGE`. Do not count `CSHARP_QUERY_DISABLED`, `INVALID_CSHARP_QUERY`, or `CSHARP_QUERY_API_UNSUPPORTED`. Record `CSHARP_QUERY_COMPILER_FAILED` and `REVIT_EXECUTION_TIMEOUT` beside that count. A timeout does not prove the child started. |
@@ -174,18 +174,18 @@ Publish this record and no names:
 
 `calls_succeeded` can equal `total_calls` while `workflow_complete` is false. That is an incomplete inventory, not an efficient one. `workflow_complete` can also be false because a later batch failed after earlier batches succeeded. Record both verdicts. Do not collapse them.
 
-Independent check: a second read-only count of the same three categories. Compare to `matched_count`, to step 4, and to `views_accounted` and `sheets_accounted`. The benchmark is informative when each probe has a code or a count and step 6 has the record above. It does not, by itself, accept a new operation.
+Independent check: the baseline in the live procedure, taken from the same document state, not a second copy of `matched_count`. Compare distinct identities, not names. The benchmark is informative when each probe has a code or a count and step 6 has the record above. It does not, by itself, accept a new operation.
 
 ### BN-D002 Linked walls
 
 Keep whole-document inventory, active-view visibility, and parameter source in separate results.
 
-1. One aggregating CAP-0020 body. For each loaded top-level link instance, return the link identity only as the handle or a stable hash already produced by `linkedElementRef` for that instance, plus the wall count in that linked document. Return no wall references and no wall names. Two instances of one link stay two rows (ADR-0032). Record the same C# fields as BN-D001.
-2. A separate result for the active view. State the visibility rule in the benchmark record before comparing numbers. "Walls in the linked document" and "walls visible in the host active view" are recorded as two integers. This repository has not defined the second rule. The benchmark must not collapse them, and it must not invent a rule in product code. If the rule cannot be stated from a cited Revit API page or a new probe, record `visibility_unprobed` and skip the comparison.
+1. Whole-link inventory, one link instance at a time. Pages return at most 50 `linked_element_ref` values and one continuation identity. The identity is `linkedElementRef(instance, wall)`, never a bare `UniqueId` and never a host `element_ref`. Two instances of one link stay two inventories (ADR-0032). This result has no visibility field.
+2. Active-view visibility is a different call and a different identity set. It is not the whole-link count and it is not a filter applied after the fact to that count. This repository has not defined the visibility rule. Record `visibility_unprobed` and skip the comparison. Do not invent the rule in the live run. If a later cited rule exists, its pages use their own continuation and their own baseline, and those numbers are never written into the whole-link fields.
 3. Parameter source, on a sample of at most 20 walls or as a histogram of counts. For the fire-rating display name used in that model, report how many sample walls had a value on the instance surface, the type surface, both, or neither. Do not publish the values. Do not use a nested parameter `foreach` over every wall. Read the named parameter on the wall and on its type.
 4. Do not run a nested scan of every parameter of every wall on a company model. The contract arithmetic above already predicts `CSHARP_QUERY_BUDGET_EXCEEDED` for that shape when the nested body runs once per wall and the wall count is 6,222.
 
-Independent check: a second read-only wall count per link instance. The C1 figure 6,222 is a prior probe, not this benchmark's expected value.
+Independent check: the whole-link baseline in the live procedure, one set of `linked_element_ref` values per link instance, from the same document state. The visibility slot is not that baseline. The C1 figure 6,222 is a prior probe, not this benchmark's expected value.
 
 ### What the benchmarks decide
 
@@ -195,8 +195,8 @@ Independent check: a second read-only wall count per link instance. The C1 figur
 | BN-D001 step 6 records `workflow_complete` true | The existing calls covered every matching view and every matching sheet. Publish `total_calls`, `compilation_count`, `elapsed_ms`, and `repeated_discovery` with that verdict. Those measures are the efficiency evidence. This note sets no numeric pass bar and does not treat the verdict as acceptance of a new operation. |
 | BN-D001 step 6 records `workflow_complete` false | The inventory workflow did not finish. A high `calls_succeeded` does not change that. The candidate compiled read stays open for host inventory. |
 | BN-D001 category query returns `The Revit query request timed out.`, or step 4, 5, or a step 6 batch returns `CSHARP_QUERY_RESULT_TOO_LARGE`, `CSHARP_QUERY_BUDGET_EXCEEDED`, or `The C# query timed out.` | That call failed. If step 6 is also `workflow_complete` false, the candidate compiled read is justified for host inventory. |
-| BN-D002 step 1 succeeds and step 3 returns a source histogram inside the current caps | No compiled linked-wall operation. |
-| BN-D002 step 1 or 3 returns `CSHARP_QUERY_BUDGET_EXCEEDED` or `CSHARP_QUERY_RESULT_TOO_LARGE` on the aggregating body, not on a dump | A later slice may consider a compiled linked-wall aggregate. It is not part of the next slice. |
+| BN-D002 whole-link pages match their baseline and step 3 returns a source histogram inside the current caps | No compiled linked-wall operation. |
+| BN-D002 baseline or step 3 returns `CSHARP_QUERY_BUDGET_EXCEEDED` or `CSHARP_QUERY_RESULT_TOO_LARGE` on that aggregating body, not on a page and not on a dump | A later slice may consider a compiled linked-wall aggregate. It is not part of the next slice. |
 | The code is `CSHARP_QUERY_COMPILE_FAILED`, `CSHARP_QUERY_POLICY_REJECTED`, or `CSHARP_QUERY_DISABLED` | Fix the call or the opt-in. Do not add an operation and do not raise a budget. |
 | The Assistant text is `The AI provider did not answer in time.` while individual tools succeeded | The turn deadline fired. The tool ceilings did not. Do not raise the 360-second turn in that slice. |
 
@@ -220,6 +220,86 @@ Working Sets here are not Revit worksets and not `project.user_worksets`.
 - Creating, replacing, or reading a set does not change the Revit selection. Selection remains the transient `revit_ui_interact` action (ADR-0031).
 - Later operations may inspect a set, filter it, select it through that existing transient action, or pass it as an input to a controlled write. A write still requires the trusted approval boundary (ADR-0008, ADR-0010). Membership in a set is not approval.
 - Document isolation and session isolation stay. A set from one `document_id` is not resolved against another. Link ownership, source-fingerprint freshness, and document freshness are validated at use. A stale member fails that use and is not rebound.
+
+## Live execution
+
+Ready for the Product Owner to run on the representative project he already uses. This revision does not open Revit, does not start the run, and does not rebuild.
+
+### Release
+
+Reuse the Release already loaded in the Product Owner's Revit. The last accepted deployed add-in in this repository is `eaeb708` (2026-12-12 live check). Every commit from that SHA through `6aee9b22`, and every commit on this branch, is documentation. There is no add-in bin in this workspace. Do not run `dotnet build`. Do not copy a new add-in into Revit. Do not restart Revit to pick up this docs commit.
+
+Before any benchmark call, record locally whether `revit_get_context`, `revit_query_elements`, `revit_get_elements`, and `revit_run_csharp_query` are on `tools/list`. Record the negotiated bridge protocol if the client shows it. Policy 6 and `linkedElementRef` are what a protocol 32 or 33 connection runs. An older connection cannot run BN-D002's linked pages. Record that and do not rebuild to change it.
+
+### Company data stays local
+
+The representative project stays on the Product Owner's machine. Local notes may hold `document_id`, identities, and hashes until the comparison is done. Do not commit them, paste them into PR #156, or send them in chat. Publish counts, match or mismatch, error codes, durations, and `view_type`. Do not publish the document title, view name, sheet numbers, parameter values, paths, `element_ref` values, or `linked_element_ref` values.
+
+### Diagnostics already on the machine
+
+This workspace has no `%LOCALAPPDATA%\RevitMCP` directory. On the Product Owner's machine, before the first benchmark call, look only at these if they exist:
+
+| File | What to note |
+| --- | --- |
+| `generated-csharp-write-turn.log` | Present or absent, byte length, last write time in America/Toronto. Do not paste the file. |
+| `generated-csharp-write-attempt.log` | Same. Stop at `----- source -----`. |
+| `capabilities.json` | Only the boolean `csharp_query_enabled`. |
+
+If a file is absent, record `absent` and continue. After the run, inspect only the bytes appended past the recorded length. New turn-log lines supply `calls=`, each `call` line, and `budget engaged=`. They are the elapsed time and the repeated-discovery count. Do not create a new log for this procedure.
+
+Leave `csharp_query_enabled` as it already is. If it is false, C# pages and baselines return `CSHARP_QUERY_DISABLED` before the compiler starts. Record that and do not treat it as a failed inventory. Do not edit the file as part of this procedure.
+
+### Same document state
+
+1. `revit_get_context`. Keep `document_id` and `is_modified` locally. Keep `active_view.view_type` for the published record. Discard the title and the view name.
+2. Run the baseline, then the pages, without saving, synchronizing, reloading a link, switching documents, or closing the model.
+3. `revit_get_context` again. If `document_id` differs, discard the comparison. If `is_modified` changed, record that and do not call the sets the same state.
+4. For BN-D002, also record the count of loaded top-level link instances at the start and at the end. A different count means the state changed.
+
+### Page result
+
+Every C# page, for views, for sheets, and for whole-link walls, returns a closed value with:
+
+| Field | Bound |
+| --- | --- |
+| `ids` | `List<string>`, at most 50. Host pages use `elementRef`. Whole-link pages use `linkedElementRef`. |
+| `continuation` | One string. Empty when this is the last page. Otherwise the last identity on this page, and the first identity of the next page is strictly after it in ordinal order. At most 80 characters. A host `element_ref` is a `UniqueId` of at most 60 characters (`LinkedElementRefCodec.MaxUniqueIdLength`). A `linked_element_ref` is `le1.` plus a 12-character handle plus that `UniqueId`, at most 77 characters. |
+| `done` | True only when `continuation` is empty. |
+
+The next body embeds that continuation and returns no names and no parameter values. A page that repeats an identity already collected increments `duplicates` and cannot be `complete`. The root object is one anonymous value. Fifty identities plus one continuation plus `done` stay under 1,024 nodes and 16,000 characters. Do not return a two-field row per element.
+
+### Baseline
+
+One separate CAP-0020 call per category. It is not a page and it does not use a page continuation. Its source is distinct from every page source. It returns two scalars only: the count, and a digest. The identity strings stay inside that call.
+
+The digest is SHA-256, lowercase hex, of the UTF-8 bytes of those identity strings sorted with ordinal comparison and joined with `\n`. `System.Security.Cryptography` is not on the CAP-0020 forbidden list, so the call can compute it. The paging client computes the same digest from the distinct identities the pages returned. Compare the two counts and the two digests on the Product Owner's machine. Publish match or mismatch and the two counts. Do not publish the digest.
+
+Views, sheets, and each link instance each have their own baseline. A category is complete only when both comparisons match. A matching count with a different digest is `incomplete`. `matched_count` from `revit_query_elements` is a probe. It is not the baseline. A baseline that returns the identity list instead of the two scalars is `CSHARP_QUERY_RESULT_TOO_LARGE` for 6,222 walls and is not used.
+
+One `foreach` over the category is the body. Do not add a nested parameter loop. A wall baseline of 6,222 charges is under 10,000. The visibility set, if it is ever collected under a cited rule, has its own digest and is not compared to the whole-link digest.
+
+### Order of work
+
+1. Inspect the local diagnostics and the opt-in boolean.
+2. Confirm the loaded Release is the one already running. Do not build.
+3. BN-D001 steps 1–5, then the view baseline, the view pages, the sheet baseline, and the sheet pages.
+4. BN-D002 whole-link baseline and pages, one link instance at a time. Then the visibility slot, recorded as `visibility_unprobed` unless a rule has been cited before the run.
+5. The fire-rating sample stays at most 20 identities taken from the local whole-link set. Report counts by instance surface, type surface, both, or neither. Do not publish values. Do not scan every parameter of every wall.
+6. Inspect the appended diagnostics. Fill the step 6 record, including `compilation_count`, `elapsed_ms`, and `repeated_discovery`.
+7. `revit_get_context` again and apply the document-state rule.
+
+`calls_succeeded` equal to `total_calls` is still not `workflow_complete`. `workflow_complete` requires the identity comparison for every matching view and every matching sheet. Whole-link completeness is the same comparison per link instance. It does not require a visibility number.
+
+### Readiness
+
+| Check | State |
+| --- | --- |
+| Procedure written for BN-D001 and BN-D002 | Ready |
+| Budgets, tools, and policies | Unchanged |
+| Release | Reuse the loaded add-in. No bin in this workspace. No rebuild. |
+| Local diagnostics | Not in this workspace. Inspect on the Product Owner's machine when the files exist. |
+| Company model data | Stays local |
+| Revit | Not opened. Live execution not started. |
 
 ## Review questions
 
