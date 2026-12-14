@@ -1,6 +1,6 @@
 # Block D: query performance and inventory reliability
 
-- Status: Proposed for Tech Lead review. Documentation only. No production code, budget, tool, or policy change.
+- Status: Preliminary Tech Lead review of `8fcfa0b2` accepted the diagnostic approach and the Working Sets direction. This revision corrects BN-D001 before final review. Documentation only. No production code, budget, tool, or policy change.
 - Date: 2026-12-14
 - Base: `6aee9b2280b327b9878b2de5a436cb1390c839fd` (`6aee9b22`)
 - Product Owner: Dave approved Block D, starting with project preparation and intelligent documentation workflows. This note records D.1.0a findings and the D.1.0b direction. It does not implement either.
@@ -8,7 +8,7 @@
 
 ## Recommendation
 
-Do not raise a budget or add an MCP tool. The next implementation slice is one cursor-paginated host documentation-inventory operation on the existing `revit_read` registry if the sanitized logs below show that a level, view, and sheet inventory failed because `revit_query_elements` could not page past 100 references or because a generated read returned a dump that exceeds 1,024 nodes; linked-wall visibility and fire-rating aggregation stay on bounded C# until those logs show `CSHARP_QUERY_BUDGET_EXCEEDED` or `CSHARP_QUERY_RESULT_TOO_LARGE` rather than a tool timeout or a compile failure.
+Do not raise a budget or add an MCP tool. The next implementation slice is one cursor-paginated host documentation-inventory operation on the existing `revit_read` registry if the sanitized logs below show that a level, view, and sheet inventory failed because `revit_query_elements` could not page past 100 references or because a generated read returned a dump that exceeds 1,024 nodes, or if BN-D001 step 6 finishes with the workflow incomplete; linked-wall visibility and fire-rating aggregation stay on bounded C# until those logs show `CSHARP_QUERY_BUDGET_EXCEEDED` or `CSHARP_QUERY_RESULT_TOO_LARGE` rather than a tool timeout or a compile failure. A successful count and a 50-name C# page are successful calls. They do not show that every matching view and sheet was inventoried, and they do not show that the workflow was efficient.
 
 ## What this note will not do
 
@@ -139,13 +139,42 @@ The Assistant turn log is the timing record for Assistant runs. An external MCP 
 
 ### BN-D001 Host documentation inventory
 
+Steps 1–5 are call probes. A successful count and a successful 50-name page do not establish that the documentation inventory finished, and they do not establish that the workflow is efficient. Step 6 is the workflow.
+
 1. `revit_get_context`. Keep `document_id`. Do not publish the document title.
 2. Three `revit_query_elements` calls, `scope=document`, `limit=100`, one category display name each, in the UI language of that Revit, for levels, views, and sheets. Record `matched_count`, `truncated`, `returned_count` or the length of `element_refs`, the error code, and the turn-log `duration_ms`. Do not record the references.
 3. The same three calls with `scope=active_view`. A schedule or other view that cannot be iterated returns `NO_ACTIVE_VIEW`. That is a result, not a crash.
 4. If the opt-in is on, one CAP-0020 body whose result is only three integers: level count, view count, sheet count. Record `source_sha256`, `policy_version`, `duration_ms`, `result_characters`, or the error code. The body uses one loop per category and returns no names.
-5. One CAP-0020 body that returns at most 50 view names as a `List<string>` and no other fields. Record the same fields. This checks the character cap. It is not a request to return 699 rows.
+5. One CAP-0020 body that returns at most 50 view names as a `List<string>` and no other fields. Record the same fields. This checks that one bounded page fits the character cap. It does not inventory the remaining views, and it does not inventory sheets.
 
-Independent check: a second read-only count of the same three categories. Compare to `matched_count` and to step 4. The benchmark is informative when each step has a code or a count. It does not, by itself, accept a new operation.
+#### Step 6 — end-to-end inventory of every matching view and every matching sheet
+
+Cover every host view and every host sheet that step 2 counted, using the bounds that already exist. Do not raise `limit`, the 10-reference inspection cap, the 50-name page size used in step 5, the 1,024-node cap, or the 16,000-character cap. Levels stay in steps 2 and 4. This step does not add a level-name workflow.
+
+Two paths, both read-only:
+
+- **Primitive batches.** For views, then for sheets: take the `element_refs` step 2 actually returned (at most 100) and name them with `revit_get_elements`, at most 10 references per call, requesting the `name` field only. There is no cursor, so matches past that slice are not available to this path. Record them as not accounted.
+- **C# batches, only when the opt-in is on.** Separate continuations for views and for sheets. Each body returns at most 50 names as a `List<string>`, plus a boolean `done`, and no other project text. Order is ordinal `UniqueId`, the same order `QueryElementsMatchPlan` uses, so a later batch starts after the last identity of the previous batch. The continuation identity is used only to build the next body. Do not publish it. Stop a category when `done` is true or a batch is shorter than 50. A short batch is not complete unless the number of names accounted for that category equals its `matched_count`.
+
+Publish this record and no names:
+
+| Field | What to record |
+| --- | --- |
+| `views_matched`, `sheets_matched` | Step 2 `matched_count`. |
+| `views_accounted`, `sheets_accounted` | How many matches were named across batches. Count locally. Do not publish the names or the references. |
+| `duplicates` | Names or identities that appeared in more than one batch. |
+| `completeness` | `complete` only when both accounted counts equal the matched counts. Otherwise `incomplete`, including when every call succeeded and the remainder past the first slice was never returned. |
+| `total_calls` | Every MCP call that belonged to step 6: context, query, inspection, and C#. The Assistant turn-log `calls=` value is the model-facing count. Injected `revit_get_context` calls are not separate lines in that log. An external client counts each MCP call it made. Say which count was used. |
+| `calls_succeeded`, `calls_failed` | A call succeeds when it returns a closed result. A call fails when it returns an error code or a timeout message. These two numbers are not the workflow verdict. |
+| `compilation_count` | CAP-0020 starts one CompilerHost per admitted call and does not keep a compiler or a compilation cache. Count a call when it returns success or `compile_outcome`, or one of `CSHARP_QUERY_POLICY_REJECTED`, `CSHARP_QUERY_COMPILE_FAILED`, `CSHARP_QUERY_BUDGET_EXCEEDED`, `CSHARP_QUERY_EXECUTION_FAILED`, `CSHARP_QUERY_INVALID_RESULT`, `CSHARP_QUERY_RESULT_TOO_LARGE`. Do not count `CSHARP_QUERY_DISABLED`, `INVALID_CSHARP_QUERY`, or `CSHARP_QUERY_API_UNSUPPORTED`. Record `CSHARP_QUERY_COMPILER_FAILED` and `REVIT_EXECUTION_TIMEOUT` beside that count. A timeout does not prove the child started. |
+| `distinct_source_sha256` | How many different bodies were compiled. The same hash on two calls is a repeated compilation, because the cache is not persistent. |
+| `repeated_discovery` | From the turn log, the summary `repeated=` count and the number of `call` lines with `repeated=yes`, by tool name. The log does not store the fingerprint text. Also count C# calls that reuse a `source_sha256`. A symbol read with `symbols=yes` and `repeated=yes` is repeated discovery. A new hash that only advances a continuation is continued inventory, not a repeat. |
+| `elapsed_ms` | One Assistant turn: the turn-log `elapsed_ms` for the workflow, plus each call's `duration_ms`. That per-call figure includes the injected context read and is not Addin execution time. A successful C# result's own `duration_ms` is Addin time after the document gate. If the workflow spans turns or uses an external client, add the recorded call durations and name that clock. Do not substitute a single page's `duration_ms` for the workflow. |
+| `workflow_complete` | True only when `completeness` is `complete` and the provider turn did not end the remaining batches with `The AI provider did not answer in time.` |
+
+`calls_succeeded` can equal `total_calls` while `workflow_complete` is false. That is an incomplete inventory, not an efficient one. `workflow_complete` can also be false because a later batch failed after earlier batches succeeded. Record both verdicts. Do not collapse them.
+
+Independent check: a second read-only count of the same three categories. Compare to `matched_count`, to step 4, and to `views_accounted` and `sheets_accounted`. The benchmark is informative when each probe has a code or a count and step 6 has the record above. It does not, by itself, accept a new operation.
 
 ### BN-D002 Linked walls
 
@@ -162,8 +191,10 @@ Independent check: a second read-only wall count per link instance. The C1 figur
 
 | Recorded outcome | Next implementation |
 | --- | --- |
-| BN-D001 category query returns `matched_count` and `truncated: true`, and the name page in step 5 succeeds inside the current caps | No compiled operation. The count already exists. A name list is a bounded C# page. |
-| BN-D001 category query returns `The Revit query request timed out.`, or step 4 or 5 returns `CSHARP_QUERY_RESULT_TOO_LARGE`, `CSHARP_QUERY_BUDGET_EXCEEDED`, or `The C# query timed out.` | The candidate compiled read is justified for host inventory. |
+| BN-D001 steps 2, 4, and 5 succeed, including a count and a 50-name page | Call successes only. They do not decide the workflow. Run step 6. |
+| BN-D001 step 6 records `workflow_complete` true | The existing calls covered every matching view and every matching sheet. Publish `total_calls`, `compilation_count`, `elapsed_ms`, and `repeated_discovery` with that verdict. Those measures are the efficiency evidence. This note sets no numeric pass bar and does not treat the verdict as acceptance of a new operation. |
+| BN-D001 step 6 records `workflow_complete` false | The inventory workflow did not finish. A high `calls_succeeded` does not change that. The candidate compiled read stays open for host inventory. |
+| BN-D001 category query returns `The Revit query request timed out.`, or step 4, 5, or a step 6 batch returns `CSHARP_QUERY_RESULT_TOO_LARGE`, `CSHARP_QUERY_BUDGET_EXCEEDED`, or `The C# query timed out.` | That call failed. If step 6 is also `workflow_complete` false, the candidate compiled read is justified for host inventory. |
 | BN-D002 step 1 succeeds and step 3 returns a source histogram inside the current caps | No compiled linked-wall operation. |
 | BN-D002 step 1 or 3 returns `CSHARP_QUERY_BUDGET_EXCEEDED` or `CSHARP_QUERY_RESULT_TOO_LARGE` on the aggregating body, not on a dump | A later slice may consider a compiled linked-wall aggregate. It is not part of the next slice. |
 | The code is `CSHARP_QUERY_COMPILE_FAILED`, `CSHARP_QUERY_POLICY_REJECTED`, or `CSHARP_QUERY_DISABLED` | Fix the call or the opt-in. Do not add an operation and do not raise a budget. |
@@ -175,7 +206,7 @@ One new operation id on the existing `revit_lookup` / `revit_read` tools (CAP-00
 
 The result is host-only: a count of levels, of views, and of sheets, plus one page of compact rows. A row carries a kind, a display name, and the existing host `element_ref`. It does not carry a sheet image, a view definition, or a parameter dump. Linked documents are out of this operation.
 
-That shape is the ADR-0027 item 4 case "stable engineering semantics" and "specialized performance": the facts are ordinary project-documentation facts, and the agent needs the aggregate without a 699-row generated graph. It is not justified while BN-D001 shows the primitives and one aggregating C# query already return the counts and a 50-name page.
+That shape is the ADR-0027 item 4 case "stable engineering semantics" and "specialized performance": the facts are ordinary project-documentation facts, and the agent needs every matching view and sheet without a 699-row generated graph. A successful count and a successful 50-name page do not justify it and do not retire it. Step 6 does. The operation stays a candidate when that workflow is incomplete. When the workflow is complete, the published call count, compilation count, elapsed time, and repeated-discovery count are what a later review uses to judge efficiency. This note does not turn those measures into a new budget.
 
 ## D.1.0b — Working Sets (direction only)
 
