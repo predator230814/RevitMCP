@@ -1,6 +1,6 @@
 # Block D: query performance and inventory reliability
 
-- Status: Tech Lead accepted the benchmark strategy at `006d7718edd97194f2cb7c5b6cf0d8c82b74bce1`. The sanitized live run of 2026-12-15, America/Toronto, is recorded below and stops for Tech Lead review. Documentation only. No production code, budget, tool, or policy change.
+- Status: Tech Lead review of the sanitized live record is accepted. The next documentation step is the D.1.0b Working Sets architecture, before any specialized compiled documentation-inventory operation. Working Sets are not implemented. Documentation only. No production code, budget, tool, or policy change.
 - Date: 2026-12-14
 - Base: `6aee9b2280b327b9878b2de5a436cb1390c839fd` (`6aee9b22`)
 - Product Owner: Dave approved Block D, starting with project preparation and intelligent documentation workflows. This note records D.1.0a findings and the D.1.0b direction. It does not implement either.
@@ -8,7 +8,9 @@
 
 ## Recommendation
 
-Do not raise a budget or add an MCP tool. The next implementation slice is one cursor-paginated host documentation-inventory operation on the existing `revit_read` registry if the sanitized logs below show that a level, view, and sheet inventory failed because `revit_query_elements` could not page past 100 references or because a generated read returned a dump that exceeds 1,024 nodes, or if BN-D001 step 6 finishes with the workflow incomplete; linked-wall visibility and fire-rating aggregation stay on bounded C# until those logs show `CSHARP_QUERY_BUDGET_EXCEEDED` or `CSHARP_QUERY_RESULT_TOO_LARGE` rather than a tool timeout or a compile failure. A successful count and a 50-name C# page are successful calls. They do not show that every matching view and sheet was inventoried, and they do not show that the workflow was efficient.
+Do not raise a budget or add an MCP tool. Tech Lead review of the 2026-12-15 live record is accepted. Prioritize the D.1.0b Working Sets architecture before committing to a specialized compiled documentation-inventory operation. This note does not implement Working Sets.
+
+The compiled host-inventory operation on the existing `revit_read` registry stays a candidate, not a commitment. It was the slice that would follow if a level, view, and sheet inventory failed because `revit_query_elements` could not page past 100 references or because a generated read returned a dump that exceeds 1,024 nodes, or if BN-D001 step 6 finished with the workflow incomplete. Linked-wall visibility and fire-rating aggregation stay on bounded C# until a log shows `CSHARP_QUERY_BUDGET_EXCEEDED` or `CSHARP_QUERY_RESULT_TOO_LARGE` rather than a tool timeout or a compile failure. A successful count and a 50-name C# page are successful calls. They do not show that every matching view and sheet was inventoried, and they do not show that the workflow was efficient. Identity completeness against the local digests is unverified, so this record does not close that candidate and does not start it.
 
 ## What this note will not do
 
@@ -22,8 +24,8 @@ Do not raise a budget or add an MCP tool. The next implementation slice is one c
 | Slice | State | Content |
 | --- | --- | --- |
 | D.1.0a | This note, in review | Failure classes, admission check, benchmark definitions, log request, and the candidate next slice. |
-| D.1.0a implementation | Not started. Gated by the logs and by Tech Lead review. | The candidate in "Recommendation". Reuse CAP-0016 cursor pagination and `ReadResultBudget`. |
-| D.1.0b | Direction recorded below. Not designed and not implemented. | Provider-neutral temporary element sets. |
+| D.1.0a implementation | Not started. Not committed. | The compiled host-inventory candidate. It waits until the Working Sets architecture is written. |
+| D.1.0b | Next documentation step. Not designed and not implemented. | Provider-neutral temporary element sets. Architecture before any compiled documentation-inventory operation. |
 
 ## Reported observations
 
@@ -210,7 +212,7 @@ That shape is the ADR-0027 item 4 case "stable engineering semantics" and "speci
 
 ## D.1.0b — Working Sets (direction only)
 
-The Product Owner approved this direction. This slice does not design the store, the tool, or the freshness protocol.
+The Product Owner approved this direction. Tech Lead review of the live record puts this architecture ahead of any specialized compiled documentation-inventory operation. This slice does not design the store, the tool, or the freshness protocol, and it does not implement Working Sets.
 
 Working Sets here are not Revit worksets and not `project.user_worksets`.
 
@@ -303,7 +305,7 @@ One `foreach` over the category is the body. Do not add a nested parameter loop.
 
 ## Live results (2026-12-15)
 
-Read only, on the existing Release, America/Toronto. The diagnostic log has 39 turns. `budget engaged=no` on every turn. `repeated=no` on every call. No error codes. The independent digest stayed on the Product Owner's machine and is not published. No document id, project number, link filename, element identity, or view title is recorded here. The active view was a synchronization view.
+Read only, on the existing Release, America/Toronto. The diagnostic log has 39 turns. `repeated=no` on every call. No error codes. `budget engaged=no` on every turn. That field is the generated-write discovery budget (`AssistantDiscoveryBudget`). It is not the generated-read loop budget (`CSharpQueryLimits.LoopCharges`, 10,000). The live log never showed the write discovery budget engaged. The read loop budget was not instrumented in that log. Local SHA-256 digests were recorded for the view count, the sheet count, one architectural link, and one structural link. Those digest values are not published. No document id, project number, link filename, element identity, or view title is recorded here. The active view was a synchronization view.
 
 ### Turns not assigned to a step
 
@@ -323,23 +325,25 @@ These opening turns come before the view identity walk. They are not assigned to
 
 ### BN-D001 views
 
-Twenty identity pages returned 983 identities. Pages 1–19 each returned 50 identities and a non-empty continuation. Page 20 returned 33 identities and an empty continuation. 950 + 33 = 983. Published completeness is that page sum and the empty final continuation.
+Twenty identity pages returned 983 identities. Pages 1–19 each returned 50 identities and a non-empty continuation. Page 20 returned 33 identities and an empty continuation. 950 + 33 = 983. The page sum matches the count, and the final continuation is empty. A local digest for these 983 views was recorded. It was not compared to the paged identities, and duplicates were not checked. Identity completeness against the digest is unverified.
 
 C# `duration_ms` in page order: 1150, 1205, 1233, 1196, 1251, 1184, 1340, 1209, 1245, 1176, 1165, 1150, 1177, 1146, 1146, 1138, 1170, 1154, 1098, 1220. Turn `elapsed_ms` for those pages stayed between 5912 and 12609.
 
 ### BN-D001 sheets
 
-95 sheets. Baseline C# `duration_ms` 1171, turn `elapsed_ms` 7887. Page 1 returned 50 identities and a non-empty continuation. C# `duration_ms` 1180, turn `elapsed_ms` 30423. Page 2 returned 45 identities and an empty continuation. C# `duration_ms` 1169, turn `elapsed_ms` 8527. 50 + 45 = 95.
+95 sheets. Baseline C# `duration_ms` 1171, turn `elapsed_ms` 7887. Page 1 returned 50 identities and a non-empty continuation. C# `duration_ms` 1180, turn `elapsed_ms` 30423. Page 2 returned 45 identities and an empty continuation. C# `duration_ms` 1169, turn `elapsed_ms` 8527. 50 + 45 = 95. The page sum matches the count, and the final continuation is empty. A local digest for these 95 sheets was recorded. It was not compared to the paged identities, and duplicates were not checked. Identity completeness against the digest is unverified.
 
 ### BN-D002
 
 Eleven loaded link instances were listed. Wall baselines were run for two of them.
 
-One architectural link, whole link, not the active view: 6361 walls. C# `duration_ms` 2136, turn `elapsed_ms` 9814. One identity page returned 50 identities and a non-empty continuation. C# `duration_ms` 1328, turn `elapsed_ms` 21560, C# `start_ms` 17896. The other 127 pages were not run. The Product Owner chose one page. Completeness of that identity walk is not established. This 6361 is not the previously reported 6222.
+One architectural link, whole link, not the active view: 6361 walls. C# `duration_ms` 2136, turn `elapsed_ms` 9814. A local digest for these 6361 walls was recorded and was not compared to paged identities. One identity page returned 50 identities and a non-empty continuation. C# `duration_ms` 1328, turn `elapsed_ms` 21560, C# `start_ms` 17896. The other 127 pages were not run. The Product Owner chose one page. Completeness of that identity walk is not established. This 6361 is not the previously reported 6222.
 
-One structural link, whole link: 193 walls. C# `duration_ms` 1728, turn `elapsed_ms` 51746, C# `start_ms` 34622. This matches the previously reported structural count. No structural identity pages were run.
+One structural link, whole link: 193 walls. C# `duration_ms` 1728, turn `elapsed_ms` 51746, C# `start_ms` 34622. A local digest for these 193 walls was recorded. No structural identity pages were run, so that digest was not compared to paged identities. This matches the previously reported structural count.
 
-Active-view visibility for the architectural link, on the synchronization view: 0 walls visible. C# `duration_ms` 1148, turn `elapsed_ms` 7419. That count is that view only. It is distinct from the 6361 whole-link count.
+The other listed link instances were not baselined.
+
+Active-view visibility for the architectural link, on the synchronization view: the assistant reported 0 walls visible. C# `duration_ms` 1148, turn `elapsed_ms` 7419. The visibility rule used by the generated code was not captured, so visibility stays unverified. The reported 0 is that view only. It is distinct from the 6361 whole-link count.
 
 Fire rating, 20 walls from the architectural link, whole link, not the empty view: instance 0, type 18, neither 2. C# `duration_ms` 1215, turn `elapsed_ms` 9313. This is a bounded sample, not a census.
 
@@ -349,9 +353,27 @@ Fire rating, 20 walls from the architectural link, whole link, not the empty vie
 
 ### Measured split
 
-C# for a 50-identity page stayed near 1.1–1.3 seconds. The 6361-wall hash was 2.1 seconds (2136 ms). Three turns were long because `start_ms` of the C# call was late: sheet page 1 (`elapsed_ms` 30423, C# 1180), the architectural identity page (`start_ms` 17896, `elapsed_ms` 21560, C# 1328), and the structural baseline (`start_ms` 34622, `elapsed_ms` 51746, C# 1728). That is not a Revit execution timeout. No budget was exhausted. `budget engaged=no` on every turn, and the log contains no error code.
+C# `duration_ms` for a 50-identity page stayed near 1.1–1.3 seconds. The 6361-wall hash was 2.1 seconds (2136 ms). That figure is Revit execution time on the call, after the document gate.
+
+Turn `elapsed_ms` is Assistant time for the whole turn, including time before the tool starts. Three turns were long on that clock while the C# `duration_ms` stayed short. Sheet page 1: `elapsed_ms` 30423, C# `duration_ms` 1180. Architectural wall page: `elapsed_ms` 21560, C# `duration_ms` 1328, `start_ms` 17896. Structural baseline: `elapsed_ms` 51746, C# `duration_ms` 1728, `start_ms` 34622. Those long turns are not a Revit execution timeout.
+
+`budget engaged=no` means the generated-write discovery budget stayed idle. It does not say whether a generated read approached `CSharpQueryLimits.LoopCharges` (10,000). That read loop budget was not instrumented in the turn log. The log contains no error code.
+
+### Accepted clarifications
+
+Tech Lead review of this live record is accepted. These points bound what the record shows.
+
+1. **Digest comparison.** Local SHA-256 digests were recorded for the views (983), the sheets (95), one architectural link (6361), and one structural link (193). None of those digests was compared to the paged identities. Duplicates were not checked. Page sums matched the counts: views, 20 pages ending at 33 with an empty continuation; sheets, 50 + 45 with an empty continuation. Identity completeness against the digest is unverified. The digest values are not published, and this note does not invent a match or a mismatch.
+2. **Budgets.** `budget engaged=` is the generated-write discovery budget. It activates only after the first `revit_preview_csharp_write` in that Assistant turn. The generated-read loop budget is separate: `CSharpQueryLimits.LoopCharges` is 10,000, one charge per entry of a rewritten `for`, `foreach`, `while`, or `do` body. The live log never showed the write discovery budget engaged. The read loop budget was not instrumented in that log.
+3. **Duration.** `elapsed_ms` on a turn is Assistant time, including time before the tool starts. `duration_ms` on a C# call is Revit execution time after the document gate. Sheet page 1 is `elapsed_ms` 30423 and C# `duration_ms` 1180. The architectural wall page is `elapsed_ms` 21560, C# `duration_ms` 1328, `start_ms` 17896. The structural baseline is `elapsed_ms` 51746, C# `duration_ms` 1728, `start_ms` 34622. Those long turns are not a Revit execution timeout.
+4. **699 versus 983 views.** The earlier observation was about 699 views. The live walk counted 983. The collector scopes of the 699 figure are not known. The discrepancy stays unresolved. This note does not guess a filter.
+5. **Linked visibility.** The assistant reported 0 architectural-link walls visible in the active synchronization view. The visibility rule used by the generated code was not captured. Visibility stays unverified, and that reported 0 stays distinct from the 6361 whole-link count.
+6. **Partial linked-wall inventory.** One architectural page returned 50 identities and a non-empty continuation. The remaining pages were not run, by Product Owner choice. The structural link was counted at 193 with no identity pages. The other listed links were not baselined. The fire-rating sample is 20 architectural-link walls, whole link, not the synchronization view: instance 0, type 18, neither 2. It is not a census.
+7. **Next step.** Prioritize the D.1.0b Working Sets architecture before committing to specialized compiled documentation-inventory operations. Do not implement Working Sets in this slice.
 
 ## Review questions
+
+Tech Lead review answers the sequencing question: Working Sets architecture comes before a compiled documentation-inventory operation. The visibility rule is still uncaptured. Working Sets remain direction only.
 
 1. Is the candidate host-inventory operation the right next slice if the logs match the table, or should the first slice only run BN-D001 and BN-D002?
 2. Should the visibility rule for linked walls be probed and written down before any linked aggregate is specified?
