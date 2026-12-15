@@ -1,9 +1,9 @@
 # ADR-0038: Temporary working sets
 
-- Status: Proposed. Documentation only. Tech Lead review of `5b76549` accepted the core architecture in principle. The revisions in this record are the recommended contract, pending Product Owner acceptance. No registry, tool, budget, policy, or production-code change is authorized.
+- Status: **Accepted** on 2026-12-15. Dave, the Product Owner, accepted this revised configuration, including the session-token rules in section 5. Tech Lead review of `5b76549` had accepted the core architecture in principle. D.1.0b.1 is authorized by this acceptance. This acceptance record does not itself add a registry, tool, budget, policy, or production-code change.
 - Date: 2026-12-15
-- Baseline: `79c8ea1290127eaefdd6cd32dc60dde722704488` (`79c8ea1` on `main`)
-- Product Owner: Dave approved the D.1.0b direction in [BLOCK_D_QUERY_PERFORMANCE.md](../BLOCK_D_QUERY_PERFORMANCE.md). This ADR is the architecture he asked to review before any implementation.
+- Baseline: `79c8ea1290127eaefdd6cd32dc60dde722704488` (`79c8ea1` on `main`). Accepted against `41e45a159babd66fa1e6087f0fc6c8b85ae5323b` (`41e45a1` on `main`).
+- Product Owner: Dave approved the D.1.0b direction in [BLOCK_D_QUERY_PERFORMANCE.md](../BLOCK_D_QUERY_PERFORMANCE.md) and accepted this ADR on 2026-12-15.
 - Extends: [ADR-0006](ADR-0006-document-and-element-reference-identity.md) (host identity), [ADR-0032](ADR-0032-linked-model-element-identity-read-and-interaction.md) (linked identity)
 - Preserves: [ADR-0028](ADR-0028-bounded-generated-csharp-read-executor.md), [ADR-0029](ADR-0029-controlled-generated-csharp-write-executor.md), [ADR-0030](ADR-0030-trusted-revit-execution-context-for-generated-write.md), [ADR-0031](ADR-0031-transient-revit-ui-interaction.md), [ADR-0033](ADR-0033-linked-execution-context-for-generated-write.md), [CAP-0020](../capabilities/CAP-0020-bounded-generated-csharp-read.md), [CAP-0022](../capabilities/CAP-0022-revit-ui-interact.md)
 - Roadmap: [D1_0B_WORKING_SETS_ROADMAP.md](../D1_0B_WORKING_SETS_ROADMAP.md)
@@ -142,15 +142,40 @@ Rotation is not a model tool and not an MCP argument. The model cannot name anot
 
 Before dispose, the Assistant stops new working-set calls on that session and waits for in-flight calls up to the existing reset budget. The race with publication is in section 8. If the new server does not become ready, New Chat still clears the conversation and the status reports the MCP client not ready. The old token is not handed to another client.
 
+### Initial session-token admission
+
+A session token is 64 lowercase hexadecimal characters, the shape the Server mints. The Addin rejects any other shape before the compiler starts and before any registry mutation. A rejected shape does not admit a session, does not write a released-token tombstone, and returns `WORKING_SET_NOT_FOUND`.
+
+A well-formed token is admitted only by the locked insert of its first set. That insert is the admission. A token that has never been admitted owns no sets. Lookup and reuse for it return `WORKING_SET_NOT_FOUND`. A failed call, including `WORKING_SET_CAPACITY`, does not admit the token.
+
+Release of a well-formed token that has never been admitted still records a released-token tombstone and inserts nothing. That tombstone is what stops an in-flight first publication from admitting the token after New Chat or a graceful shutdown has released it. Release of a malformed token changes nothing.
+
+Document close does not release the token. The same server process may publish a new set for a later `document_id`.
+
+### Released-token rejection
+
+Release drops every set stored under that token and records the token as released. A later lookup, reuse, or publication for that token returns `WORKING_SET_NOT_FOUND`, inserts nothing, and does not admit the token again while its tombstone remains. The message is the same message as an unknown id. Sets owned by any other token stay. A released token is not recreated by an in-flight publication.
+
+### Bounded session bookkeeping
+
+Live sets remain the at most 16 stored records in section 6. The distinct tokens on those records are the admitted sessions, so there are at most 16 admitted sessions and they are not a second copy of the membership.
+
+Released tokens are tombstones: the token string and the order of release. A tombstone holds no membership, no `document_id`, and no deadline. The registry retains at most 16 tombstones. Release, purge, lookup, publication, and document-close forget share one lock. One operation examines at most 16 set records and at most 16 tombstones.
+
+When a release would exceed 16 tombstones, the oldest tombstone is removed after the new token is recorded. Removing a tombstone does not remove a live set. A token whose tombstone is still present cannot be admitted. A token whose tombstone has been removed is no longer known as released, and a later publication may admit it. In-flight publication is decided under the same lock, so a tombstone that is present rejects the insert. New Chat waits for in-flight calls before dispose, and the usual in-flight insert observes that tombstone.
+
+An admitted token that no longer owns a stored set, and is not a tombstone, is not retained. The next successful publication admits it again. That is a live server after idle expiry or document close, not a released token.
+
 ### 6. Capacity, idle expiry, and stale references
 
-Recommended constants, pending Product Owner acceptance. They are fixed in the Addin. The model cannot set them.
+Accepted constants. They are fixed in the Addin. The model cannot set them.
 
 | Constant | Value | Why |
 | --- | --- | --- |
 | Members per set | 10,000 | Same number as `CSharpQueryLimits.LoopCharges`. The host charges one per visited element against that existing budget. This ADR does not raise it. |
 | Live sets per session per document | 8 | Enough for a host inventory plus a handful of link inventories in one server process. |
 | Live sets per Addin process | 16 | Bounds several sessions in one Revit process, and bounds expiry cleanup. |
+| Released-token tombstones | 16 | Bounds session bookkeeping. The oldest tombstone is removed only when a newer release needs a slot. A live set is not removed to free a tombstone. |
 | Idle lifetime | 30 minutes | Monotonic elapsed time, same clock split as [LIFECYCLE-0002](../lifecycle/LIFECYCLE-0002-ephemeral-write-intent-store.md). Renewed only after a successful reuse. |
 
 Publication stores a monotonic origin and reports `expires_at` as that instant plus 30 minutes, ISO-8601 `Z`. The wall clock is not the enforcement clock. Moving it does not extend a set.
@@ -161,15 +186,18 @@ Capacity is checked after the bounded purge. The count includes only sets still 
 
 Explicit drop is D.1.0b.2, the slice immediately after capture and reuse, and before select-by-set or write-from-set. Drop deletes one set owned by the calling token. It is not part of D.1.0b.1. Until drop exists, a full slot waits for idle expiry, New Chat release, document close, or process end.
 
-Purge runs under the registry lock on lookup, publication, reuse, release, and document close. The store holds at most 16 records, counting expired records not yet removed. One purge examines at most those 16 records and removes the expired ones. There is no background sweeper and no walk of the Revit model.
+Purge runs under the registry lock on lookup, publication, reuse, release, and document close. The store holds at most 16 records, counting expired records not yet removed. One purge examines at most those 16 records and removes the expired ones, except an id the owning token is presenting in this lookup. That id is classified first. There is no background sweeper and no walk of the Revit model.
 
 Lookup of a presented id, once the request token is known:
 
-1. A malformed id returns `WORKING_SET_NOT_FOUND` and does not scan the registry.
-2. A token that does not own that id returns `WORKING_SET_NOT_FOUND`, with the same message as an unknown id. This covers another session, a released token, and an id that never existed. Another session does not receive `WORKING_SET_EXPIRED`, including when its target is already idle-expired.
-3. The owning token, with a different stored `document_id` from the active document, returns `WORKING_SET_DOCUMENT_MISMATCH`. The set stays. The deadline is not renewed.
-4. The owning token, with idle time elapsed, removes that record and returns `WORKING_SET_EXPIRED`. Elements are not resolved. The deadline is not renewed.
-5. Otherwise the members are resolved fresh, as below.
+1. A malformed set id returns `WORKING_SET_NOT_FOUND` and does not scan the registry. A token that is not 64 lowercase hexadecimal characters returns `WORKING_SET_NOT_FOUND` and does not scan, admit, or write a tombstone.
+2. A released token, while its tombstone remains, returns `WORKING_SET_NOT_FOUND` and does not scan membership for a distinguishing message.
+3. A token that does not own that id returns `WORKING_SET_NOT_FOUND`, with the same message as an unknown id. This covers another session, a token that was never admitted, an id that never existed, and an id that was already purged. Another session does not receive `WORKING_SET_EXPIRED`, including when its target is already idle-expired.
+4. The owning token, with a different stored `document_id` from the active document, returns `WORKING_SET_DOCUMENT_MISMATCH`. The set stays. The deadline is not renewed.
+5. The owning token, presenting an id whose record is still stored and whose idle time has elapsed, removes that record and returns `WORKING_SET_EXPIRED`. Elements are not resolved. The deadline is not renewed. An already purged set is not this case.
+6. Otherwise the members are resolved fresh, as below.
+
+`WORKING_SET_EXPIRED` is only that owning-token observation of a record that is still stored. Purge, an earlier expiry observation, release, or document close may already have removed the record. Presenting that id then returns `WORKING_SET_NOT_FOUND`, including for the token that used to own it. The presented id is classified against the record still stored at the start of the locked lookup. Purge in that same lock may remove other expired records. It does not turn an already absent id into `WORKING_SET_EXPIRED`.
 
 At reuse, before the generated method runs, the Addin resolves every member:
 
@@ -226,7 +254,7 @@ Compile failure, policy rejection, budget exhaustion, execution failure, an inva
 
 **Cancellation residual.** EXEC-0001 cancels an item that has not started. Once the item has started, Revit work runs to the end. If the client times out after start, the pipe is already disposed, and the in-flight item can still reach the insert. The set then exists without a client holding the id. There is no list API, so the id is unreachable. The set occupies one capacity slot until idle expiry, explicit drop, document close, token release, or process end. It is not evicted to make room for another set. This ADR does not change EXEC-0001 and does not claim exactly-once observation. Publication still happens only after a successful copy, so a thrown execution never publishes.
 
-**Shutdown, New Chat, and close.** Insert, purge, release, and document-close forget take one registry lock. The insert re-reads the token under that lock. A release that already removed the token wins: the stage is discarded, and a still-connected RPC returns `WORKING_SET_NOT_FOUND`. The insert does not recreate a released token.
+**Shutdown, New Chat, and close.** Insert, purge, release, and document-close forget take one registry lock. The insert re-reads the token under that lock. A release that already recorded the tombstone wins: the stage is discarded, and a still-connected RPC returns `WORKING_SET_NOT_FOUND`. The insert does not recreate a released token and does not admit it while the tombstone remains. An id that is already absent returns `WORKING_SET_NOT_FOUND`.
 
 New Chat waits for in-flight calls up to the reset budget, then disposes the stdio client. The server release runs under the lock. A set that was inserted before release is dropped with the token. A set that reaches insert after release is not inserted. Revit shutdown clears every token under the same lock, and a later insert does not recreate entries. Document close and insert are the same lock: if insert wins, the close drops the new set; if close wins, the insert sees the document gone and discards the stage. A successful close does not leave a set for that `document_id`.
 
@@ -276,7 +304,7 @@ The implementation adds the policy 8 entry shape and allows the host identifier 
 
 ### 13. Bridge protocol change
 
-Required. Current binaries reject unknown protocol 34 ([BRIDGE-0029](../bridge/BRIDGE-0029-generated-csharp-write-linked-context-protocol.md)). This ADR proposes protocol **34** and does not implement it.
+Required. Current binaries reject unknown protocol 34 ([BRIDGE-0029](../bridge/BRIDGE-0029-generated-csharp-write-linked-context-protocol.md)). This ADR specifies protocol **34**. Acceptance authorizes it for D.1.0b.1 and does not itself implement it.
 
 Protocol 34 preserves every protocol-33 capability by explicit membership, including generated write on policy 7. `SupportsGeneratedCSharpWrite` becomes `{33, 34}`. A client that negotiates 34 keeps preview and apply. `ReadPolicyFor(34)` returns 6, so `revit.run_csharp_query` on 34 stays policy 6.
 
@@ -305,7 +333,7 @@ External MCP clients see the tool because it is on the server. BIM-IT Assistant 
 
 ### 15. Minimal vertical slice
 
-The first implementation, after this ADR is accepted, is capture and reuse:
+The first implementation, D.1.0b.1, is now authorized. It is capture and reuse:
 
 1. The Addin registry, policy 8, and protocol 34 as specified here, including idle renewal, bounded purge, and the release lock.
 2. `revit_capture_working_set` capturing a new set from a host scan, a linked scan, or both.

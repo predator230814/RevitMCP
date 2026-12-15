@@ -1,8 +1,8 @@
 # D.1.0b Working Sets roadmap
 
-- Status: Proposed with [ADR-0038](adr/ADR-0038-temporary-working-sets.md). Tech Lead review of `5b76549` accepted the core in principle. The contract below is the recommended revision, pending Product Owner acceptance. Documentation only. No implementation is authorized until that ADR is accepted.
+- Status: Accepted with [ADR-0038](adr/ADR-0038-temporary-working-sets.md) on 2026-12-15. Dave, the Product Owner, accepted the revised configuration, including initial session-token admission, released-token rejection, and bounded session bookkeeping. D.1.0b.1 is authorized. This acceptance record does not itself add a tool, a protocol, or a policy.
 - Date: 2026-12-15
-- Baseline: `79c8ea1290127eaefdd6cd32dc60dde722704488`
+- Baseline: `79c8ea1290127eaefdd6cd32dc60dde722704488`. Accepted against `41e45a159babd66fa1e6087f0fc6c8b85ae5323b`.
 - Parent: [BLOCK_D_QUERY_PERFORMANCE.md](BLOCK_D_QUERY_PERFORMANCE.md)
 
 ADR-0038 is the decision. This note is the implementation sequence, the slice contract, and the acceptance bar. It does not add a tool, a protocol, or a policy.
@@ -11,8 +11,8 @@ ADR-0038 is the decision. This note is the implementation sequence, the slice co
 
 | Slice | State | What it contains |
 | --- | --- | --- |
-| D.1.0b.0 | This proposal, in review | ADR-0038 and this roadmap. |
-| D.1.0b.1 | Not started. Requires Product Owner acceptance of ADR-0038. | Capture and reuse: registry, idle renewal, read policy 8, Bridge protocol 34, `revit_capture_working_set`, Assistant admission including `IdempotentHint`, New Chat token rotation, automated tests. |
+| D.1.0b.0 | Accepted by the Product Owner on 2026-12-15 | ADR-0038 and this roadmap, including the session-token rules below. |
+| D.1.0b.1 | Authorized. Not implemented by the acceptance record. | Capture and reuse: registry, idle renewal, read policy 8, Bridge protocol 34, `revit_capture_working_set`, Assistant admission including `IdempotentHint`, New Chat token rotation, automated tests. |
 | D.1.0b.2 | Not started. Immediately after D.1.0b.1. | Explicit drop of one set owned by the calling token. No silent eviction in D.1.0b.1, so this slice is next. Select-by-set and write-from-set stay behind it. |
 | D.1.0a implementation | Still not committed. | The compiled host-inventory candidate. It waits until working sets exist, and then it publishes into the same registry or it stays a candidate. |
 
@@ -52,7 +52,7 @@ Existing CAP-0020 codes stay on their current paths (`CSHARP_QUERY_DISABLED`, `I
 | `WORKING_SET_CAPTURE_REPEATED` | `captureMembers` was invoked twice. |
 | `WORKING_SET_MEMBER_REJECTED` | A visited element failed the host or linked identity rule. `details.reason` plus `failing_count`. |
 | `WORKING_SET_CAPACITY` | The set, the session-document slot, or the process slot would exceed the ADR-0038 caps. |
-| `WORKING_SET_NOT_FOUND` | Malformed id, unknown id, another session's id, or a released token. Same message for all of these. Another session does not receive `WORKING_SET_EXPIRED`. |
+| `WORKING_SET_NOT_FOUND` | Malformed id, unknown id, another session's id, a token that was never admitted, a released token, or an already purged id. Same message for all of these. Another session does not receive `WORKING_SET_EXPIRED`. |
 | `WORKING_SET_EXPIRED` | The owning session presented a set past its 30-minute idle time. The record is removed. Elements are not resolved. |
 | `WORKING_SET_DOCUMENT_MISMATCH` | The set belongs to this session and to a different `document_id` than the active document. |
 | `WORKING_SET_STALE` | Reuse could not resolve every member. `details.reason` plus `failing_count`. The set remains. |
@@ -62,7 +62,7 @@ Errors omit source text, member identities, paths, link fingerprints, and stack 
 
 ### Publication
 
-Follow ADR-0038 sections 6 and 8. The registry insert is one locked update after the copier accepts the return value. The lock also covers purge, release, and document-close forget. A released token does not receive a new insert. A capacity miss removes no set that is still inside its idle window. An in-flight client timeout can still insert one unreachable set; that residual waits for idle expiry, release, or process end.
+Follow ADR-0038 sections 5, 6, and 8. The registry insert is one locked update after the copier accepts the return value. That insert is what admits a well-formed token. The lock also covers purge, release, and document-close forget. A released token, while its tombstone remains, does not receive a new insert and is not admitted again. A malformed token is rejected before compile and writes no tombstone. Release of a well-formed token that has never been admitted still writes a tombstone, so an in-flight first publication cannot admit it afterwards. The registry keeps at most 16 released-token tombstones and drops the oldest only to record a newer release. A capacity miss removes no set that is still inside its idle window. An in-flight client timeout can still insert one unreachable set; that residual waits for idle expiry, release, or process end. An already purged set returns `WORKING_SET_NOT_FOUND`. `WORKING_SET_EXPIRED` is only the owning token observing a record that is still stored.
 
 ### Policy and protocol
 
@@ -123,7 +123,7 @@ Automated. No live Revit. No company model. No published identities.
 3. A second call with `source_set_id` returns an aggregate in `result` and `source_set.member_count`, and the result JSON does not contain the member strings. `source_set.expires_at` is 30 minutes after that success. The stored member list and digest are unchanged. A derivative `captureMembers` in that call inserts a second set and leaves the first set's members intact. A call that fails `WORKING_SET_STALE` or `CSHARP_QUERY_RESULT_TOO_LARGE` leaves the previous deadline unchanged.
 4. `CSHARP_QUERY_RESULT_TOO_LARGE`, `CSHARP_QUERY_BUDGET_EXCEEDED`, `CSHARP_QUERY_POLICY_REJECTED`, and a cancel that hits the item before `TryBegin` each leave the registry unchanged.
 5. A source-fingerprint change between capture and reuse returns `WORKING_SET_STALE` and does not resolve the member under the new fingerprint. A deleted host member does the same with `host_element_not_found`.
-6. A different session token, and a different `document_id`, cannot read the set. The other session receives `WORKING_SET_NOT_FOUND`, including when the set is idle-expired. The owning session, after 30 minutes without a successful reuse, receives `WORKING_SET_EXPIRED`. A successful reuse at 29 minutes returns a new `expires_at` and the set still resolves. Filling all 16 process slots returns `WORKING_SET_CAPACITY` and leaves the existing sets in place.
+6. A different session token, and a different `document_id`, cannot read the set. The other session receives `WORKING_SET_NOT_FOUND`, including when the set is idle-expired. The owning session, after 30 minutes without a successful reuse, receives `WORKING_SET_EXPIRED` while the record is still stored, and `WORKING_SET_NOT_FOUND` for that id once the record has been purged. A successful reuse at 29 minutes returns a new `expires_at` and the set still resolves. Filling all 16 process slots returns `WORKING_SET_CAPACITY` and leaves the existing sets in place. A well-formed token is admitted only by its first successful publication. A malformed token is not admitted and writes no tombstone. Release rejects a later publication of that token with `WORKING_SET_NOT_FOUND` and does not recreate the set. At most 16 released-token tombstones are retained.
 7. Successful document close drops the sets for that `document_id`. A cancelled close restores them.
 8. A host whose highest version is 33 does not advertise protocol 34, and a connection negotiated at 33 rejects `revit.capture_working_set` before compile. A connection negotiated at 34 still runs `revit.run_csharp_query` at policy 6 and `revit.preview_csharp_write` at policy 7. Policy 3 and policy 6 compiler fixtures keep their current outcomes.
 9. `revit_run_csharp_query` metadata remains `ReadOnly` true and `OpenWorld` false. The new tool's metadata is the four annotations in the contract. The Assistant descriptor carries `IdempotentHint`. The read policy still rejects the new tool. The dedicated admission accepts only the four explicit false hints and the exact arguments, and rejects a null `IdempotentHint`, a true `IdempotentHint`, and `revit_ui_interact`. Assistant New Chat drops only the Assistant token's sets.
@@ -131,13 +131,14 @@ Automated. No live Revit. No company model. No published identities.
 
 Live Revit validation, when the Product Owner later asks for it, uses a disposable model. It records counts, match or mismatch of digests, error codes, and durations. It does not record document titles, paths, `element_ref` values, `linked_element_ref` values, or digest hex. It does not rerun the 2026-12-15 company-model procedure as the acceptance gate for this slice.
 
-## Pending Product Owner acceptance
+## Product Owner acceptance
 
-Tech Lead review of `5b76549` accepted the core in principle and recommended the contract in this revision:
+Dave accepted this revision on 2026-12-15:
 
 - 30-minute idle expiry, renewed only after a successful reuse, with the new `expires_at` returned. No model-controlled lifetime.
 - Caps of 8 sets per session per document, 16 per Addin process, and 10,000 members per set. No silent eviction of a valid set.
 - Explicit drop as D.1.0b.2, immediately after capture and reuse.
 - Dedicated Assistant admission inside D.1.0b.1, including the `IdempotentHint` projection and New Chat token rotation.
+- A session token is admitted only by the first successful publication. A malformed token is rejected with `WORKING_SET_NOT_FOUND` and writes no tombstone. Release rejects that token for later publication, including when release happens before any set exists. Session bookkeeping retains at most 16 released-token tombstones. An already purged set returns `WORKING_SET_NOT_FOUND`.
 
-Policy 8, protocol 34, the CAP-0020 result bounds, immutable membership, fresh resolution, linked ownership, and the existing write-approval guarantees stay as specified. Product Owner acceptance is what moves the ADR out of Proposed. This note does not implement any of it.
+Policy 8, protocol 34, the CAP-0020 result bounds, immutable membership, fresh resolution, linked ownership, and the existing write-approval guarantees stay as specified. This note does not implement any of it.
