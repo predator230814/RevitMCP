@@ -1,6 +1,6 @@
 # Block D: query performance and inventory reliability
 
-- Status: Tech Lead accepted the revised benchmark strategy on PR #156 after verifying `006d7718edd97194f2cb7c5b6cf0d8c82b74bce1` and the five passing CI checks. This revision prepares BN-D001 and BN-D002 for live execution. Execution has not started. Documentation only. No production code, budget, tool, or policy change.
+- Status: Tech Lead accepted the benchmark strategy at `006d7718edd97194f2cb7c5b6cf0d8c82b74bce1`. The sanitized live run of 2026-12-15, America/Toronto, is recorded below and stops for Tech Lead review. Documentation only. No production code, budget, tool, or policy change.
 - Date: 2026-12-14
 - Base: `6aee9b2280b327b9878b2de5a436cb1390c839fd` (`6aee9b22`)
 - Product Owner: Dave approved Block D, starting with project preparation and intelligent documentation workflows. This note records D.1.0a findings and the D.1.0b direction. It does not implement either.
@@ -223,7 +223,7 @@ Working Sets here are not Revit worksets and not `project.user_worksets`.
 
 ## Live execution
 
-Ready for the Product Owner to run on the representative project he already uses. This revision does not open Revit, does not start the run, and does not rebuild.
+The Product Owner ran this procedure on 2026-12-15, America/Toronto, against the Release already loaded in his Revit. This workspace did not open Revit and did not rebuild. The sanitized record is below. The procedure itself is unchanged.
 
 ### Release
 
@@ -299,7 +299,57 @@ One `foreach` over the category is the body. Do not add a nested parameter loop.
 | Release | Reuse the loaded add-in. No bin in this workspace. No rebuild. |
 | Local diagnostics | Not in this workspace. Inspect on the Product Owner's machine when the files exist. |
 | Company model data | Stays local |
-| Revit | Not opened. Live execution not started. |
+| Revit | Live run recorded 2026-12-15. This workspace did not open Revit. |
+
+## Live results (2026-12-15)
+
+Read only, on the existing Release, America/Toronto. The diagnostic log has 39 turns. `budget engaged=no` on every turn. `repeated=no` on every call. No error codes. The independent digest stayed on the Product Owner's machine and is not published. No document id, project number, link filename, element identity, or view title is recorded here. The active view was a synchronization view.
+
+### Turns not assigned to a step
+
+These opening turns come before the view identity walk. They are not assigned to a benchmark step.
+
+| America/Toronto | Turn log |
+| --- | --- |
+| 07:57:57 | `calls=5`, `elapsed_ms` 17477. Call durations: skill 2, `revit_get_context` 23, `revit_query_elements` 2359, 901, and 1689. |
+| 08:02:42 | One C# call, 1759. `elapsed_ms` 9718. |
+| 08:05:07 | One C# call, 1054. `elapsed_ms` 5724. |
+| 08:06:49 | Two C# calls, 1028 and 1054. `elapsed_ms` 19494. |
+| 08:08:19 | One C# call, 1052. `elapsed_ms` 10140. |
+| 08:09:40 | One C# call, 1302. `elapsed_ms` 12165. |
+| 08:11:04 | One C# call, 1091. `elapsed_ms` 11447. |
+| 08:16:35 | One C# call, 1052. `elapsed_ms` 7191. |
+| 08:19:58 | One C# call, 1181. `elapsed_ms` 12609. |
+
+### BN-D001 views
+
+Twenty identity pages returned 983 identities. Pages 1–19 each returned 50 identities and a non-empty continuation. Page 20 returned 33 identities and an empty continuation. 950 + 33 = 983. Published completeness is that page sum and the empty final continuation.
+
+C# `duration_ms` in page order: 1150, 1205, 1233, 1196, 1251, 1184, 1340, 1209, 1245, 1176, 1165, 1150, 1177, 1146, 1146, 1138, 1170, 1154, 1098, 1220. Turn `elapsed_ms` for those pages stayed between 5912 and 12609.
+
+### BN-D001 sheets
+
+95 sheets. Baseline C# `duration_ms` 1171, turn `elapsed_ms` 7887. Page 1 returned 50 identities and a non-empty continuation. C# `duration_ms` 1180, turn `elapsed_ms` 30423. Page 2 returned 45 identities and an empty continuation. C# `duration_ms` 1169, turn `elapsed_ms` 8527. 50 + 45 = 95.
+
+### BN-D002
+
+Eleven loaded link instances were listed. Wall baselines were run for two of them.
+
+One architectural link, whole link, not the active view: 6361 walls. C# `duration_ms` 2136, turn `elapsed_ms` 9814. One identity page returned 50 identities and a non-empty continuation. C# `duration_ms` 1328, turn `elapsed_ms` 21560, C# `start_ms` 17896. The other 127 pages were not run. The Product Owner chose one page. Completeness of that identity walk is not established. This 6361 is not the previously reported 6222.
+
+One structural link, whole link: 193 walls. C# `duration_ms` 1728, turn `elapsed_ms` 51746, C# `start_ms` 34622. This matches the previously reported structural count. No structural identity pages were run.
+
+Active-view visibility for the architectural link, on the synchronization view: 0 walls visible. C# `duration_ms` 1148, turn `elapsed_ms` 7419. That count is that view only. It is distinct from the 6361 whole-link count.
+
+Fire rating, 20 walls from the architectural link, whole link, not the empty view: instance 0, type 18, neither 2. C# `duration_ms` 1215, turn `elapsed_ms` 9313. This is a bounded sample, not a census.
+
+### Closing context
+
+`revit_get_context` `duration_ms` 33, turn `elapsed_ms` 3834. `is_modified` was true. The Product Owner reports the undo stack was empty and attributes the flag to activating the assistant. That is his observation.
+
+### Measured split
+
+C# for a 50-identity page stayed near 1.1–1.3 seconds. The 6361-wall hash was 2.1 seconds (2136 ms). Three turns were long because `start_ms` of the C# call was late: sheet page 1 (`elapsed_ms` 30423, C# 1180), the architectural identity page (`start_ms` 17896, `elapsed_ms` 21560, C# 1328), and the structural baseline (`start_ms` 34622, `elapsed_ms` 51746, C# 1728). That is not a Revit execution timeout. No budget was exhausted. `budget engaged=no` on every turn, and the log contains no error code.
 
 ## Review questions
 
