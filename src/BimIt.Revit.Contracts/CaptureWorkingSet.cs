@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -36,6 +38,28 @@ public static class WorkingSetCodes
     public const string MemberRejectedMessage = "A visited element could not be stored. Nothing was stored.";
 
     public const string StaleMessage = "A stored member could not be resolved. The working set was left unchanged.";
+}
+
+/// <summary>
+/// Session tokens stay 64 lowercase hex characters. The first eight are the add-in working-set epoch.
+/// </summary>
+public static class WorkingSetTokens
+{
+    public static string Mint(long epoch)
+    {
+        if (epoch < 0 || epoch > uint.MaxValue)
+        {
+            throw new ArgumentOutOfRangeException(nameof(epoch));
+        }
+
+        return epoch.ToString("x8", CultureInfo.InvariantCulture)
+            + Convert.ToHexString(RandomNumberGenerator.GetBytes(28)).ToLowerInvariant();
+    }
+
+    public static long EpochOf(string token)
+    {
+        return long.Parse(token.AsSpan(0, 8), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture);
+    }
 }
 
 public sealed class CaptureWorkingSetRequest

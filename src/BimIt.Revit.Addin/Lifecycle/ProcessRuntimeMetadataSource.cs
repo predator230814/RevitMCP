@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using BimIt.Revit.Addin.WorkingSets;
 using BimIt.Revit.Bridge;
 using BimIt.Revit.Contracts;
 
@@ -20,7 +21,8 @@ internal sealed class ProcessRuntimeMetadataSource : IRuntimeMetadataSource
             RevitVersion = revit.VersionNumber,
             RevitBuild = revit.VersionBuild,
             AddinVersion = AddinVersionInfo.Current,
-            SupportedProtocolVersions = BridgeProtocol.SupportedVersions
+            SupportedProtocolVersions = BridgeProtocol.SupportedVersions,
+            WorkingSetEpoch = static () => WorkingSetRegistry.Shared.Epoch
         };
     }
 }

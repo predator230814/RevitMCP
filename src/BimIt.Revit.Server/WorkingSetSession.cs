@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.Extensions.Hosting;
 using BimIt.Revit.Bridge;
@@ -20,10 +19,18 @@ internal sealed class WorkingSetSession : IHostedService
         _discovery = discovery;
         _clients = clients;
         _timeouts = timeouts;
-        Token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
     }
 
-    public string Token { get; }
+    private readonly object _mint = new();
+    private string? _token;
+
+    public string GetOrMint(long epoch)
+    {
+        lock (_mint)
+        {
+            return _token ??= WorkingSetTokens.Mint(epoch);
+        }
+    }
 
     public async Task ReleaseAsync(CancellationToken cancellationToken)
     {
@@ -62,7 +69,7 @@ internal sealed class WorkingSetSession : IHostedService
                     }
 
                     await client.ReleaseWorkingSetsAsync(
-                        new ReleaseWorkingSetsRequest { SessionToken = Token },
+                        new ReleaseWorkingSetsRequest { SessionToken = GetOrMint(handshake.WorkingSetEpoch) },
                         _timeouts.CapabilityTimeout,
                         cancellationToken).ConfigureAwait(false);
                 }

@@ -270,9 +270,11 @@ public sealed class WorkingSetRegistryTests
             registry.Release(Token(index));
         }
 
-        Assert.Equal(WorkingSetRegistry.MaxTombstones, Tombstones(registry));
-        Assert.True(registry.Finish(Token(1), "doc-a", null, true, ["host-a"], []).Succeeded);
+        Assert.Equal(1, registry.Epoch);
+        Assert.Equal(0, Tombstones(registry));
+        Assert.Equal(WorkingSetCodes.NotFound, registry.Finish(Token(1), "doc-a", null, true, ["host-a"], []).Code);
         Assert.Equal(WorkingSetCodes.NotFound, registry.Finish(Token(WorkingSetRegistry.MaxTombstones + 1), "doc-a", null, true, ["host-b"], []).Code);
+        Assert.True(registry.Finish(Token(90, registry.Epoch), "doc-a", null, true, ["host-fresh"], []).Succeeded);
 
         var open = Create();
         var published = open.Finish(Token(3), "doc-a", null, true, ["host-a"], []);
@@ -335,6 +337,122 @@ public sealed class WorkingSetRegistryTests
         Assert.DoesNotContain(".Selection", source, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Release_during_an_in_flight_capture_stays_denied_through_later_session_churn()
+    {
+        var registry = Create();
+        var admission = registry.Enter(Token(1), "doc-a");
+        Assert.True(admission.Accepted);
+        registry.Release(Token(1));
+        for (var index = 2; index <= WorkingSetRegistry.MaxTombstones + 5; index++)
+        {
+            registry.Release(Token(index));
+        }
+
+        Assert.True(registry.Epoch >= 1);
+        Assert.InRange(Tombstones(registry), 0, WorkingSetRegistry.MaxTombstones);
+        Assert.Equal(WorkingSetCodes.NotFound, registry.Finish(Token(1), "doc-a", null, true, ["host-a"], [], admission.Flight).Code);
+        Assert.Equal(0, registry.StoredSetCount);
+        registry.Leave(admission.Flight);
+        Assert.False(registry.Enter(Token(1), "doc-a").Accepted);
+        Assert.Equal(WorkingSetCodes.NotFound, registry.Finish(Token(1), "doc-a", null, true, ["again"], []).Code);
+
+        for (var wave = 0; wave < 3; wave++)
+        {
+            var epoch = registry.Epoch;
+            for (var release = 0; release < WorkingSetRegistry.MaxTombstones + 1; release++)
+            {
+                registry.Release(Token(1_000 + (wave * 100) + release, epoch));
+            }
+        }
+
+        Assert.Equal(WorkingSetCodes.NotFound, registry.Finish(Token(1), "doc-a", null, true, ["later"], []).Code);
+        Assert.True(registry.Finish(Token(7, registry.Epoch), "doc-a", null, true, ["host-fresh"], []).Succeeded);
+        Assert.Equal(WorkingSetCodes.NotFound, registry.Read(Token(1), "doc-a", "ws1." + new string('a', 64)).Code);
+    }
+
+    [Fact]
+    public void An_unreleased_session_keeps_its_slot_and_a_released_token_does_not_return()
+    {
+        var clock = new ManualClock();
+        var registry = Create(clock);
+        for (var index = 1; index <= WorkingSetRegistry.MaxSessions; index++)
+        {
+            Assert.True(registry.Finish(Token(index), "doc-" + index, null, true, ["host"], []).Succeeded);
+        }
+
+        clock.Monotonic += TimeSpan.FromMinutes(31);
+        Assert.Equal(WorkingSetCodes.Capacity, registry.Finish(Token(99), "doc-new", null, true, ["host"], []).Code);
+        Assert.True(registry.Finish(Token(1), "doc-again", null, true, ["host"], []).Succeeded);
+        registry.Release(Token(1));
+        Assert.Equal(WorkingSetCodes.NotFound, registry.Finish(Token(1), "doc-again", null, true, ["host"], []).Code);
+        Assert.True(registry.Finish(Token(99), "doc-new", null, true, ["host"], []).Succeeded);
+    }
+
+    [Fact]
+    public void Cancelled_close_restore_preserves_capacity_and_a_released_token()
+    {
+        var open = Create();
+        var live = open.Finish(Token(1), "doc-a", null, true, ["host-a"], []);
+        var gone = open.Finish(Token(2), "doc-a", null, true, ["host-b"], []);
+        var pending = open.Detach("doc-a");
+        open.Release(Token(2));
+        open.Restore(pending);
+        Assert.True(open.Read(Token(1), "doc-a", live.WorkingSet!.SetId).Found);
+        Assert.Equal(WorkingSetCodes.NotFound, open.Read(Token(2), "doc-a", gone.WorkingSet!.SetId).Code);
+        Assert.Equal(1, open.StoredSetCount);
+
+        var registry = Create();
+        var kept = registry.Finish(Token(1), "doc-a", null, true, ["host-a"], []);
+        var released = registry.Finish(Token(2), "doc-a", null, true, ["host-b"], []);
+        var other = registry.Finish(Token(3), "doc-b", null, true, ["host-c"], []);
+        var suspension = registry.Detach("doc-a");
+        registry.Release(Token(2));
+        while (registry.StoredSetCount < WorkingSetRegistry.MaxSets)
+        {
+            Assert.True(registry.Finish(Token(3), "doc-fill-" + registry.StoredSetCount, null, true, ["pad"], []).Succeeded);
+        }
+
+        registry.Restore(suspension);
+        Assert.Equal(WorkingSetRegistry.MaxSets, registry.StoredSetCount);
+        Assert.Equal(WorkingSetCodes.NotFound, registry.Read(Token(1), "doc-a", kept.WorkingSet!.SetId).Code);
+        Assert.Equal(WorkingSetCodes.NotFound, registry.Read(Token(2), "doc-a", released.WorkingSet!.SetId).Code);
+        Assert.True(registry.Read(Token(3), "doc-b", other.WorkingSet!.SetId).Found);
+
+        var afterSeal = Create();
+        var first = afterSeal.Finish(Token(4), "doc-a", null, true, ["host-a"], []);
+        var sealedSuspension = afterSeal.Detach("doc-a");
+        afterSeal.Release(Token(4));
+        for (var index = 1; index <= WorkingSetRegistry.MaxTombstones + 1; index++)
+        {
+            afterSeal.Release(Token(10 + index));
+        }
+
+        afterSeal.Restore(sealedSuspension);
+        Assert.Equal(0, afterSeal.StoredSetCount);
+        Assert.Equal(WorkingSetCodes.NotFound, afterSeal.Read(Token(4), "doc-a", first.WorkingSet!.SetId).Code);
+    }
+
+    [Fact]
+    public void Closed_document_bookkeeping_stays_bounded_for_an_in_flight_capture()
+    {
+        var registry = Create();
+        var admission = registry.Enter(Token(1), "doc-target");
+        Assert.True(admission.Accepted);
+        registry.Forget("doc-target", registry.Detach("doc-target"));
+        for (var index = 0; index < WorkingSetRegistry.MaxClosedDocuments; index++)
+        {
+            registry.Forget("doc-closed-" + index, null);
+        }
+
+        Assert.Equal(WorkingSetRegistry.MaxClosedDocuments, registry.ClosedDocumentCount);
+        Assert.Equal(
+            "CSHARP_QUERY_DOCUMENT_NOT_READY",
+            registry.Finish(Token(1), "doc-target", null, true, ["host"], [], admission.Flight).Code);
+        Assert.Equal(0, registry.StoredSetCount);
+        registry.Leave(admission.Flight);
+    }
+
     private static WorkingSetRegistry Create(ManualClock? clock = null)
     {
         clock ??= new ManualClock();
@@ -345,7 +463,7 @@ public sealed class WorkingSetRegistryTests
             () => "ws1." + (++sequence).ToString("x64"));
     }
 
-    private static string Token(int value) => value.ToString("x64");
+    private static string Token(int value, long epoch = 0) => epoch.ToString("x8") + value.ToString("x56");
 
     private static int Tombstones(WorkingSetRegistry registry) =>
         ((List<string>)typeof(WorkingSetRegistry)

@@ -137,7 +137,7 @@ internal sealed class CaptureWorkingSetApplicationService
                 DocumentId = request.DocumentId,
                 Source = request.Source,
                 SourceSetId = request.SourceSetId,
-                SessionToken = _session.Token
+                SessionToken = _session.GetOrMint(handshake.WorkingSetEpoch)
             };
             var result = await client
                 .CaptureWorkingSetAsync(bridgeRequest, _timeouts.RunCSharpQueryTimeout, cancellationToken)

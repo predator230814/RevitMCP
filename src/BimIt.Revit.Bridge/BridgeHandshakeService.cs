@@ -47,7 +47,8 @@ public sealed class BridgeHandshakeService : IRevitBridgeService
             RevitBuild = _metadata.RevitBuild,
             AddinVersion = _metadata.AddinVersion,
             SupportedProtocolVersions = _metadata.SupportedProtocolVersions,
-            SelectedProtocolVersion = selected.Value
+            SelectedProtocolVersion = selected.Value,
+            WorkingSetEpoch = _metadata.WorkingSetEpoch?.Invoke() ?? 0
         });
     }
 }

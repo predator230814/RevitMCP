@@ -19,14 +19,23 @@ internal sealed class WorkingSetRegistry
 
     public const int MaxTombstones = 16;
 
+    public const int MaxSessions = 16;
+
+    public const int MaxClosedDocuments = 16;
+
+    public const int MaxInFlight = 16;
+
     public static readonly TimeSpan IdleLifetime = TimeSpan.FromMinutes(30);
 
     public static WorkingSetRegistry Shared { get; } = new();
 
     private readonly object _gate = new();
     private readonly Dictionary<string, WorkingSetRecord> _sets = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _sessions = new(StringComparer.Ordinal);
     private readonly List<string> _tombstones = [];
-    private readonly HashSet<string> _closedDocuments = new(StringComparer.Ordinal);
+    private readonly List<string> _closedDocuments = [];
+    private readonly List<WorkingSetFlight> _flights = [];
+    private long _epoch;
     private readonly Func<TimeSpan> _monotonic;
     private readonly Func<DateTimeOffset> _wall;
     private readonly Func<string> _newSetId;
@@ -109,7 +118,8 @@ internal sealed class WorkingSetRegistry
         string? sourceSetId,
         bool captureInvoked,
         IReadOnlyList<string>? hostMembers,
-        IReadOnlyList<string>? linkedMembers)
+        IReadOnlyList<string>? linkedMembers,
+        WorkingSetFlight? lease = null)
     {
         if (!IsSessionToken(token))
         {
@@ -129,7 +139,12 @@ internal sealed class WorkingSetRegistry
                 return WorkingSetFinish.Fail(WorkingSetCodes.NotFound);
             }
 
-            if (activeDocumentId is not null && _closedDocuments.Contains(activeDocumentId))
+            if (lease is not null && (lease.Left || lease.Denied || !string.Equals(lease.Token, admitted, StringComparison.Ordinal)))
+            {
+                return WorkingSetFinish.Fail(WorkingSetCodes.NotFound);
+            }
+
+            if (lease?.DocumentClosed == true || IsClosed_NoLock(activeDocumentId))
             {
                 return WorkingSetFinish.Fail(CSharpQueryDocumentClosed);
             }
@@ -156,9 +171,11 @@ internal sealed class WorkingSetRegistry
                 PurgeExpired_NoLock(except: source?.SetId);
                 var host = hostMembers ?? [];
                 var linked = linkedMembers ?? [];
+                var newSession = !_sessions.Contains(admitted);
                 if (host.Count + linked.Count > MaxMembers
                     || CountLive_NoLock(admitted, activeDocumentId) >= MaxSetsPerSessionDocument
-                    || CountLive_NoLock(null, null) >= MaxSets)
+                    || CountLive_NoLock(null, null) >= MaxSets
+                    || (newSession && _sessions.Count >= MaxSessions))
                 {
                     return WorkingSetFinish.Fail(WorkingSetCodes.Capacity);
                 }
@@ -190,6 +207,10 @@ internal sealed class WorkingSetRegistry
                     now,
                     _wall() + IdleLifetime);
                 _sets.Add(setId, inserted);
+                if (newSession)
+                {
+                    _sessions.Add(admitted);
+                }
             }
 
             WorkingSetSourceSummary? renewed = null;
@@ -219,21 +240,76 @@ internal sealed class WorkingSetRegistry
                 return;
             }
 
-            var owned = _sets.Where(pair => string.Equals(pair.Value.Token, admitted, StringComparison.Ordinal)).Select(pair => pair.Key).ToArray();
-            foreach (var id in owned)
+            foreach (var id in _sets.Where(pair => string.Equals(pair.Value.Token, admitted, StringComparison.Ordinal)).Select(pair => pair.Key).ToArray())
             {
                 _sets.Remove(id);
             }
 
-            if (!_tombstones.Contains(admitted, StringComparer.Ordinal))
+            _sessions.Remove(admitted);
+            foreach (var flight in _flights)
             {
-                _tombstones.Add(admitted);
+                if (!flight.Left && string.Equals(flight.Token, admitted, StringComparison.Ordinal))
+                {
+                    flight.Denied = true;
+                }
             }
 
-            while (_tombstones.Count > MaxTombstones)
+            if (IsReleased_NoLock(admitted))
             {
-                _tombstones.RemoveAt(0);
+                return;
             }
+
+            _tombstones.Add(admitted);
+            if (_tombstones.Count > MaxTombstones)
+            {
+                _epoch++;
+                _tombstones.Clear();
+            }
+        }
+    }
+
+    public WorkingSetAdmission Enter(string? token, string? documentId)
+    {
+        if (!IsSessionToken(token))
+        {
+            return WorkingSetAdmission.Fail(WorkingSetCodes.NotFound);
+        }
+
+        var admitted = token!;
+        lock (_gate)
+        {
+            if (_stopped || IsReleased_NoLock(admitted))
+            {
+                return WorkingSetAdmission.Fail(WorkingSetCodes.NotFound);
+            }
+
+            if (IsClosed_NoLock(documentId))
+            {
+                return WorkingSetAdmission.Fail(CSharpQueryDocumentClosed);
+            }
+
+            if (_flights.Count >= MaxInFlight)
+            {
+                return WorkingSetAdmission.Fail(WorkingSetCodes.Capacity);
+            }
+
+            var flight = new WorkingSetFlight(admitted, documentId);
+            _flights.Add(flight);
+            return WorkingSetAdmission.Ok(flight);
+        }
+    }
+
+    public void Leave(WorkingSetFlight? flight)
+    {
+        if (flight is null || flight.Left)
+        {
+            return;
+        }
+
+        lock (_gate)
+        {
+            flight.Left = true;
+            _flights.Remove(flight);
         }
     }
 
@@ -267,7 +343,15 @@ internal sealed class WorkingSetRegistry
                 _sets.Remove(id);
             }
 
-            _closedDocuments.Add(documentId);
+            foreach (var flight in _flights)
+            {
+                if (!flight.Left && string.Equals(flight.DocumentId, documentId, StringComparison.Ordinal))
+                {
+                    flight.DocumentClosed = true;
+                }
+            }
+
+            RememberClosed_NoLock(documentId);
             if (suspension is not null)
             {
                 suspension.Settled = true;
@@ -285,12 +369,28 @@ internal sealed class WorkingSetRegistry
                 return;
             }
 
-            _closedDocuments.Remove(suspension.DocumentId);
+            ForgetClosed_NoLock(suspension.DocumentId);
             foreach (var record in suspension.Records)
             {
-                if (IsReleased_NoLock(record.Token) || _sets.ContainsKey(record.SetId))
+                if (IsReleased_NoLock(record.Token) || _sets.ContainsKey(record.SetId) || _sets.Count >= MaxSets)
                 {
                     continue;
+                }
+
+                var owned = CountStored_NoLock(record.Token, record.DocumentId);
+                if (owned >= MaxSetsPerSessionDocument)
+                {
+                    continue;
+                }
+
+                if (!_sessions.Contains(record.Token))
+                {
+                    if (_sessions.Count >= MaxSessions)
+                    {
+                        continue;
+                    }
+
+                    _sessions.Add(record.Token);
                 }
 
                 _sets.Add(record.SetId, record);
@@ -305,9 +405,39 @@ internal sealed class WorkingSetRegistry
         lock (_gate)
         {
             _stopped = true;
+            foreach (var flight in _flights)
+            {
+                flight.Left = true;
+                flight.Denied = true;
+            }
+
             _sets.Clear();
+            _sessions.Clear();
             _tombstones.Clear();
             _closedDocuments.Clear();
+            _flights.Clear();
+        }
+    }
+
+    internal long Epoch
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _epoch;
+            }
+        }
+    }
+
+    internal int ClosedDocumentCount
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _closedDocuments.Count;
+            }
         }
     }
 
@@ -392,7 +522,60 @@ internal sealed class WorkingSetRegistry
 
     private bool IsReleased_NoLock(string token)
     {
-        return _tombstones.Contains(token, StringComparer.Ordinal);
+        if (_tombstones.Contains(token, StringComparer.Ordinal))
+        {
+            return true;
+        }
+
+        var epoch = WorkingSetTokens.EpochOf(token);
+        return epoch > _epoch || (epoch < _epoch && !_sessions.Contains(token));
+    }
+
+    private bool IsClosed_NoLock(string? documentId)
+    {
+        if (documentId is null)
+        {
+            return false;
+        }
+
+        foreach (var id in _closedDocuments)
+        {
+            if (string.Equals(id, documentId, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private void RememberClosed_NoLock(string documentId)
+    {
+        ForgetClosed_NoLock(documentId);
+        _closedDocuments.Add(documentId);
+        while (_closedDocuments.Count > MaxClosedDocuments)
+        {
+            _closedDocuments.RemoveAt(0);
+        }
+    }
+
+    private void ForgetClosed_NoLock(string documentId)
+    {
+        for (var index = 0; index < _closedDocuments.Count; index++)
+        {
+            if (string.Equals(_closedDocuments[index], documentId, StringComparison.Ordinal))
+            {
+                _closedDocuments.RemoveAt(index);
+                return;
+            }
+        }
+    }
+
+    private int CountStored_NoLock(string token, string documentId)
+    {
+        return _sets.Values.Count(record =>
+            string.Equals(record.Token, token, StringComparison.Ordinal)
+            && string.Equals(record.DocumentId, documentId, StringComparison.Ordinal));
     }
 
     private static WorkingSetRecord Copy(WorkingSetRecord record)
@@ -514,6 +697,32 @@ internal sealed class WorkingSetDocumentSuspension
     public IReadOnlyList<WorkingSetRecord> Records { get; }
 
     public bool Settled { get; set; }
+}
+
+internal sealed class WorkingSetFlight
+{
+    public WorkingSetFlight(string token, string? documentId)
+    {
+        Token = token;
+        DocumentId = documentId;
+    }
+
+    public string Token { get; }
+
+    public string? DocumentId { get; }
+
+    public bool Denied { get; set; }
+
+    public bool DocumentClosed { get; set; }
+
+    public bool Left { get; set; }
+}
+
+internal readonly record struct WorkingSetAdmission(bool Accepted, string Code, WorkingSetFlight? Flight)
+{
+    public static WorkingSetAdmission Ok(WorkingSetFlight flight) => new(true, WorkingSetRegistry.Ok, flight);
+
+    public static WorkingSetAdmission Fail(string code) => new(false, code, null);
 }
 
 internal readonly record struct WorkingSetRead(

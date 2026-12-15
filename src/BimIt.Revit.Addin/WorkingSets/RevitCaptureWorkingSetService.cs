@@ -61,6 +61,31 @@ internal sealed class RevitCaptureWorkingSetService : IRevitCaptureWorkingSetSer
             throw new BridgeException(WorkingSetCodes.NotFound, WorkingSetCodes.NotFoundMessage);
         }
 
+        var admission = _registry.Enter(request.SessionToken, documentId);
+        if (!admission.Accepted || admission.Flight is null)
+        {
+            throw Reject(admission.Code, null, null);
+        }
+
+        try
+        {
+            return await CaptureAdmittedAsync(documentId, source, sourceSetId, request.SessionToken!, admission.Flight, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        finally
+        {
+            _registry.Leave(admission.Flight);
+        }
+    }
+
+    private async Task<CaptureWorkingSetResult> CaptureAdmittedAsync(
+        string documentId,
+        string source,
+        string? sourceSetId,
+        string token,
+        WorkingSetFlight flight,
+        CancellationToken cancellationToken)
+    {
         var compilation = _compiler.CompileWorkingSet(source);
         if (!compilation.Success || compilation.Pe is null)
         {
@@ -70,7 +95,7 @@ internal sealed class RevitCaptureWorkingSetService : IRevitCaptureWorkingSetSer
         }
 
         var outcome = await _dispatcher.EnqueueAsync(
-            application => ExecuteNow(application, documentId, sourceSetId, request.SessionToken!, compilation),
+            application => ExecuteNow(application, documentId, sourceSetId, token, compilation, flight),
             cancellationToken).ConfigureAwait(false);
         if (outcome.Result is not null)
         {
@@ -92,7 +117,8 @@ internal sealed class RevitCaptureWorkingSetService : IRevitCaptureWorkingSetSer
         string documentId,
         string? sourceSetId,
         string token,
-        CSharpQueryCompilation compilation)
+        CSharpQueryCompilation compilation,
+        WorkingSetFlight flight)
     {
         var decision = CSharpQueryDocumentGate.Decide(Observe(application, documentId, compilation));
         if (!decision.Accepted)
@@ -157,7 +183,8 @@ internal sealed class RevitCaptureWorkingSetService : IRevitCaptureWorkingSetSer
             sourceSetId,
             evidence.Stage.Invoked,
             evidence.Stage.HostMembers,
-            evidence.Stage.LinkedMembers);
+            evidence.Stage.LinkedMembers,
+            flight);
         if (!finish.Succeeded)
         {
             return CaptureOutcome.Fail(finish.Code, null, null);

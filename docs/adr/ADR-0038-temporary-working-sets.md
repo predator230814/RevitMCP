@@ -140,7 +140,7 @@ D.1.0b.1 changes that branch. The owned session disposes its current stdio clien
 
 Rotation is not a model tool and not an MCP argument. The model cannot name another client's token. Release never takes a document id alone, so sets held by Claude Desktop or Codex stay. Those clients are other stdio processes.
 
-Before dispose, the Assistant stops new working-set calls on that session and waits for in-flight calls up to the existing reset budget. The race with publication is in section 8. If the new server does not become ready, New Chat still clears the conversation and the status reports the MCP client not ready. The old token is not handed to another client.
+Before dispose, the Assistant stops admitting new calls and waits for calls already admitted, up to the existing reset budget. A call is pinned to the client that admitted it. That call cannot reach the replacement client. If rotation is cancelled or the replacement does not become ready, the previous client is disposed and is not published again. Later calls fail closed until a later rotation fully succeeds. New Chat still clears the conversation, and the status reports the MCP client not ready. The old token is not handed to another client. The race with publication is in section 8.
 
 ### Initial session-token admission
 
@@ -154,17 +154,25 @@ Document close does not release the token. The same server process may publish a
 
 ### Released-token rejection
 
-Release drops every set stored under that token and records the token as released. A later lookup, reuse, or publication for that token returns `WORKING_SET_NOT_FOUND`, inserts nothing, and does not admit the token again while its tombstone remains. The message is the same message as an unknown id. Sets owned by any other token stay. A released token is not recreated by an in-flight publication.
+Release drops every set stored under that token, removes its session slot, and records the token as released. A later lookup, reuse, or publication for that token returns `WORKING_SET_NOT_FOUND`, inserts nothing, and does not admit the token again. The denial holds after tombstone bookkeeping is sealed and after every in-flight operation for that token has finished. The message is the same message as an unknown id. Sets owned by any other token stay. A released token is not recreated by an in-flight publication.
 
 ### Bounded session bookkeeping
 
-Live sets remain the at most 16 stored records in section 6. The distinct tokens on those records are the admitted sessions, so there are at most 16 admitted sessions and they are not a second copy of the membership.
+Live sets remain the at most 16 stored records in section 6. Session slots are separate from those records and are also at most 16. A slot is taken only by the locked insert of a set. A failed call does not take a slot.
 
-Released tokens are tombstones: the token string and the order of release. A tombstone holds no membership, no `document_id`, and no deadline. The registry retains at most 16 tombstones. Release, purge, lookup, publication, and document-close forget share one lock. One operation examines at most 16 set records and at most 16 tombstones.
+An unreleased slot stays until release, including after idle expiry or document close removes every set. That is what lets the same server publish again without treating it as a new session. A 17th unreleased token receives `WORKING_SET_CAPACITY`, inserts nothing, and takes no slot. Release frees the slot. This bound is the session table, not a larger tombstone list.
 
-When a release would exceed 16 tombstones, the oldest tombstone is removed after the new token is recorded. Removing a tombstone does not remove a live set. A token whose tombstone is still present cannot be admitted. A token whose tombstone has been removed is no longer known as released, and a later publication may admit it. In-flight publication is decided under the same lock, so a tombstone that is present rejects the insert. New Chat waits for in-flight calls before dispose, and the usual in-flight insert observes that tombstone.
+Released tokens are tombstones: the token string and the order of release. A tombstone holds no membership, no `document_id`, and no deadline. The registry retains at most 16 tombstones. Capture also holds at most 16 in-flight operation records. Each record is the token and the document id for a call that has entered and has not yet left. Release, purge, lookup, publication, and document-close forget share one lock. One operation examines at most 16 set records, 16 session slots, 16 tombstones, 16 in-flight records, and 16 closed-document ids.
 
-An admitted token that no longer owns a stored set, and is not a tombstone, is not retained. The next successful publication admits it again. That is a live server after idle expiry or document close, not a released token.
+A session token remains 64 lowercase hexadecimal characters. The first eight characters are the add-in's working-set epoch, supplied to the server on the protocol-34 handshake as `working_set_epoch`. The other 56 characters stay cryptographic random. The token is still not an MCP argument, a tool result, or a log field. A protocol-33 host omits the field. A protocol-34 host sends the current epoch.
+
+When a release would exceed 16 tombstones, the registry seals instead of forgetting a released token. It advances the epoch and drops the explicit tombstone strings. Every token from an older epoch is denied unless it still holds an unreleased session slot. In-flight records for the released token are marked denied before the seal. Finish of a denied record inserts nothing. A later call with that token is denied by the epoch even after the in-flight record and the tombstone strings are gone. A server that is still unreleased keeps the token it already minted; a new server process mints its token from the epoch on its first handshake.
+
+### Bounded closed-document bookkeeping
+
+Successful close still drops every set for that `document_id`. The registry remembers at most 16 closed document ids. Remembering every closed id for the life of the Revit process would be unbounded. When a 17th id must be remembered, the oldest id leaves the table. An in-flight capture that already entered for that id stays denied, so that call still publishes nothing. A capture that has not entered, for an id that has left the table, is not treated as closed.
+
+Cancelled close restores sets only inside the existing caps: 16 stored sets and 8 sets for that session and document. Restore does not evict a set that stayed in the registry, and it does not restore a set whose token is released, including after a seal. Sets that do not fit are not inserted. The publication cap is not a reason to drop some other session's set.
 
 ### 6. Capacity, idle expiry, and stale references
 
@@ -175,14 +183,17 @@ Accepted constants. They are fixed in the Addin. The model cannot set them.
 | Members per set | 10,000 | Same number as `CSharpQueryLimits.LoopCharges`. The host charges one per visited element against that existing budget. This ADR does not raise it. |
 | Live sets per session per document | 8 | Enough for a host inventory plus a handful of link inventories in one server process. |
 | Live sets per Addin process | 16 | Bounds several sessions in one Revit process, and bounds expiry cleanup. |
-| Released-token tombstones | 16 | Bounds session bookkeeping. The oldest tombstone is removed only when a newer release needs a slot. A live set is not removed to free a tombstone. |
+| Released-token tombstones | 16 | Bounds explicit release records. The 17th release seals the epoch instead of forgetting a released token. A live set is not removed to free a tombstone. |
+| Unreleased session slots | 16 | Keeps a server that has not been released able to publish after idle expiry or document close. The 17th unreleased token is `WORKING_SET_CAPACITY`. |
+| In-flight captures | 16 | Pins a call that has entered until it leaves, so release and document close still deny that call after table cleanup. |
+| Closed-document ids | 16 | Bounds close bookkeeping. An in-flight capture keeps the closed denial if its id leaves the table. |
 | Idle lifetime | 30 minutes | Monotonic elapsed time, same clock split as [LIFECYCLE-0002](../lifecycle/LIFECYCLE-0002-ephemeral-write-intent-store.md). Renewed only after a successful reuse. |
 
 Publication stores a monotonic origin and reports `expires_at` as that instant plus 30 minutes, ISO-8601 `Z`. The wall clock is not the enforcement clock. Moving it does not extend a set.
 
 A reuse renews the origin only when the call returns success: the source set resolved, the generated method returned, `CSharpQueryResultCopier` accepted `result`, and a staged derivative, if any, was inserted. The response `source_set.expires_at` is the new deadline. Membership, digest, `document_id`, and session token stay as published. A capture that does not bind a source set does not renew any other set. A failed call, including `WORKING_SET_STALE`, a budget or copier failure, and `WORKING_SET_CAPACITY`, does not renew.
 
-Capacity is checked after the bounded purge. The count includes only sets still inside their idle window. If the new set would exceed 8 for that session and document, or 16 for the process, or 10,000 members, the call returns `WORKING_SET_CAPACITY`, inserts nothing, and removes no set that is still inside its window. There is no oldest-set eviction.
+Capacity is checked after the bounded purge. The count includes only sets still inside their idle window. If the new set would exceed 8 for that session and document, or 16 for the process, or 10,000 members, or the caller is a new token and all 16 unreleased session slots are taken, the call returns `WORKING_SET_CAPACITY`, inserts nothing, and removes no set that is still inside its window. There is no oldest-set eviction.
 
 Explicit drop is D.1.0b.2, the slice immediately after capture and reuse, and before select-by-set or write-from-set. Drop deletes one set owned by the calling token. It is not part of D.1.0b.1. Until drop exists, a full slot waits for idle expiry, New Chat release, document close, or process end.
 
@@ -191,7 +202,7 @@ Purge runs under the registry lock on lookup, publication, reuse, release, and d
 Lookup of a presented id, once the request token is known:
 
 1. A malformed set id returns `WORKING_SET_NOT_FOUND` and does not scan the registry. A token that is not 64 lowercase hexadecimal characters returns `WORKING_SET_NOT_FOUND` and does not scan, admit, or write a tombstone.
-2. A released token, while its tombstone remains, returns `WORKING_SET_NOT_FOUND` and does not scan membership for a distinguishing message.
+2. A released token returns `WORKING_SET_NOT_FOUND` and does not scan membership for a distinguishing message. The denial remains after the tombstone table is sealed.
 3. A token that does not own that id returns `WORKING_SET_NOT_FOUND`, with the same message as an unknown id. This covers another session, a token that was never admitted, an id that never existed, and an id that was already purged. Another session does not receive `WORKING_SET_EXPIRED`, including when its target is already idle-expired.
 4. The owning token, with a different stored `document_id` from the active document, returns `WORKING_SET_DOCUMENT_MISMATCH`. The set stays. The deadline is not renewed.
 5. The owning token, presenting an id whose record is still stored and whose idle time has elapsed, removes that record and returns `WORKING_SET_EXPIRED`. Elements are not resolved. The deadline is not renewed. An already purged set is not this case.
@@ -254,9 +265,9 @@ Compile failure, policy rejection, budget exhaustion, execution failure, an inva
 
 **Cancellation residual.** EXEC-0001 cancels an item that has not started. Once the item has started, Revit work runs to the end. If the client times out after start, the pipe is already disposed, and the in-flight item can still reach the insert. The set then exists without a client holding the id. There is no list API, so the id is unreachable. The set occupies one capacity slot until idle expiry, explicit drop, document close, token release, or process end. It is not evicted to make room for another set. This ADR does not change EXEC-0001 and does not claim exactly-once observation. Publication still happens only after a successful copy, so a thrown execution never publishes.
 
-**Shutdown, New Chat, and close.** Insert, purge, release, and document-close forget take one registry lock. The insert re-reads the token under that lock. A release that already recorded the tombstone wins: the stage is discarded, and a still-connected RPC returns `WORKING_SET_NOT_FOUND`. The insert does not recreate a released token and does not admit it while the tombstone remains. An id that is already absent returns `WORKING_SET_NOT_FOUND`.
+**Shutdown, New Chat, and close.** Insert, purge, release, and document-close forget take one registry lock. The insert re-reads the token and any in-flight record under that lock. A release that already denied the token wins: the stage is discarded, and a still-connected RPC returns `WORKING_SET_NOT_FOUND`. The insert does not recreate a released token. An id that is already absent returns `WORKING_SET_NOT_FOUND`.
 
-New Chat waits for in-flight calls up to the reset budget, then disposes the stdio client. The server release runs under the lock. A set that was inserted before release is dropped with the token. A set that reaches insert after release is not inserted. Revit shutdown clears every token under the same lock, and a later insert does not recreate entries. Document close and insert are the same lock: if insert wins, the close drops the new set; if close wins, the insert sees the document gone and discards the stage. A successful close does not leave a set for that `document_id`.
+New Chat stops admitting calls, waits for calls already admitted up to the reset budget, then disposes that stdio client. Those admitted calls keep the client they entered with. The server release runs under the registry lock. A set that was inserted before release is dropped with the token. A set that reaches insert after release is not inserted. If rotation is cancelled or the replacement is not ready, the previous client stays disposed and no later call is admitted on it. Revit shutdown clears every token under the same lock, and a later insert does not recreate entries. Document close and insert are the same lock: if insert wins, the close drops the new set; if close wins, the insert sees the document gone, or sees the in-flight record marked closed, and discards the stage. A successful close does not leave a set for that `document_id`. Cancelled close restores only sets that fit the caps and whose token is not released.
 
 ### 9. Captured membership and live query results stay distinct
 
