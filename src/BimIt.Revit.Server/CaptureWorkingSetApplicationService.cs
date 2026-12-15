@@ -132,17 +132,40 @@ internal sealed class CaptureWorkingSetApplicationService
                 return CaptureWorkingSetOutcome.Failure(BridgeErrorCodes.ProtocolIncompatible, ProtocolIncompatibleMessage);
             }
 
+            var token = await _session.LeaseForAsync(
+                registration.InstanceId,
+                async openCancellation =>
+                {
+                    var opened = await client
+                        .OpenWorkingSetSessionAsync(_timeouts.CapabilityTimeout, openCancellation)
+                        .ConfigureAwait(false);
+                    return opened.SessionToken;
+                },
+                cancellationToken).ConfigureAwait(false);
+            if (token is null)
+            {
+                return CaptureWorkingSetOutcome.Failure(WorkingSetCodes.NotFound, WorkingSetCodes.NotFoundMessage);
+            }
+
             var bridgeRequest = new CaptureWorkingSetRequest
             {
                 DocumentId = request.DocumentId,
                 Source = request.Source,
                 SourceSetId = request.SourceSetId,
-                SessionToken = _session.GetOrMint(handshake.WorkingSetEpoch)
+                SessionToken = token
             };
-            var result = await client
-                .CaptureWorkingSetAsync(bridgeRequest, _timeouts.RunCSharpQueryTimeout, cancellationToken)
-                .ConfigureAwait(false);
-            return CaptureWorkingSetOutcome.Success(result);
+            try
+            {
+                var result = await client
+                    .CaptureWorkingSetAsync(bridgeRequest, _timeouts.RunCSharpQueryTimeout, cancellationToken)
+                    .ConfigureAwait(false);
+                return CaptureWorkingSetOutcome.Success(result);
+            }
+            catch (BridgeException exception) when (exception.ErrorCode == WorkingSetCodes.SessionEnded)
+            {
+                await _session.NoteEndedAsync(registration.InstanceId, cancellationToken).ConfigureAwait(false);
+                return CaptureWorkingSetOutcome.Failure(WorkingSetCodes.NotFound, WorkingSetCodes.NotFoundMessage);
+            }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

@@ -766,8 +766,7 @@ public sealed class NamedPipeBridgeHost : IAsyncDisposable
             RevitVersion = metadata.RevitVersion,
             RevitBuild = metadata.RevitBuild,
             AddinVersion = metadata.AddinVersion,
-            SupportedProtocolVersions = versions,
-            WorkingSetEpoch = metadata.WorkingSetEpoch
+            SupportedProtocolVersions = versions
         };
     }
 

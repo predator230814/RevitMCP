@@ -1,6 +1,6 @@
 # ADR-0038: Temporary working sets
 
-- Status: **Accepted** on 2026-12-15. Dave, the Product Owner, accepted this revised configuration, including the session-token rules in section 5. Tech Lead review of `5b76549` had accepted the core architecture in principle. D.1.0b.1 is implemented and is pending Tech Lead review. Live Revit was not run. The acceptance record itself did not add a registry, tool, budget, policy, or production-code change.
+- Status: **Accepted** on 2026-12-15. Dave, the Product Owner, accepted this revised configuration, including the session-token outcomes in section 5: a released token cannot publish again, a malformed token is `WORKING_SET_NOT_FOUND`, and an already purged set is `WORKING_SET_NOT_FOUND`. Tech Lead review of the implementation replaced epoch and tombstone bookkeeping with an Addin-issued lease. The accepted caps, the 30-minute idle rule, and that non-resurrection rule are unchanged. D.1.0b.1 is implemented and that lease reconciliation is pending Tech Lead review. Live Revit was not run. The acceptance record itself did not add a registry, tool, budget, policy, or production-code change.
 - Date: 2026-12-15
 - Baseline: `79c8ea1290127eaefdd6cd32dc60dde722704488` (`79c8ea1` on `main`). Accepted against `41e45a159babd66fa1e6087f0fc6c8b85ae5323b` (`41e45a1` on `main`).
 - Product Owner: Dave approved the D.1.0b direction in [BLOCK_D_QUERY_PERFORMANCE.md](../BLOCK_D_QUERY_PERFORMANCE.md) and accepted this ADR on 2026-12-15.
@@ -54,7 +54,7 @@ A working set here is a temporary, provider-neutral collection of element identi
 
 The connection lifetime was inspected in the current code, on the baseline above.
 
-- Every capability application service, including `RunCSharpQueryApplicationService`, opens a `NamedPipeBridgeClient` with `ConnectAsync`, performs one handshake, invokes one RPC, and disposes the client. `DisposeAsync` closes the pipe.
+- Every capability application service, including `RunCSharpQueryApplicationService`, opens a `NamedPipeBridgeClient` with `ConnectAsync`, performs one handshake, invokes its RPC, and disposes the client. `DisposeAsync` closes the pipe. Capture stays on that one connection: when the server does not already hold a lease for the instance, it calls `revit.open_working_set_session` and then `revit.capture_working_set` before dispose. It does not keep the pipe open between tool calls.
 - `BridgeHandshakeService` selects the highest protocol both sides list, and stores it on that connection. `StreamJsonRpcBridgeAdapter` reads that connection-local version when it chooses the read policy.
 - [EXEC-0001](../execution/EXEC-0001-revit-execution-queue.md) allows many bridge connections to enqueue on one Revit dispatcher. Cancellation removes a queued item that has not started. `RevitExecutionQueue` unregisters that cancellation when the item starts, and does not interrupt Revit work that has already entered the external event.
 - The MCP server is the stdio host in `ServerHost` (`WithStdioServerTransport`). One client launch is one server process. This product does not use a streamable-HTTP MCP session id.
@@ -65,7 +65,7 @@ The connection lifetime was inspected in the current code, on the baseline above
 
 **S3. Possession of an unguessable set id, with no session check.** A set id that appears in another client's transcript would resolve. Document binding would still hold. Session isolation would not. Rejected as the ownership rule.
 
-**S4. The Addin registry keys each set by a session token minted by the MCP Server process, plus `document_id`, plus the set id.** The token is attached on the Bridge request for this capability and is never part of the MCP schema, the tool result, or the model context. A different server process has a different token. Accepted.
+**S4. The Addin registry keys each set by a session lease the Addin issued for one MCP Server process and one Revit instance, plus `document_id`, plus the set id.** The token is attached on the Bridge request for this capability and is never part of the MCP schema, the tool result, or the model context. A different server process has a different token. The same server process has a different token for each Revit instance. Accepted. The earlier epoch-and-tombstone form of this rule is replaced. A released token is still never reissued, and an abandoned lease no longer holds its slot after the idle window.
 
 What S4 does not provide by itself: stdio gives no conversation id. A killed server process does not run a release hook; its sets remain until idle expiry, document close, or Revit shutdown. The named-pipe ACL (`PipeOptions.CurrentUserOnly` in `JsonRpcFactory`) remains the trust boundary. The session token separates MCP server processes that can already speak to the pipe. It is not a new user authentication.
 
@@ -124,55 +124,47 @@ Successful document close drops every set for that `document_id`, using the same
 
 ### 5. Session ownership
 
-The MCP Server process draws a session token at startup: 32 bytes from the cryptographic random source already used for intent refs, lowercase hex, 64 characters. The token is held in that process. It is not an MCP argument, not a tool result, and not written to the turn log.
+The Addin issues a session lease when the MCP Server calls `revit.open_working_set_session`. The lease is 32 bytes from the cryptographic random source already used for intent refs, lowercase hex, 64 characters. The Server stores one lease for each Revit instance it is talking to. The token is not an MCP argument, not a tool result, and not written to the turn log. A token issued for one Revit instance is unknown on another instance.
 
-The Server attaches it to the Bridge request for this capability only. Existing RPCs gain no field. The MCP schema rejects unknown fields, so the model cannot supply the token. The Server overwrites the Bridge field from its own token.
+The Server attaches that instance's lease to the Bridge capture request. Existing MCP schemas gain no field. The MCP schema rejects unknown fields, so the model cannot supply the token. The Server overwrites the Bridge field from the lease it holds. It does not mint the token.
 
 The Addin looks up a set by the exact session token, the exact `document_id`, and the exact set id. Lookup order and the expired-versus-not-found split are in section 6. There is no list, prefix, or "recent sets" operation.
 
-On a graceful server shutdown the Server sends one release RPC for its current token. Release drops only entries stored under that token. Revit process shutdown drops every token. Successful document close drops every set for that `document_id`, whichever token owns it. A server process that dies without the release leaves its sets to idle expiry.
+On a graceful server shutdown the Server sends one release RPC for each lease it holds, on that instance's pipe. It does not open a lease in order to release it, and it does not send one instance's token to another instance. Release drops only entries stored under that token. Revit process shutdown drops every lease. Successful document close drops every set for that `document_id`, whichever token owns it, and does not release the lease. A server process that dies without the release leaves its sets until idle reclaim, document close, or Revit shutdown.
 
 ### New Chat rotates the Assistant token
 
 `AssistantHost.RunAsync` constructs `ownedSession` once. The `ResetConversation` branch calls `outcomes.OnNewChat`, clears documents and proposal stores, and calls `runtime.ResetConversationAsync`. The MCP client stays up.
 
-D.1.0b.1 changes that branch. The owned session disposes its current stdio client, which shuts down that server process, and then calls `InitializeAsync`, which starts a new server process. The old process releases only its own token. The new process draws a new token and uses it for later Bridge calls. The `IAssistantToolSession` object the provider already holds is the same object. The tool surface is read again from the new `tools/list`.
+D.1.0b.1 changes that branch. The owned session disposes its current stdio client, which shuts down that server process, and then calls `InitializeAsync`, which starts a new server process. The old process releases only the leases it holds. The new process holds none. Its next capture opens a new empty lease. That is a new session. It does not reopen a lease the old process released, and it does not rebind the old sets. The `IAssistantToolSession` object the provider already holds is the same object. The tool surface is read again from the new `tools/list`.
 
 Rotation is not a model tool and not an MCP argument. The model cannot name another client's token. Release never takes a document id alone, so sets held by Claude Desktop or Codex stay. Those clients are other stdio processes.
 
 Before dispose, the Assistant stops admitting new calls and waits for calls already admitted, up to the existing reset budget. A call is pinned to the client that admitted it. That call cannot reach the replacement client. If rotation is cancelled or the replacement does not become ready, the previous client is disposed and is not published again. Later calls fail closed until a later rotation fully succeeds. New Chat still clears the conversation, and the status reports the MCP client not ready. The old token is not handed to another client. The race with publication is in section 8.
 
-### Initial session-token admission
+### Addin-issued session lease
 
-A session token is 64 lowercase hexadecimal characters, the shape the Server mints. The Addin rejects any other shape before the compiler starts and before any registry mutation. A rejected shape does not admit a session, does not write a released-token tombstone, and returns `WORKING_SET_NOT_FOUND`.
+A session token is 64 lowercase hexadecimal characters. The Addin rejects any other shape before the compiler starts and before any registry mutation. A rejected shape does not issue a lease and returns `WORKING_SET_NOT_FOUND`.
 
-A well-formed token is admitted only by the locked insert of its first set. That insert is the admission. A token that has never been admitted owns no sets. Lookup and reuse for it return `WORKING_SET_NOT_FOUND`. A failed call, including `WORKING_SET_CAPACITY`, does not admit the token.
+The Addin issues the lease. Issuing takes one of the 16 live lease slots immediately, before any set exists. A 17th issue returns `WORKING_SET_CAPACITY` and creates nothing. A failed capture after a successful issue holds that lease until it is abandoned, released, or the process stops. Activity starts at issue and moves only on a successful insert or a successful reuse. Entering a call does not extend the lease.
 
-Release of a well-formed token that has never been admitted still records a released-token tombstone and inserts nothing. That tombstone is what stops an in-flight first publication from admitting the token after New Chat or a graceful shutdown has released it. Release of a malformed token changes nothing.
+A lease is abandoned when monotonic time since its last activity is at least 30 minutes and it has no non-expired stored set, no valid reserved suspension, and no in-flight capture. Reclaim removes that lease and its expired stored sets. A call that is entering its own lease does not reclaim that lease, so the owning token can still observe `WORKING_SET_EXPIRED` while the record is stored. Another issue reclaims abandoned leases, including that one, when it needs a slot. There is no tombstone list and no epoch. The old token is not remembered and is not reissued. A later issue may use the freed slot. That later lease is empty. It does not see the old sets. Absence of the unguessable token is the denial.
 
-Document close does not release the token. The same server process may publish a new set for a later `document_id`.
+Explicit release removes the lease immediately, drops its sets, and marks each of its in-flight captures denied. Finish of a denied capture inserts nothing. A later lookup, reuse, or publication for that token returns `WORKING_SET_NOT_FOUND` and inserts nothing. The message is the same message as an unknown id. Sets owned by any other token stay. Release of a token that is not a live lease, and release of a malformed token, change nothing. The same server process does not open that lease again. A new server process may open a new empty lease. It cannot present the old token, so it cannot rebind the old sets.
 
-### Released-token rejection
+Before compile, Enter of a well-formed token that is not a live lease returns `WORKING_SET_SESSION_ENDED` on the bridge. That code is internal. The MCP boundary maps it to `WORKING_SET_NOT_FOUND` and does not retry the capture inside the same call. If this server process released the lease, it does not open a replacement. If the lease was reclaimed as abandoned and this process did not release it, the next capture opens a new empty lease.
 
-Release drops every set stored under that token, removes its session slot, and records the token as released. A later lookup, reuse, or publication for that token returns `WORKING_SET_NOT_FOUND`, inserts nothing, and does not admit the token again. The denial holds after tombstone bookkeeping is sealed and after every in-flight operation for that token has finished. The message is the same message as an unknown id. Sets owned by any other token stay. A released token is not recreated by an in-flight publication.
+Document close does not release the lease. The same lease may publish for a later `document_id` while its activity is inside 30 minutes. After that idle window, with no live set, no reservation, and no in-flight capture, the lease is reclaimed.
 
-### Bounded session bookkeeping
+Capture holds at most 16 in-flight operation records. Each record is the token and the document id for a call that has entered and has not yet left. An in-flight record keeps its lease from being reclaimed. Release, purge, lookup, publication, and document-close forget share one lock. One operation examines at most 16 set records, 16 live leases, 16 in-flight records, and 16 closed-document ids.
 
-Live sets remain the at most 16 stored records in section 6. Session slots are separate from those records and are also at most 16. A slot is taken only by the locked insert of a set. A failed call does not take a slot.
-
-An unreleased slot stays until release, including after idle expiry or document close removes every set. That is what lets the same server publish again without treating it as a new session. A 17th unreleased token receives `WORKING_SET_CAPACITY`, inserts nothing, and takes no slot. Release frees the slot. This bound is the session table, not a larger tombstone list.
-
-Released tokens are tombstones: the token string and the order of release. A tombstone holds no membership, no `document_id`, and no deadline. The registry retains at most 16 tombstones. Capture also holds at most 16 in-flight operation records. Each record is the token and the document id for a call that has entered and has not yet left. Release, purge, lookup, publication, and document-close forget share one lock. One operation examines at most 16 set records, 16 session slots, 16 tombstones, 16 in-flight records, and 16 closed-document ids.
-
-A session token remains 64 lowercase hexadecimal characters. The first eight characters are the add-in's working-set epoch, supplied to the server on the protocol-34 handshake as `working_set_epoch`. The add-in reads that value from in-process metadata at handshake time. It is not a field of the instance registration record. The other 56 characters stay cryptographic random. The token is still not an MCP argument, a tool result, or a log field. A protocol-33 host omits the field. A protocol-34 host sends the current epoch.
-
-When a release would exceed 16 tombstones, the registry seals instead of forgetting a released token. It advances the epoch and drops the explicit tombstone strings. Every token from an older epoch is denied unless it still holds an unreleased session slot. In-flight records for the released token are marked denied before the seal. Finish of a denied record inserts nothing. A later call with that token is denied by the epoch even after the in-flight record and the tombstone strings are gone. A server that is still unreleased keeps the token it already minted; a new server process mints its token from the epoch on its first handshake.
+Protocol 34 is not released. The handshake does not carry `working_set_epoch`. That field was removed before any protocol-34 release. Isolation is the per-instance lease, not an epoch inside the token.
 
 ### Bounded closed-document bookkeeping
 
 Successful close still drops every set for that `document_id`. The registry remembers at most 16 closed document ids. Remembering every closed id for the life of the Revit process would be unbounded. When a 17th id must be remembered, the oldest id leaves the table. An in-flight capture that already entered for that id stays denied, so that call still publishes nothing. A capture that has not entered, for an id that has left the table, is not treated as closed.
 
-Cancelled close restores sets only inside the existing caps: 16 stored sets and 8 sets for that session and document. Restore does not evict a set that stayed in the registry, and it does not restore a set whose token is released, including after a seal. Sets that do not fit are not inserted. The publication cap is not a reason to drop some other session's set.
+Cancelled close detaches the document's sets and reserves their capacity. The reservation counts toward the 16 live sets and toward the 8 sets for that session and document, for every non-expired set whose lease is still live. A new publication cannot reuse that capacity. Restore puts back every non-expired suspended set whose lease is still live. It does not skip a set because the stored table was filled, and it does not evict another session's set. A set whose lease was released during the suspension does not count and is not restored. An expired suspended set is not restored.
 
 ### 6. Capacity, idle expiry, and stale references
 
@@ -183,8 +175,7 @@ Accepted constants. They are fixed in the Addin. The model cannot set them.
 | Members per set | 10,000 | Same number as `CSharpQueryLimits.LoopCharges`. The host charges one per visited element against that existing budget. This ADR does not raise it. |
 | Live sets per session per document | 8 | Enough for a host inventory plus a handful of link inventories in one server process. |
 | Live sets per Addin process | 16 | Bounds several sessions in one Revit process, and bounds expiry cleanup. |
-| Released-token tombstones | 16 | Bounds explicit release records. The 17th release seals the epoch instead of forgetting a released token. A live set is not removed to free a tombstone. |
-| Unreleased session slots | 16 | Keeps a server that has not been released able to publish after idle expiry or document close. The 17th unreleased token is `WORKING_SET_CAPACITY`. |
+| Live session leases | 16 | One Addin-issued lease per MCP server and Revit instance. The 17th issue is `WORKING_SET_CAPACITY` and creates nothing. An abandoned lease is reclaimed after 30 minutes with no live set, no reserved suspension, and no in-flight capture. The old token is not reissued. Explicit release frees the slot immediately, and that server does not open it again. A live set is not removed to free a lease. |
 | In-flight captures | 16 | Pins a call that has entered until it leaves, so release and document close still deny that call after table cleanup. |
 | Closed-document ids | 16 | Bounds close bookkeeping. An in-flight capture keeps the closed denial if its id leaves the table. |
 | Idle lifetime | 30 minutes | Monotonic elapsed time, same clock split as [LIFECYCLE-0002](../lifecycle/LIFECYCLE-0002-ephemeral-write-intent-store.md). Renewed only after a successful reuse. |
@@ -193,7 +184,7 @@ Publication stores a monotonic origin and reports `expires_at` as that instant p
 
 A reuse renews the origin only when the call returns success: the source set resolved, the generated method returned, `CSharpQueryResultCopier` accepted `result`, and a staged derivative, if any, was inserted. The response `source_set.expires_at` is the new deadline. Membership, digest, `document_id`, and session token stay as published. A capture that does not bind a source set does not renew any other set. A failed call, including `WORKING_SET_STALE`, a budget or copier failure, and `WORKING_SET_CAPACITY`, does not renew.
 
-Capacity is checked after the bounded purge. The count includes only sets still inside their idle window. If the new set would exceed 8 for that session and document, or 16 for the process, or 10,000 members, or the caller is a new token and all 16 unreleased session slots are taken, the call returns `WORKING_SET_CAPACITY`, inserts nothing, and removes no set that is still inside its window. There is no oldest-set eviction.
+Capacity is checked after the bounded purge. The count includes stored sets still inside their idle window and valid suspended sets whose lease is still live. If the new set would exceed 8 for that session and document, or 16 for the process, or 10,000 members, the call returns `WORKING_SET_CAPACITY`, inserts nothing, and removes no set that is still inside its window. There is no oldest-set eviction. Issuing a 17th live lease is the same code and creates no lease.
 
 Explicit drop is D.1.0b.2, the slice immediately after capture and reuse, and before select-by-set or write-from-set. Drop deletes one set owned by the calling token. It is not part of D.1.0b.1. Until drop exists, a full slot waits for idle expiry, New Chat release, document close, or process end.
 
@@ -201,10 +192,10 @@ Purge runs under the registry lock on lookup, publication, reuse, release, and d
 
 Lookup of a presented id, once the request token is known:
 
-1. A malformed set id returns `WORKING_SET_NOT_FOUND` and does not scan the registry. A token that is not 64 lowercase hexadecimal characters returns `WORKING_SET_NOT_FOUND` and does not scan, admit, or write a tombstone.
-2. A released token returns `WORKING_SET_NOT_FOUND` and does not scan membership for a distinguishing message. The denial remains after the tombstone table is sealed.
-3. A token that does not own that id returns `WORKING_SET_NOT_FOUND`, with the same message as an unknown id. This covers another session, a token that was never admitted, an id that never existed, and an id that was already purged. Another session does not receive `WORKING_SET_EXPIRED`, including when its target is already idle-expired.
-4. The owning token, with a different stored `document_id` from the active document, returns `WORKING_SET_DOCUMENT_MISMATCH`. The set stays. The deadline is not renewed.
+1. A malformed set id returns `WORKING_SET_NOT_FOUND` and does not scan the registry. A token that is not 64 lowercase hexadecimal characters returns `WORKING_SET_NOT_FOUND` and does not scan or issue a lease.
+2. A token that is not a live lease returns `WORKING_SET_NOT_FOUND` and does not scan membership for a distinguishing message. This covers a released token, a reclaimed token, and a token this Addin never issued. The denial does not depend on remembering the token.
+3. A token that does not own that id returns `WORKING_SET_NOT_FOUND`, with the same message as an unknown id. This covers another session, an id that never existed, and an id that was already purged. Another session does not receive `WORKING_SET_EXPIRED`, including when its target is already idle-expired.
+4. The owning token, with a different stored `document_id` from the active document, returns `WORKING_SET_DOCUMENT_MISMATCH`. The set stays, including when it is already idle-expired, so a later matching-document read can still observe expiry. The deadline is not renewed.
 5. The owning token, presenting an id whose record is still stored and whose idle time has elapsed, removes that record and returns `WORKING_SET_EXPIRED`. Elements are not resolved. The deadline is not renewed. An already purged set is not this case.
 6. Otherwise the members are resolved fresh, as below.
 
@@ -267,7 +258,7 @@ Compile failure, policy rejection, budget exhaustion, execution failure, an inva
 
 **Shutdown, New Chat, and close.** Insert, purge, release, and document-close forget take one registry lock. The insert re-reads the token and any in-flight record under that lock. A release that already denied the token wins: the stage is discarded, and a still-connected RPC returns `WORKING_SET_NOT_FOUND`. The insert does not recreate a released token. An id that is already absent returns `WORKING_SET_NOT_FOUND`.
 
-New Chat stops admitting calls, waits for calls already admitted up to the reset budget, then disposes that stdio client. Those admitted calls keep the client they entered with. The server release runs under the registry lock. A set that was inserted before release is dropped with the token. A set that reaches insert after release is not inserted. If rotation is cancelled or the replacement is not ready, the previous client stays disposed and no later call is admitted on it. Revit shutdown clears every token under the same lock, and a later insert does not recreate entries. Document close and insert are the same lock: if insert wins, the close drops the new set; if close wins, the insert sees the document gone, or sees the in-flight record marked closed, and discards the stage. A successful close does not leave a set for that `document_id`. Cancelled close restores only sets that fit the caps and whose token is not released.
+New Chat stops admitting calls, waits for calls already admitted up to the reset budget, then disposes that stdio client. Those admitted calls keep the client they entered with. The server release runs under the registry lock. A set that was inserted before release is dropped with the token. A set that reaches insert after release is not inserted. If rotation is cancelled or the replacement is not ready, the previous client stays disposed and no later call is admitted on it. Revit shutdown clears every token under the same lock, and a later insert does not recreate entries. Document close and insert are the same lock: if insert wins, the close drops the new set; if close wins, the insert sees the document gone, or sees the in-flight record marked closed, and discards the stage. A successful close does not leave a set for that `document_id`. Cancelled close restores every still-valid suspended set. The reservation already counted toward the caps, so a later publication cannot consume that capacity, and restore does not drop a valid set because the table was filled. A released or expired suspended set is not restored.
 
 ### 9. Captured membership and live query results stay distinct
 
@@ -319,7 +310,7 @@ Required. Protocol 33 binaries reject unknown protocol 34 ([BRIDGE-0029](../brid
 
 Protocol 34 preserves every protocol-33 capability by explicit membership, including generated write on policy 7. `SupportsGeneratedCSharpWrite` becomes `{33, 34}`. A client that negotiates 34 keeps preview and apply. `ReadPolicyFor(34)` returns 6, so `revit.run_csharp_query` on 34 stays policy 6.
 
-Protocol 34 adds one RPC, `revit.capture_working_set`, and one shutdown RPC, `revit.release_working_sets`. Both are refused below 34 with `BRIDGE_PROTOCOL_INCOMPATIBLE` before compile and before any registry mutation. Support sets use explicit version lists. A numeric `version >= 34` check is not authorized. Unknown 35 is rejected.
+Protocol 34 adds three RPCs: `revit.open_working_set_session`, `revit.capture_working_set`, and `revit.release_working_sets`. All three are refused below 34 with `BRIDGE_PROTOCOL_INCOMPATIBLE` before compile and before any registry mutation. Support sets use explicit version lists. A numeric `version >= 34` check is not authorized. Unknown 35 is rejected. The open RPC is an internal bridge call. Protocol 34 is not released, so this adjustment stays inside the bridge. Its result carries `session_token` for the server to store. That result is not an MCP result and is not forwarded to the model.
 
 A full host advertises `[34, 33, 32, 31, 30, 29, 25, …, 1]` only when the working-set service is composed with the complete protocol-33 prefix. A complete protocol-33 host keeps advertising `[33, 32, 31, 30, 29, 25, …, 1]`.
 
@@ -350,8 +341,8 @@ The first implementation, D.1.0b.1, is capture and reuse. It is implemented and 
 2. `revit_capture_working_set` capturing a new set from a host scan, a linked scan, or both.
 3. The same tool binding `source_set_id` and returning a small aggregate over that snapshot, with the option to stage one derivative set in that same call. A successful reuse returns the renewed `expires_at`.
 4. Dedicated Assistant admission of that one tool, including the `IdempotentHint` projection.
-5. Assistant New Chat rotation of the owned MCP session, releasing only that token.
-6. Automated tests for publication, failure, cancellation-before-start, document binding, session mismatch, stale linked identity, selection unchanged, protocol 33 rejection, idle renewal, capacity without eviction, and the four-hint admission.
+5. Assistant New Chat rotation of the owned MCP session, releasing only the leases that process holds.
+6. Automated tests for publication, failure, cancellation-before-start, document binding, session mismatch, stale linked identity, selection unchanged, protocol 33 rejection, idle renewal, capacity without eviction, the four-hint admission, abandoned-lease recovery, one lease per Revit instance, release during an in-flight capture, and cancelled-close capacity.
 
 D.1.0b.1 does not add a drop tool, a select-by-set action, a write-from-set path, a compiled inventory, a Skill, a budget change, or a live Revit run. D.1.0b.2 is explicit drop and comes immediately after D.1.0b.1. Select-by-set and write-from-set stay behind that drop. Live validation stays a later Product Owner procedure. The already measured Block D scenarios are not rerun for this ADR.
 

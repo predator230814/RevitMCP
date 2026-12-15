@@ -415,6 +415,11 @@ public sealed class UiInteractBridgeTests
     {
         public int Calls { get; private set; }
 
+        public Task<OpenWorkingSetSessionResult> OpenWorkingSetSessionAsync(
+            OpenWorkingSetSessionRequest request,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(new OpenWorkingSetSessionResult { SessionToken = new string('a', 64) });
+
         public Task<CaptureWorkingSetResult> CaptureWorkingSetAsync(CaptureWorkingSetRequest request, CancellationToken cancellationToken)
         {
             Calls++;

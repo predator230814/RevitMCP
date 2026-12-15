@@ -1,5 +1,4 @@
 using BimIt.Revit.Addin.Lifecycle;
-using BimIt.Revit.Addin.WorkingSets;
 using BimIt.Revit.Contracts;
 using Xunit;
 
@@ -329,8 +328,7 @@ public sealed class AddinLifecycleCoordinatorTests
                 nameof(metadata.RevitBuild),
                 nameof(metadata.RevitVersion),
                 nameof(metadata.SupportedProtocolVersions),
-                nameof(metadata.WindowsSessionId),
-                nameof(metadata.WorkingSetEpoch)
+                nameof(metadata.WindowsSessionId)
             },
             names);
         Assert.Equal("instance-a", metadata.InstanceId);
@@ -339,8 +337,6 @@ public sealed class AddinLifecycleCoordinatorTests
         Assert.Equal(AddinVersionInfo.Current, metadata.AddinVersion);
         Assert.Equal(BridgeProtocol.SupportedVersions, metadata.SupportedProtocolVersions);
         Assert.Equal(Environment.ProcessId, metadata.ProcessId);
-        Assert.NotNull(metadata.WorkingSetEpoch);
-        Assert.Equal(WorkingSetRegistry.Shared.Epoch, metadata.WorkingSetEpoch!());
     }
 
     private static AddinLifecycleCoordinator Prepare(

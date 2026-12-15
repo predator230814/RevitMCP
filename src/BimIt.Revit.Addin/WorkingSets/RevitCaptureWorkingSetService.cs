@@ -41,6 +41,25 @@ internal sealed class RevitCaptureWorkingSetService : IRevitCaptureWorkingSetSer
         _registry = registry;
     }
 
+    public Task<OpenWorkingSetSessionResult> OpenWorkingSetSessionAsync(
+        OpenWorkingSetSessionRequest request,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (request?.ExtensionData is { Count: > 0 })
+        {
+            throw new BridgeException(WorkingSetCodes.NotFound, WorkingSetCodes.NotFoundMessage);
+        }
+
+        var issued = _registry.Issue();
+        if (!issued.Issued || issued.Token is null)
+        {
+            throw Reject(issued.Code, null, null);
+        }
+
+        return Task.FromResult(new OpenWorkingSetSessionResult { SessionToken = issued.Token });
+    }
+
     public async Task<CaptureWorkingSetResult> CaptureWorkingSetAsync(
         CaptureWorkingSetRequest request,
         CancellationToken cancellationToken)
@@ -353,6 +372,7 @@ internal sealed class RevitCaptureWorkingSetService : IRevitCaptureWorkingSetSer
             WorkingSetCodes.CaptureRepeated => WorkingSetCodes.CaptureRepeatedMessage,
             WorkingSetCodes.MemberRejected => WorkingSetCodes.MemberRejectedMessage,
             WorkingSetCodes.Stale => WorkingSetCodes.StaleMessage,
+            WorkingSetCodes.SessionEnded => WorkingSetCodes.NotFoundMessage,
             _ => "The C# query could not be completed."
         };
         if (reason is null && failingCount is null)

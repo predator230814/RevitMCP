@@ -882,6 +882,26 @@ public sealed class NamedPipeBridgeClient : IRevitBridgeClient
             .ConfigureAwait(false);
     }
 
+    public async Task<OpenWorkingSetSessionResult> OpenWorkingSetSessionAsync(
+        TimeSpan timeout,
+        CancellationToken cancellationToken)
+    {
+        if (timeout <= TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(timeout), "A positive capability timeout is required.");
+        }
+
+        return await InvokeCapabilityAsync<OpenWorkingSetSessionResult>(
+                "revit.open_working_set_session",
+                new OpenWorkingSetSessionRequest(),
+                timeout,
+                cancellationToken,
+                EnsureWorkingSetsAllowed,
+                "The working set session timed out.",
+                "The working set session could not be opened.")
+            .ConfigureAwait(false);
+    }
+
     public async Task<CaptureWorkingSetResult> CaptureWorkingSetAsync(
         CaptureWorkingSetRequest request,
         TimeSpan timeout,

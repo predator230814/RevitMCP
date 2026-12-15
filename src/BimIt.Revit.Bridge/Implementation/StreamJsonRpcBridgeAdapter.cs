@@ -1128,6 +1128,44 @@ internal sealed class StreamJsonRpcBridgeAdapter
             "The room pattern placement preview is invalid.");
     }
 
+    [JsonRpcMethod("revit.open_working_set_session")]
+    public async Task<OpenWorkingSetSessionResult> OpenWorkingSetSessionAsync(
+        OpenWorkingSetSessionRequest request,
+        CancellationToken cancellationToken)
+    {
+        EnsureCapabilityAllowed(
+            BridgeProtocol.SupportsWorkingSets,
+            "revit.open_working_set_session requires bridge protocol 34.");
+        if (_captureWorkingSet is null)
+        {
+            throw StreamJsonRpcExceptionMapper.ToLocalRpc(
+                new BridgeException(
+                    BridgeErrorCodes.ProtocolIncompatible,
+                    "revit.open_working_set_session requires bridge protocol 34."));
+        }
+
+        try
+        {
+            ArgumentNullException.ThrowIfNull(request);
+            return await _captureWorkingSet.OpenWorkingSetSessionAsync(request, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (BridgeException exception)
+        {
+            throw StreamJsonRpcExceptionMapper.ToLocalRpc(exception);
+        }
+        catch (Exception)
+        {
+            throw StreamJsonRpcExceptionMapper.ToLocalRpc(
+                new BridgeException(
+                    CapabilityErrorCodes.ExecutionFailed,
+                    "The working set session could not be opened."));
+        }
+    }
+
     [JsonRpcMethod("revit.capture_working_set")]
     public async Task<CaptureWorkingSetResult> CaptureWorkingSetAsync(CaptureWorkingSetRequest request, CancellationToken cancellationToken)
     {

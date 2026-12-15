@@ -6,13 +6,15 @@ using BimIt.Revit.Contracts;
 namespace BimIt.Revit.Server;
 
 /// <summary>
-/// The MCP Server process token. It is never an MCP argument, a tool result, or a log field.
+/// One Addin-issued working-set lease per Revit instance. The token is never an MCP argument, a tool result, or a log field.
 /// </summary>
 internal sealed class WorkingSetSession : IHostedService
 {
     private readonly IRevitInstanceDiscovery _discovery;
     private readonly IBridgeClientFactory _clients;
     private readonly ServerTimeouts _timeouts;
+    private readonly SemaphoreSlim _mutex = new(1, 1);
+    private readonly Dictionary<string, InstanceLease> _leases = new(StringComparer.Ordinal);
 
     public WorkingSetSession(IRevitInstanceDiscovery discovery, IBridgeClientFactory clients, ServerTimeouts timeouts)
     {
@@ -21,14 +23,62 @@ internal sealed class WorkingSetSession : IHostedService
         _timeouts = timeouts;
     }
 
-    private readonly object _mint = new();
-    private string? _token;
-
-    public string GetOrMint(long epoch)
+    public async Task<string?> LeaseForAsync(
+        string instanceId,
+        Func<CancellationToken, Task<string>> open,
+        CancellationToken cancellationToken)
     {
-        lock (_mint)
+        ArgumentException.ThrowIfNullOrWhiteSpace(instanceId);
+        ArgumentNullException.ThrowIfNull(open);
+        await _mutex.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
-            return _token ??= WorkingSetTokens.Mint(epoch);
+            if (_leases.TryGetValue(instanceId, out var held))
+            {
+                if (held.Revoked)
+                {
+                    return null;
+                }
+
+                if (held.Token is not null)
+                {
+                    return held.Token;
+                }
+            }
+
+            var token = await open(cancellationToken).ConfigureAwait(false);
+            if (!WorkingSetRegistryShape.IsSessionToken(token))
+            {
+                return null;
+            }
+
+            if (_leases.TryGetValue(instanceId, out held) && held.Revoked)
+            {
+                return null;
+            }
+
+            _leases[instanceId] = new InstanceLease { Token = token };
+            return token;
+        }
+        finally
+        {
+            _mutex.Release();
+        }
+    }
+
+    public async Task NoteEndedAsync(string instanceId, CancellationToken cancellationToken)
+    {
+        await _mutex.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (_leases.TryGetValue(instanceId, out var held) && !held.Revoked)
+            {
+                held.Token = null;
+            }
+        }
+        finally
+        {
+            _mutex.Release();
         }
     }
 
@@ -36,47 +86,57 @@ internal sealed class WorkingSetSession : IHostedService
     {
         try
         {
-            var discovered = await _discovery.DiscoverAsync(cancellationToken).ConfigureAwait(false);
-            foreach (var candidate in discovered)
+            await _mutex.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
             {
-                if (candidate.Registration is null || string.IsNullOrWhiteSpace(candidate.Registration.PipeName))
+                var discovered = await _discovery.DiscoverAsync(cancellationToken).ConfigureAwait(false);
+                foreach (var candidate in discovered)
                 {
-                    continue;
-                }
-
-                if (candidate.Registration.BridgeProtocolVersion != BridgeProtocol.WorkingSetsVersion)
-                {
-                    continue;
-                }
-
-                try
-                {
-                    await using var client = await _clients
-                        .ConnectAsync(candidate.Registration.PipeName, _timeouts.BootstrapTimeout, cancellationToken)
-                        .ConfigureAwait(false);
-                    var handshake = await client.HandshakeAsync(
-                        new BridgeHandshakeRequest
-                        {
-                            ExpectedInstanceId = candidate.Registration.InstanceId,
-                            SupportedProtocolVersions = BridgeProtocol.SupportedVersions,
-                            ClientName = "RevitMCP.Server",
-                            ClientVersion = "0.1.0"
-                        },
-                        cancellationToken).ConfigureAwait(false);
-                    if (!BridgeProtocol.SupportsWorkingSets(handshake.SelectedProtocolVersion))
+                    if (candidate.Registration is null
+                        || string.IsNullOrWhiteSpace(candidate.Registration.PipeName)
+                        || !_leases.TryGetValue(candidate.Registration.InstanceId, out var held)
+                        || held.Revoked
+                        || held.Token is null)
                     {
                         continue;
                     }
 
-                    await client.ReleaseWorkingSetsAsync(
-                        new ReleaseWorkingSetsRequest { SessionToken = GetOrMint(handshake.WorkingSetEpoch) },
-                        _timeouts.CapabilityTimeout,
-                        cancellationToken).ConfigureAwait(false);
+                    var token = held.Token;
+                    held.Revoked = true;
+                    held.Token = null;
+                    try
+                    {
+                        await using var client = await _clients
+                            .ConnectAsync(candidate.Registration.PipeName, _timeouts.BootstrapTimeout, cancellationToken)
+                            .ConfigureAwait(false);
+                        var handshake = await client.HandshakeAsync(
+                            new BridgeHandshakeRequest
+                            {
+                                ExpectedInstanceId = candidate.Registration.InstanceId,
+                                SupportedProtocolVersions = BridgeProtocol.SupportedVersions,
+                                ClientName = "RevitMCP.Server",
+                                ClientVersion = "0.1.0"
+                            },
+                            cancellationToken).ConfigureAwait(false);
+                        if (!BridgeProtocol.SupportsWorkingSets(handshake.SelectedProtocolVersion))
+                        {
+                            continue;
+                        }
+
+                        await client.ReleaseWorkingSetsAsync(
+                            new ReleaseWorkingSetsRequest { SessionToken = token },
+                            _timeouts.CapabilityTimeout,
+                            cancellationToken).ConfigureAwait(false);
+                    }
+                    catch (Exception)
+                    {
+                        // Best effort. The lease stays revoked here, so this process does not open it again.
+                    }
                 }
-                catch (Exception)
-                {
-                    // Best effort. A missed release leaves sets until idle expiry, document close, or Revit shutdown.
-                }
+            }
+            finally
+            {
+                _mutex.Release();
             }
         }
         catch (Exception)
@@ -117,5 +177,22 @@ internal sealed class WorkingSetSession : IHostedService
         return JsonSerializer.SerializeToElement(
             new WorkingSetFailureDetails { Reason = reason, FailingCount = failing },
             ContractJson.Options);
+    }
+
+    private sealed class InstanceLease
+    {
+        public string? Token { get; set; }
+
+        public bool Revoked { get; set; }
+    }
+}
+
+internal static class WorkingSetRegistryShape
+{
+    public static bool IsSessionToken(string? token)
+    {
+        return token is not null
+            && token.Length == 64
+            && token.All(static character => character is >= '0' and <= '9' or >= 'a' and <= 'f');
     }
 }

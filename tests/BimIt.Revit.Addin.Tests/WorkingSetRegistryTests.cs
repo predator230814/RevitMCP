@@ -23,7 +23,7 @@ public sealed class WorkingSetRegistryTests
             static () => { },
             new LinkedElementResolver(new LinkedHandleRegistry(), Probe()));
         Assert.Equal(50, stage.HostMembers.Count);
-        var published = registry.Finish(Token(1), "doc-a", null, true, stage.HostMembers.ToArray(), []);
+        var published = registry.Finish(Token(registry, 1), "doc-a", null, true, stage.HostMembers.ToArray(), []);
 
         Assert.True(published.Succeeded);
         Assert.Equal(50, published.WorkingSet!.MemberCount);
@@ -33,7 +33,7 @@ public sealed class WorkingSetRegistryTests
         Assert.Equal(68, published.WorkingSet.SetId.Length);
         Assert.Null(published.SourceSet);
 
-        var stored = registry.Read(Token(1), "doc-a", published.WorkingSet.SetId);
+        var stored = registry.Read(Token(registry, 1), "doc-a", published.WorkingSet.SetId);
         Assert.True(stored.Found);
         Assert.Equal(50, stored.HostMembers.Length);
         Assert.Equal(hosts[0], stored.HostMembers[0]);
@@ -66,9 +66,9 @@ public sealed class WorkingSetRegistryTests
         Assert.DoesNotContain("wall-1", stage.LinkedMembers);
 
         var registry = Create();
-        var published = registry.Finish(Token(1), "doc-a", null, true, [], stage.LinkedMembers.ToArray());
+        var published = registry.Finish(Token(registry, 1), "doc-a", null, true, [], stage.LinkedMembers.ToArray());
         Assert.Equal(2, published.WorkingSet!.LinkedCount);
-        Assert.Equal(stage.LinkedMembers, registry.Read(Token(1), "doc-a", published.WorkingSet.SetId).LinkedMembers);
+        Assert.Equal(stage.LinkedMembers, registry.Read(Token(registry, 1), "doc-a", published.WorkingSet.SetId).LinkedMembers);
 
         var rejected = new WorkingSetCaptureStage();
         rejected.Capture(
@@ -79,7 +79,7 @@ public sealed class WorkingSetRegistryTests
         Assert.True(rejected.Rejected);
         Assert.Equal("host_element_not_found", rejected.Reason);
         Assert.Empty(rejected.HostMembers);
-        Assert.Equal(2, registry.Read(Token(1), "doc-a", published.WorkingSet.SetId).LinkedMembers.Length);
+        Assert.Equal(2, registry.Read(Token(registry, 1), "doc-a", published.WorkingSet.SetId).LinkedMembers.Length);
     }
 
     [Fact]
@@ -87,25 +87,25 @@ public sealed class WorkingSetRegistryTests
     {
         var clock = new ManualClock();
         var registry = Create(clock);
-        var first = registry.Finish(Token(1), "doc-a", null, true, ["host-a", "host-b"], []);
-        var originalExpiry = registry.Read(Token(1), "doc-a", first.WorkingSet!.SetId).ExpiresAt;
+        var first = registry.Finish(Token(registry, 1), "doc-a", null, true, ["host-a", "host-b"], []);
+        var originalExpiry = registry.Read(Token(registry, 1), "doc-a", first.WorkingSet!.SetId).ExpiresAt;
 
         clock.Monotonic += TimeSpan.FromMinutes(29);
         clock.Wall += TimeSpan.FromMinutes(1);
-        var reused = registry.Finish(Token(1), "doc-a", first.WorkingSet.SetId, false, null, null);
+        var reused = registry.Finish(Token(registry, 1), "doc-a", first.WorkingSet.SetId, false, null, null);
         Assert.True(reused.Succeeded);
         Assert.Null(reused.WorkingSet);
         Assert.Equal(2, reused.SourceSet!.MemberCount);
         Assert.Equal(first.WorkingSet.MembershipSha256, reused.SourceSet.MembershipSha256);
-        var renewed = registry.Read(Token(1), "doc-a", first.WorkingSet.SetId);
+        var renewed = registry.Read(Token(registry, 1), "doc-a", first.WorkingSet.SetId);
         Assert.Equal(["host-a", "host-b"], renewed.HostMembers);
         Assert.Equal(clock.Wall + WorkingSetRegistry.IdleLifetime, renewed.ExpiresAt);
         Assert.NotEqual(originalExpiry, renewed.ExpiresAt);
 
-        var derivative = registry.Finish(Token(1), "doc-a", first.WorkingSet.SetId, true, ["host-c"], []);
+        var derivative = registry.Finish(Token(registry, 1), "doc-a", first.WorkingSet.SetId, true, ["host-c"], []);
         Assert.True(derivative.Succeeded);
-        Assert.Equal(["host-a", "host-b"], registry.Read(Token(1), "doc-a", first.WorkingSet.SetId).HostMembers);
-        Assert.Equal(["host-c"], registry.Read(Token(1), "doc-a", derivative.WorkingSet!.SetId).HostMembers);
+        Assert.Equal(["host-a", "host-b"], registry.Read(Token(registry, 1), "doc-a", first.WorkingSet.SetId).HostMembers);
+        Assert.Equal(["host-c"], registry.Read(Token(registry, 1), "doc-a", derivative.WorkingSet!.SetId).HostMembers);
         Assert.NotEqual(first.WorkingSet.SetId, derivative.WorkingSet.SetId);
     }
 
@@ -117,22 +117,22 @@ public sealed class WorkingSetRegistryTests
         var stage = new WorkingSetCaptureStage();
         stage.Capture([], [Pair("link-a", "wall-1")], static () => { }, resolver);
         var registry = Create();
-        var published = registry.Finish(Token(1), "doc-a", null, true, ["host-a"], stage.LinkedMembers.ToArray());
-        var before = registry.Read(Token(1), "doc-a", published.WorkingSet!.SetId).ExpiresAt;
+        var published = registry.Finish(Token(registry, 1), "doc-a", null, true, ["host-a"], stage.LinkedMembers.ToArray());
+        var before = registry.Read(Token(registry, 1), "doc-a", published.WorkingSet!.SetId).ExpiresAt;
 
         probe.Links["link-a"] = new LinkedLinkFacts(LinkedLinkStatus.Loaded, "fp-b");
         var stale = WorkingSetReuseGuard.Reject([], stage.LinkedMembers, static _ => true, resolver);
         Assert.Equal("link_source_changed", stale!.Value.Reason);
-        Assert.Equal(before, registry.Read(Token(1), "doc-a", published.WorkingSet.SetId).ExpiresAt);
+        Assert.Equal(before, registry.Read(Token(registry, 1), "doc-a", published.WorkingSet.SetId).ExpiresAt);
 
         var deleted = WorkingSetReuseGuard.Reject(["host-a"], [], static _ => false, resolver);
         Assert.Equal("host_element_not_found", deleted!.Value.Reason);
-        Assert.Equal(before, registry.Read(Token(1), "doc-a", published.WorkingSet.SetId).ExpiresAt);
+        Assert.Equal(before, registry.Read(Token(registry, 1), "doc-a", published.WorkingSet.SetId).ExpiresAt);
 
         var oversized = Enumerable.Repeat("x", 1025).ToArray();
         var copy = Assert.Throws<CSharpQueryCopyException>(() => CSharpQueryResultCopier.Copy(oversized, null));
         Assert.Equal(CSharpQueryCodes.ResultTooLarge, copy.Code);
-        Assert.Equal(before, registry.Read(Token(1), "doc-a", published.WorkingSet.SetId).ExpiresAt);
+        Assert.Equal(before, registry.Read(Token(registry, 1), "doc-a", published.WorkingSet.SetId).ExpiresAt);
     }
 
     [Fact]
@@ -146,7 +146,7 @@ public sealed class WorkingSetRegistryTests
             [],
             budget.Charge,
             new LinkedElementResolver(new LinkedHandleRegistry(), Probe())));
-        Assert.Equal(WorkingSetCodes.NotFound, registry.Read(Token(1), "doc-a", "ws1." + new string('a', 64)).Code);
+        Assert.Equal(WorkingSetCodes.NotFound, registry.Read(Token(registry, 1), "doc-a", "ws1." + new string('a', 64)).Code);
 
         var repeated = new WorkingSetCaptureStage();
         var resolver = new LinkedElementResolver(new LinkedHandleRegistry(), Probe());
@@ -171,7 +171,7 @@ public sealed class WorkingSetRegistryTests
         beforeStart.Cancel();
         queue.ExecutePending(new object());
         Assert.False(ran);
-        Assert.Equal(WorkingSetCodes.NotFound, registry.Read(Token(1), "doc-a", "ws1." + new string('b', 64)).Code);
+        Assert.Equal(WorkingSetCodes.NotFound, registry.Read(Token(registry, 1), "doc-a", "ws1." + new string('b', 64)).Code);
         _ = pending;
     }
 
@@ -186,13 +186,13 @@ public sealed class WorkingSetRegistryTests
         var pending = queue.EnqueueAsync(_ =>
         {
             cts.Cancel();
-            published = registry.Finish(Token(1), "doc-a", null, true, ["host-a"], []);
+            published = registry.Finish(Token(registry, 1), "doc-a", null, true, ["host-a"], []);
             return 0;
         }, cts.Token);
         queue.ExecutePending(new object());
 
         Assert.True(published.Succeeded);
-        Assert.True(registry.Read(Token(1), "doc-a", published.WorkingSet!.SetId).Found);
+        Assert.True(registry.Read(Token(registry, 1), "doc-a", published.WorkingSet!.SetId).Found);
         Assert.DoesNotContain(
             typeof(WorkingSetRegistry).GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
             method => method.Name.Contains("List", StringComparison.Ordinal) || method.Name.Contains("Enumerate", StringComparison.Ordinal));
@@ -204,31 +204,34 @@ public sealed class WorkingSetRegistryTests
     {
         var clock = new ManualClock();
         var registry = Create(clock);
-        var owned = registry.Finish(Token(1), "doc-a", null, true, ["host-a"], []);
-        Assert.Equal(WorkingSetCodes.NotFound, registry.Read(Token(2), "doc-a", owned.WorkingSet!.SetId).Code);
-        Assert.Equal(WorkingSetCodes.DocumentMismatch, registry.Read(Token(1), "doc-b", owned.WorkingSet.SetId).Code);
-        Assert.True(registry.Read(Token(1), "doc-a", owned.WorkingSet.SetId).Found);
+        var owned = registry.Finish(Token(registry, 1), "doc-a", null, true, ["host-a"], []);
+        Assert.Equal(WorkingSetCodes.NotFound, registry.Read(Token(registry, 2), "doc-a", owned.WorkingSet!.SetId).Code);
+        Assert.Equal(WorkingSetCodes.DocumentMismatch, registry.Read(Token(registry, 1), "doc-b", owned.WorkingSet.SetId).Code);
+        Assert.True(registry.Read(Token(registry, 1), "doc-a", owned.WorkingSet.SetId).Found);
 
-        Assert.Equal(WorkingSetCodes.NotFound, registry.Read(Token(1), "doc-a", "not-a-set").Code);
+        Assert.Equal(WorkingSetCodes.NotFound, registry.Read(Token(registry, 1), "doc-a", "not-a-set").Code);
         Assert.Equal(WorkingSetCodes.NotFound, registry.Finish("not-a-token", "doc-a", null, true, ["host-b"], []).Code);
         registry.Release("not-a-token");
-        Assert.Equal(0, Tombstones(registry));
+        Assert.Equal(2, registry.LiveLeaseCount);
 
-        registry.Release(Token(9));
-        Assert.Equal(WorkingSetCodes.NotFound, registry.Finish(Token(9), "doc-a", null, true, ["host-b"], []).Code);
-        Assert.True(registry.Read(Token(1), "doc-a", owned.WorkingSet.SetId).Found);
+        registry.Release(Token(registry, 9));
+        Assert.Equal(WorkingSetCodes.NotFound, registry.Finish(Token(registry, 9), "doc-a", null, true, ["host-b"], []).Code);
+        Assert.True(registry.Read(Token(registry, 1), "doc-a", owned.WorkingSet.SetId).Found);
 
         clock.Monotonic = WorkingSetRegistry.IdleLifetime;
-        Assert.Equal(WorkingSetCodes.NotFound, registry.Read(Token(2), "doc-a", owned.WorkingSet.SetId).Code);
+        Assert.Equal(WorkingSetCodes.NotFound, registry.Read(Token(registry, 2), "doc-a", owned.WorkingSet.SetId).Code);
         var fresh = Create();
-        var live = fresh.Finish(Token(1), "doc-a", null, true, ["host-a"], []);
+        var live = fresh.Finish(Token(fresh, 1), "doc-a", null, true, ["host-a"], []);
         var freshClock = new ManualClock();
         var expiring = Create(freshClock);
-        var expired = expiring.Finish(Token(1), "doc-a", null, true, ["host-a"], []);
+        var expired = expiring.Finish(Token(expiring, 1), "doc-a", null, true, ["host-a"], []);
         freshClock.Monotonic = WorkingSetRegistry.IdleLifetime;
-        Assert.Equal(WorkingSetCodes.Expired, expiring.Read(Token(1), "doc-a", expired.WorkingSet!.SetId).Code);
-        Assert.Equal(WorkingSetCodes.NotFound, expiring.Read(Token(1), "doc-a", expired.WorkingSet.SetId).Code);
-        Assert.Equal(WorkingSetCodes.NotFound, expiring.Read(Token(2), "doc-a", expired.WorkingSet.SetId).Code);
+        var entered = expiring.Enter(Token(expiring, 1), "doc-a");
+        Assert.True(entered.Accepted);
+        expiring.Leave(entered.Flight);
+        Assert.Equal(WorkingSetCodes.Expired, expiring.Read(Token(expiring, 1), "doc-a", expired.WorkingSet!.SetId).Code);
+        Assert.Equal(WorkingSetCodes.NotFound, expiring.Read(Token(expiring, 1), "doc-a", expired.WorkingSet.SetId).Code);
+        Assert.Equal(WorkingSetCodes.NotFound, expiring.Read(Token(expiring, 2), "doc-a", expired.WorkingSet.SetId).Code);
         _ = live;
 
         var capacityClock = new ManualClock();
@@ -236,7 +239,7 @@ public sealed class WorkingSetRegistryTests
         var first = default(WorkingSetFinish);
         for (var index = 0; index < WorkingSetRegistry.MaxSetsPerSessionDocument; index++)
         {
-            var published = capped.Finish(Token(1), "doc-a", null, true, ["host-" + index], []);
+            var published = capped.Finish(Token(capped, 1), "doc-a", null, true, ["host-" + index], []);
             Assert.True(published.Succeeded);
             if (index == 0)
             {
@@ -244,85 +247,76 @@ public sealed class WorkingSetRegistryTests
             }
         }
 
-        var beforeCapacity = capped.Read(Token(1), "doc-a", first.WorkingSet!.SetId).ExpiresAt;
+        var beforeCapacity = capped.Read(Token(capped, 1), "doc-a", first.WorkingSet!.SetId).ExpiresAt;
         capacityClock.Wall += TimeSpan.FromMinutes(5);
         capacityClock.Monotonic += TimeSpan.FromMinutes(5);
-        var ninth = capped.Finish(Token(1), "doc-a", first.WorkingSet.SetId, true, ["host-extra"], []);
+        var ninth = capped.Finish(Token(capped, 1), "doc-a", first.WorkingSet.SetId, true, ["host-extra"], []);
         Assert.Equal(WorkingSetCodes.Capacity, ninth.Code);
-        Assert.Equal(beforeCapacity, capped.Read(Token(1), "doc-a", first.WorkingSet.SetId).ExpiresAt);
-        Assert.True(capped.Finish(Token(1), "doc-b", null, true, ["host-other"], []).Succeeded);
+        Assert.Equal(beforeCapacity, capped.Read(Token(capped, 1), "doc-a", first.WorkingSet.SetId).ExpiresAt);
+        Assert.True(capped.Finish(Token(capped, 1), "doc-b", null, true, ["host-other"], []).Succeeded);
         for (var index = 2; LiveCount(capped) < WorkingSetRegistry.MaxSets; index++)
         {
-            Assert.True(capped.Finish(Token(1), "doc-extra-" + index, null, true, ["host-" + index], []).Succeeded);
+            Assert.True(capped.Finish(Token(capped, 1), "doc-extra-" + index, null, true, ["host-" + index], []).Succeeded);
         }
 
-        var overflow = capped.Finish(Token(2), "doc-overflow", null, true, ["pad"], []);
+        var overflow = capped.Finish(Token(capped, 2), "doc-overflow", null, true, ["pad"], []);
         Assert.Equal(WorkingSetCodes.Capacity, overflow.Code);
-        Assert.True(capped.Read(Token(1), "doc-a", first.WorkingSet!.SetId).Found);
+        Assert.True(capped.Read(Token(capped, 1), "doc-a", first.WorkingSet!.SetId).Found);
     }
 
     [Fact]
-    public void Tombstones_are_bounded_and_document_close_does_not_release_the_token()
+    public void Document_close_does_not_release_the_lease()
     {
         var registry = Create();
-        for (var index = 1; index <= WorkingSetRegistry.MaxTombstones + 1; index++)
-        {
-            registry.Release(Token(index));
-        }
-
-        Assert.Equal(1, registry.Epoch);
-        Assert.Equal(0, Tombstones(registry));
-        Assert.Equal(WorkingSetCodes.NotFound, registry.Finish(Token(1), "doc-a", null, true, ["host-a"], []).Code);
-        Assert.Equal(WorkingSetCodes.NotFound, registry.Finish(Token(WorkingSetRegistry.MaxTombstones + 1), "doc-a", null, true, ["host-b"], []).Code);
-        Assert.True(registry.Finish(Token(90, registry.Epoch), "doc-a", null, true, ["host-fresh"], []).Succeeded);
-
-        var open = Create();
-        var published = open.Finish(Token(3), "doc-a", null, true, ["host-a"], []);
-        var suspension = open.Detach("doc-a");
-        open.Forget("doc-a", suspension);
-        Assert.Equal(WorkingSetCodes.NotFound, open.Read(Token(3), "doc-a", published.WorkingSet!.SetId).Code);
-        Assert.Equal("CSHARP_QUERY_DOCUMENT_NOT_READY", open.Finish(Token(3), "doc-a", null, true, ["host-b"], []).Code);
-        Assert.True(open.Finish(Token(3), "doc-b", null, true, ["host-c"], []).Succeeded);
+        registry.Release(new string('e', 64));
+        Assert.Equal(0, registry.LiveLeaseCount);
+        var token = Token(registry, 3);
+        var published = registry.Finish(token, "doc-a", null, true, ["host-a"], []);
+        var suspension = registry.Detach("doc-a");
+        registry.Forget("doc-a", suspension);
+        Assert.Equal(WorkingSetCodes.NotFound, registry.Read(token, "doc-a", published.WorkingSet!.SetId).Code);
+        Assert.Equal("CSHARP_QUERY_DOCUMENT_NOT_READY", registry.Finish(token, "doc-a", null, true, ["host-b"], []).Code);
+        Assert.True(registry.Finish(token, "doc-b", null, true, ["host-c"], []).Succeeded);
 
         var restored = Create();
-        var kept = restored.Finish(Token(3), "doc-a", null, true, ["host-a"], []);
+        var kept = restored.Finish(Token(restored, 3), "doc-a", null, true, ["host-a"], []);
         var pending = restored.Detach("doc-a");
         restored.Restore(pending);
-        Assert.True(restored.Read(Token(3), "doc-a", kept.WorkingSet!.SetId).Found);
+        Assert.True(restored.Read(Token(restored, 3), "doc-a", kept.WorkingSet!.SetId).Found);
 
         var settled = restored.Detach("doc-a");
         restored.Forget("doc-a", settled);
         restored.Restore(settled);
-        Assert.Equal(WorkingSetCodes.NotFound, restored.Read(Token(3), "doc-a", kept.WorkingSet.SetId).Code);
+        Assert.Equal(WorkingSetCodes.NotFound, restored.Read(Token(restored, 3), "doc-a", kept.WorkingSet.SetId).Code);
     }
 
     [Fact]
     public void Empty_sets_digests_collisions_and_shutdown_are_explicit()
     {
         var registry = Create();
-        var empty = registry.Finish(Token(1), "doc-a", null, true, [], []);
+        var empty = registry.Finish(Token(registry, 1), "doc-a", null, true, [], []);
         Assert.True(empty.Succeeded);
         Assert.Equal(0, empty.WorkingSet!.MemberCount);
         Assert.Equal(WorkingSetRegistry.Digest([], []), empty.WorkingSet.MembershipSha256);
         Assert.Equal(WorkingSetRegistry.Digest(["b", "a"], []), WorkingSetRegistry.Digest(["a", "b"], []));
         Assert.Equal(WorkingSetRegistry.Digest(["b", "a"], ["c"]), WorkingSetRegistry.Digest(["c"], ["a", "b"]));
-        Assert.Equal(WorkingSetCodes.NotBound, registry.Finish(Token(1), "doc-a", null, false, null, null).Code);
+        Assert.Equal(WorkingSetCodes.NotBound, registry.Finish(Token(registry, 1), "doc-a", null, false, null, null).Code);
         var tooMany = Enumerable.Range(0, WorkingSetRegistry.MaxMembers + 1).Select(index => "member-" + index).ToArray();
-        Assert.Equal(WorkingSetCodes.Capacity, registry.Finish(Token(1), "doc-c", null, true, tooMany, []).Code);
-        Assert.True(registry.Read(Token(1), "doc-a", empty.WorkingSet.SetId).Found);
-        Assert.True(registry.Finish(Token(1), "doc-a", "   ", true, ["host-a"], []).Succeeded);
+        Assert.Equal(WorkingSetCodes.Capacity, registry.Finish(Token(registry, 1), "doc-c", null, true, tooMany, []).Code);
+        Assert.True(registry.Read(Token(registry, 1), "doc-a", empty.WorkingSet.SetId).Found);
+        Assert.True(registry.Finish(Token(registry, 1), "doc-a", "   ", true, ["host-a"], []).Succeeded);
 
         var fixedId = "ws1." + new string('c', 64);
         var colliding = new WorkingSetRegistry(static () => TimeSpan.Zero, static () => DateTimeOffset.UnixEpoch, () => fixedId);
-        var first = colliding.Finish(Token(1), "doc-a", null, true, ["host-a"], []);
-        var second = colliding.Finish(Token(1), "doc-a", null, true, ["host-b"], []);
+        var first = colliding.Finish(Token(colliding, 1), "doc-a", null, true, ["host-a"], []);
+        var second = colliding.Finish(Token(colliding, 1), "doc-a", null, true, ["host-b"], []);
         Assert.Equal(fixedId, first.WorkingSet!.SetId);
         Assert.Equal("CSHARP_QUERY_EXECUTION_FAILED", second.Code);
-        Assert.Equal(["host-a"], colliding.Read(Token(1), "doc-a", fixedId).HostMembers);
+        Assert.Equal(["host-a"], colliding.Read(Token(colliding, 1), "doc-a", fixedId).HostMembers);
 
         registry.Stop();
-        Assert.Equal(WorkingSetCodes.NotFound, registry.Finish(Token(1), "doc-a", null, true, ["host-z"], []).Code);
-        Assert.Equal(WorkingSetCodes.NotFound, registry.Read(Token(1), "doc-a", empty.WorkingSet.SetId).Code);
+        Assert.Equal(WorkingSetCodes.NotFound, registry.Finish(Token(registry, 1), "doc-a", null, true, ["host-z"], []).Code);
+        Assert.Equal(WorkingSetCodes.NotFound, registry.Read(Token(registry, 1), "doc-a", empty.WorkingSet.SetId).Code);
     }
 
     [Fact]
@@ -341,103 +335,127 @@ public sealed class WorkingSetRegistryTests
     public void Release_during_an_in_flight_capture_stays_denied_through_later_session_churn()
     {
         var registry = Create();
-        var admission = registry.Enter(Token(1), "doc-a");
+        var released = Token(registry, 1);
+        var admission = registry.Enter(released, "doc-a");
         Assert.True(admission.Accepted);
-        registry.Release(Token(1));
-        for (var index = 2; index <= WorkingSetRegistry.MaxTombstones + 5; index++)
-        {
-            registry.Release(Token(index));
-        }
-
-        Assert.True(registry.Epoch >= 1);
-        Assert.InRange(Tombstones(registry), 0, WorkingSetRegistry.MaxTombstones);
-        Assert.Equal(WorkingSetCodes.NotFound, registry.Finish(Token(1), "doc-a", null, true, ["host-a"], [], admission.Flight).Code);
-        Assert.Equal(0, registry.StoredSetCount);
-        registry.Leave(admission.Flight);
-        Assert.False(registry.Enter(Token(1), "doc-a").Accepted);
-        Assert.Equal(WorkingSetCodes.NotFound, registry.Finish(Token(1), "doc-a", null, true, ["again"], []).Code);
-
+        registry.Release(released);
         for (var wave = 0; wave < 3; wave++)
         {
-            var epoch = registry.Epoch;
-            for (var release = 0; release < WorkingSetRegistry.MaxTombstones + 1; release++)
+            var opened = new string[WorkingSetRegistry.MaxSessions];
+            for (var index = 0; index < opened.Length; index++)
             {
-                registry.Release(Token(1_000 + (wave * 100) + release, epoch));
+                var issued = registry.Issue();
+                Assert.True(issued.Issued, issued.Code);
+                opened[index] = issued.Token!;
+            }
+
+            Assert.Equal(WorkingSetCodes.Capacity, registry.Issue().Code);
+            foreach (var token in opened)
+            {
+                registry.Release(token);
             }
         }
 
-        Assert.Equal(WorkingSetCodes.NotFound, registry.Finish(Token(1), "doc-a", null, true, ["later"], []).Code);
-        Assert.True(registry.Finish(Token(7, registry.Epoch), "doc-a", null, true, ["host-fresh"], []).Succeeded);
-        Assert.Equal(WorkingSetCodes.NotFound, registry.Read(Token(1), "doc-a", "ws1." + new string('a', 64)).Code);
+        Assert.Equal(WorkingSetCodes.NotFound, registry.Finish(released, "doc-a", null, true, ["host-a"], [], admission.Flight).Code);
+        Assert.Equal(0, registry.StoredSetCount);
+        registry.Leave(admission.Flight);
+        var again = registry.Enter(released, "doc-a");
+        Assert.False(again.Accepted);
+        Assert.Equal(WorkingSetCodes.SessionEnded, again.Code);
+        Assert.Equal(WorkingSetCodes.NotFound, registry.Finish(released, "doc-a", null, true, ["again"], []).Code);
+
+        var fresh = registry.Issue();
+        Assert.True(fresh.Issued, fresh.Code);
+        Assert.True(registry.Finish(fresh.Token, "doc-a", null, true, ["host-fresh"], []).Succeeded);
+        Assert.Equal(WorkingSetCodes.NotFound, registry.Read(released, "doc-a", "ws1." + new string('a', 64)).Code);
+        Assert.Equal(1, registry.StoredSetCount);
     }
 
     [Fact]
-    public void An_unreleased_session_keeps_its_slot_and_a_released_token_does_not_return()
+    public void Abandoned_leases_free_capacity_and_a_released_lease_does_not_return()
     {
         var clock = new ManualClock();
         var registry = Create(clock);
-        for (var index = 1; index <= WorkingSetRegistry.MaxSessions; index++)
+        var tokens = new string[WorkingSetRegistry.MaxSessions];
+        for (var index = 0; index < tokens.Length; index++)
         {
-            Assert.True(registry.Finish(Token(index), "doc-" + index, null, true, ["host"], []).Succeeded);
+            tokens[index] = Token(registry, index + 1);
+            Assert.True(registry.Finish(tokens[index], "doc-" + index, null, true, ["host"], []).Succeeded);
         }
 
+        Assert.Equal(WorkingSetCodes.Capacity, registry.Issue().Code);
         clock.Monotonic += TimeSpan.FromMinutes(31);
-        Assert.Equal(WorkingSetCodes.Capacity, registry.Finish(Token(99), "doc-new", null, true, ["host"], []).Code);
-        Assert.True(registry.Finish(Token(1), "doc-again", null, true, ["host"], []).Succeeded);
-        registry.Release(Token(1));
-        Assert.Equal(WorkingSetCodes.NotFound, registry.Finish(Token(1), "doc-again", null, true, ["host"], []).Code);
-        Assert.True(registry.Finish(Token(99), "doc-new", null, true, ["host"], []).Succeeded);
+        var recovered = registry.Issue();
+        Assert.True(recovered.Issued, recovered.Code);
+        var published = registry.Finish(recovered.Token, "doc-new", null, true, ["host"], []);
+        Assert.True(published.Succeeded);
+        Assert.Equal(WorkingSetCodes.NotFound, registry.Finish(tokens[0], "doc-again", null, true, ["host"], []).Code);
+        Assert.Equal(WorkingSetCodes.NotFound, registry.Read(tokens[0], "doc-0", "ws1." + new string('b', 64)).Code);
+        Assert.True(registry.Read(recovered.Token, "doc-new", published.WorkingSet!.SetId).Found);
+        Assert.Equal(1, registry.StoredSetCount);
+
+        var held = Create();
+        var live = Token(held, 1);
+        var existing = held.Finish(live, "doc-a", null, true, ["host-a"], []);
+        held.Release(live);
+        Assert.Equal(WorkingSetCodes.NotFound, held.Finish(live, "doc-a", null, true, ["host"], []).Code);
+        var replacement = held.Issue();
+        Assert.True(replacement.Issued, replacement.Code);
+        Assert.NotEqual(live, replacement.Token);
+        Assert.True(held.Finish(replacement.Token, "doc-a", null, true, ["host-b"], []).Succeeded);
+        Assert.Equal(WorkingSetCodes.NotFound, held.Read(live, "doc-a", existing.WorkingSet!.SetId).Code);
+        Assert.Equal(WorkingSetCodes.NotFound, held.Read(replacement.Token, "doc-a", existing.WorkingSet.SetId).Code);
     }
 
     [Fact]
-    public void Cancelled_close_restore_preserves_capacity_and_a_released_token()
+    public void Cancelled_close_restore_preserves_reserved_capacity()
     {
         var open = Create();
-        var live = open.Finish(Token(1), "doc-a", null, true, ["host-a"], []);
-        var gone = open.Finish(Token(2), "doc-a", null, true, ["host-b"], []);
+        var live = open.Finish(Token(open, 1), "doc-a", null, true, ["host-a"], []);
+        var gone = open.Finish(Token(open, 2), "doc-a", null, true, ["host-b"], []);
         var pending = open.Detach("doc-a");
-        open.Release(Token(2));
+        open.Release(Token(open, 2));
         open.Restore(pending);
-        Assert.True(open.Read(Token(1), "doc-a", live.WorkingSet!.SetId).Found);
-        Assert.Equal(WorkingSetCodes.NotFound, open.Read(Token(2), "doc-a", gone.WorkingSet!.SetId).Code);
+        Assert.True(open.Read(Token(open, 1), "doc-a", live.WorkingSet!.SetId).Found);
+        Assert.Equal(WorkingSetCodes.NotFound, open.Read(Token(open, 2), "doc-a", gone.WorkingSet!.SetId).Code);
         Assert.Equal(1, open.StoredSetCount);
 
         var registry = Create();
-        var kept = registry.Finish(Token(1), "doc-a", null, true, ["host-a"], []);
-        var released = registry.Finish(Token(2), "doc-a", null, true, ["host-b"], []);
-        var other = registry.Finish(Token(3), "doc-b", null, true, ["host-c"], []);
+        var keptToken = Token(registry, 1);
+        var releasedToken = Token(registry, 2);
+        var otherToken = Token(registry, 3);
+        var kept = registry.Finish(keptToken, "doc-a", null, true, ["host-a"], []);
+        var released = registry.Finish(releasedToken, "doc-a", null, true, ["host-b"], []);
+        var other = registry.Finish(otherToken, "doc-b", null, true, ["host-c"], []);
         var suspension = registry.Detach("doc-a");
-        registry.Release(Token(2));
-        while (registry.StoredSetCount < WorkingSetRegistry.MaxSets)
+        registry.Release(releasedToken);
+        var added = 0;
+        while (true)
         {
-            Assert.True(registry.Finish(Token(3), "doc-fill-" + registry.StoredSetCount, null, true, ["pad"], []).Succeeded);
+            var pad = registry.Finish(otherToken, "doc-fill-" + added, null, true, ["pad"], []);
+            if (!pad.Succeeded)
+            {
+                Assert.Equal(WorkingSetCodes.Capacity, pad.Code);
+                break;
+            }
+
+            added++;
         }
 
+        Assert.Equal(WorkingSetRegistry.MaxSets - 2, added);
         registry.Restore(suspension);
         Assert.Equal(WorkingSetRegistry.MaxSets, registry.StoredSetCount);
-        Assert.Equal(WorkingSetCodes.NotFound, registry.Read(Token(1), "doc-a", kept.WorkingSet!.SetId).Code);
-        Assert.Equal(WorkingSetCodes.NotFound, registry.Read(Token(2), "doc-a", released.WorkingSet!.SetId).Code);
-        Assert.True(registry.Read(Token(3), "doc-b", other.WorkingSet!.SetId).Found);
-
-        var afterSeal = Create();
-        var first = afterSeal.Finish(Token(4), "doc-a", null, true, ["host-a"], []);
-        var sealedSuspension = afterSeal.Detach("doc-a");
-        afterSeal.Release(Token(4));
-        for (var index = 1; index <= WorkingSetRegistry.MaxTombstones + 1; index++)
-        {
-            afterSeal.Release(Token(10 + index));
-        }
-
-        afterSeal.Restore(sealedSuspension);
-        Assert.Equal(0, afterSeal.StoredSetCount);
-        Assert.Equal(WorkingSetCodes.NotFound, afterSeal.Read(Token(4), "doc-a", first.WorkingSet!.SetId).Code);
+        Assert.True(registry.Read(keptToken, "doc-a", kept.WorkingSet!.SetId).Found);
+        Assert.Equal(WorkingSetCodes.NotFound, registry.Read(releasedToken, "doc-a", released.WorkingSet!.SetId).Code);
+        Assert.True(registry.Read(otherToken, "doc-b", other.WorkingSet!.SetId).Found);
+        Assert.Equal(WorkingSetCodes.NotFound, registry.Read(otherToken, "doc-a", kept.WorkingSet.SetId).Code);
     }
 
     [Fact]
     public void Closed_document_bookkeeping_stays_bounded_for_an_in_flight_capture()
     {
         var registry = Create();
-        var admission = registry.Enter(Token(1), "doc-target");
+        var admission = registry.Enter(Token(registry, 1), "doc-target");
         Assert.True(admission.Accepted);
         registry.Forget("doc-target", registry.Detach("doc-target"));
         for (var index = 0; index < WorkingSetRegistry.MaxClosedDocuments; index++)
@@ -448,7 +466,7 @@ public sealed class WorkingSetRegistryTests
         Assert.Equal(WorkingSetRegistry.MaxClosedDocuments, registry.ClosedDocumentCount);
         Assert.Equal(
             "CSHARP_QUERY_DOCUMENT_NOT_READY",
-            registry.Finish(Token(1), "doc-target", null, true, ["host"], [], admission.Flight).Code);
+            registry.Finish(Token(registry, 1), "doc-target", null, true, ["host"], [], admission.Flight).Code);
         Assert.Equal(0, registry.StoredSetCount);
         registry.Leave(admission.Flight);
     }
@@ -463,12 +481,22 @@ public sealed class WorkingSetRegistryTests
             () => "ws1." + (++sequence).ToString("x64"));
     }
 
-    private static string Token(int value, long epoch = 0) => epoch.ToString("x8") + value.ToString("x56");
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<WorkingSetRegistry, Dictionary<int, string>> Slots = new();
 
-    private static int Tombstones(WorkingSetRegistry registry) =>
-        ((List<string>)typeof(WorkingSetRegistry)
-            .GetField("_tombstones", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .GetValue(registry)!).Count;
+    private static string Token(WorkingSetRegistry registry, int slot)
+    {
+        var slots = Slots.GetOrCreateValue(registry);
+        if (slots.TryGetValue(slot, out var token))
+        {
+            return token;
+        }
+
+        var issued = registry.Issue();
+        Assert.True(issued.Issued, issued.Code);
+        token = issued.Token!;
+        slots[slot] = token;
+        return token;
+    }
 
     private static int LiveCount(WorkingSetRegistry registry) =>
         ((System.Collections.IDictionary)typeof(WorkingSetRegistry)
