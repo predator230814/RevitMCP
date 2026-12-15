@@ -30,6 +30,7 @@ internal sealed class StreamJsonRpcBridgeAdapter
     private readonly IRevitRunCSharpQueryService? _runCSharpQuery;
     private readonly IRevitGeneratedCSharpWriteService? _generatedCSharpWrite;
     private readonly IRevitUiInteractService? _uiInteract;
+    private readonly IRevitCaptureWorkingSetService? _captureWorkingSet;
     private int _selectedProtocolVersion;
 
     public StreamJsonRpcBridgeAdapter(
@@ -57,7 +58,8 @@ internal sealed class StreamJsonRpcBridgeAdapter
         IRevitReadOperationsService? readOperations = null,
         IRevitRunCSharpQueryService? runCSharpQuery = null,
         IRevitGeneratedCSharpWriteService? generatedCSharpWrite = null,
-        IRevitUiInteractService? uiInteract = null)
+        IRevitUiInteractService? uiInteract = null,
+        IRevitCaptureWorkingSetService? captureWorkingSet = null)
     {
         _handshake = handshake;
         _capability = capability;
@@ -84,6 +86,7 @@ internal sealed class StreamJsonRpcBridgeAdapter
         _runCSharpQuery = runCSharpQuery;
         _generatedCSharpWrite = generatedCSharpWrite;
         _uiInteract = uiInteract;
+        _captureWorkingSet = captureWorkingSet;
     }
 
     [JsonRpcMethod("bridge.handshake")]
@@ -1123,6 +1126,78 @@ internal sealed class StreamJsonRpcBridgeAdapter
         throw new BridgeException(
             CapabilityErrorCodes.InvalidRoomPatternPlacement,
             "The room pattern placement preview is invalid.");
+    }
+
+    [JsonRpcMethod("revit.capture_working_set")]
+    public async Task<CaptureWorkingSetResult> CaptureWorkingSetAsync(CaptureWorkingSetRequest request, CancellationToken cancellationToken)
+    {
+        EnsureCapabilityAllowed(
+            BridgeProtocol.SupportsWorkingSets,
+            "revit.capture_working_set requires bridge protocol 34.");
+        if (_captureWorkingSet is null)
+        {
+            throw StreamJsonRpcExceptionMapper.ToLocalRpc(
+                new BridgeException(
+                    BridgeErrorCodes.ProtocolIncompatible,
+                    "revit.capture_working_set requires bridge protocol 34."));
+        }
+
+        try
+        {
+            ArgumentNullException.ThrowIfNull(request);
+            return await _captureWorkingSet.CaptureWorkingSetAsync(request, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (BridgeException exception)
+        {
+            throw StreamJsonRpcExceptionMapper.ToLocalRpc(exception);
+        }
+        catch (Exception)
+        {
+            throw StreamJsonRpcExceptionMapper.ToLocalRpc(
+                new BridgeException(
+                    CapabilityErrorCodes.ExecutionFailed,
+                    "The working set could not be captured."));
+        }
+    }
+
+    [JsonRpcMethod("revit.release_working_sets")]
+    public async Task<bool> ReleaseWorkingSetsAsync(ReleaseWorkingSetsRequest request, CancellationToken cancellationToken)
+    {
+        EnsureCapabilityAllowed(
+            BridgeProtocol.SupportsWorkingSets,
+            "revit.release_working_sets requires bridge protocol 34.");
+        if (_captureWorkingSet is null)
+        {
+            throw StreamJsonRpcExceptionMapper.ToLocalRpc(
+                new BridgeException(
+                    BridgeErrorCodes.ProtocolIncompatible,
+                    "revit.release_working_sets requires bridge protocol 34."));
+        }
+
+        try
+        {
+            ArgumentNullException.ThrowIfNull(request);
+            return await _captureWorkingSet.ReleaseWorkingSetsAsync(request, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (BridgeException exception)
+        {
+            throw StreamJsonRpcExceptionMapper.ToLocalRpc(exception);
+        }
+        catch (Exception)
+        {
+            throw StreamJsonRpcExceptionMapper.ToLocalRpc(
+                new BridgeException(
+                    CapabilityErrorCodes.ExecutionFailed,
+                    "The working sets could not be released."));
+        }
     }
 
     private void EnsureCapabilityAllowed(Func<int, bool> isSupported, string incompatibleMessage)

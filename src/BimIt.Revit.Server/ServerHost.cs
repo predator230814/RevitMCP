@@ -33,6 +33,8 @@ internal static class ServerHost
     internal static void AddServices(IServiceCollection services)
     {
         services.AddSingleton<ServerTimeouts>();
+        services.AddSingleton<WorkingSetSession>();
+        services.AddHostedService(provider => provider.GetRequiredService<WorkingSetSession>());
         services.AddSingleton<IWindowsSession, ProcessWindowsSession>();
         services.AddSingleton<IRegistrationStore, FileRegistrationStore>();
         services.AddSingleton<IProcessInspector, WindowsProcessInspector>();
@@ -84,6 +86,8 @@ internal static class ServerHost
         services.AddSingleton<ReadOperationMcpTools>();
         services.AddSingleton<RunCSharpQueryApplicationService>();
         services.AddSingleton<RunCSharpQueryMcpTools>();
+        services.AddSingleton<CaptureWorkingSetApplicationService>();
+        services.AddSingleton<CaptureWorkingSetMcpTools>();
         services.AddSingleton<GeneratedCSharpWriteApplicationService>();
         services.AddSingleton<GeneratedCSharpWriteMcpTools>();
         services.AddSingleton<UiInteractApplicationService>();
@@ -120,6 +124,7 @@ internal static class ServerHost
             .WithLookupReadOperationsTool()
             .WithReadOperationTool()
             .WithRunCSharpQueryTool()
+            .WithCaptureWorkingSetTool()
             .WithPreviewGeneratedCSharpWriteTool()
             .WithApplyGeneratedCSharpWriteTool()
             .WithUiInteractTool();

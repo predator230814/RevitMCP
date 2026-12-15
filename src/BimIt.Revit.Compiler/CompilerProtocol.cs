@@ -19,13 +19,34 @@ public static class CompilerProtocol
     /// </summary>
     public const int LinkedReadPolicyVersion = 6;
 
+    /// <summary>
+    /// Working-set capture policy (ADR-0038). The CompilerHost dispatches on this number alone. It is not a CAP-0020
+    /// policy: <see cref="IsReadPolicy"/> stays false, so <c>revit_run_csharp_query</c> does not compile it.
+    /// </summary>
+    public const int WorkingSetReadPolicyVersion = 8;
+
     /// <summary>Injected read input (policy 6): <c>Func&lt;RevitLinkInstance, Element, string&gt;</c> that issues an ADR-0032 linked reference.</summary>
     public const string LinkedElementRefIdentifier = "linkedElementRef";
 
-    /// <summary>True for the two CAP-0020 read policy numbers that current binaries compile.</summary>
+    /// <summary>Policy 8 entry: host elements resolved from a bound working set. Empty when the call has no source set.</summary>
+    public const string CapturedHostIdentifier = "capturedHost";
+
+    /// <summary>Policy 8 entry: linked pairs resolved from a bound working set. Empty when the call has no source set.</summary>
+    public const string CapturedLinkedIdentifier = "capturedLinked";
+
+    /// <summary>Policy 8 entry: the trusted staging delegate. A second call in the same invocation fails the capture.</summary>
+    public const string CaptureMembersIdentifier = "captureMembers";
+
+    /// <summary>True for the two CAP-0020 read policy numbers that current binaries compile. Policy 8 is not one of them.</summary>
     public static bool IsReadPolicy(int policyVersion)
     {
         return policyVersion is PolicyVersion or LinkedReadPolicyVersion;
+    }
+
+    /// <summary>True only for working-set read policy 8.</summary>
+    public static bool IsWorkingSetPolicy(int policyVersion)
+    {
+        return policyVersion == WorkingSetReadPolicyVersion;
     }
 
     /// <summary>Historical CAP-0020 policy (BRIDGE-0023, protocol 27). Current binaries do not compile it.</summary>

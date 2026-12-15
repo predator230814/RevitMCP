@@ -1,3 +1,4 @@
+using BimIt.Revit.Addin.WorkingSets;
 using BimIt.Revit.Bridge;
 
 namespace BimIt.Revit.Addin.Lifecycle;
@@ -166,8 +167,11 @@ internal sealed class AddinLifecycleCoordinator
             var uiInteract = dispatcher.CreateUiInteract(metadata);
             EnsureNotStopping();
 
+            var captureWorkingSet = dispatcher.CreateCaptureWorkingSet(metadata);
+            EnsureNotStopping();
+
             using var startup = new CancellationTokenSource(_startupTimeout);
-            bridge = _bridges.Start(metadata, capability, query, getElements, describeParameters, getParameterValues, getMepTopology, previewParameterUpdates, requestParameterUpdateReview, applyParameterUpdates, getWarnings, getSelection, previewMepDevicePlacements, requestMepDevicePlacementReview, applyMepDevicePlacements, getRoomLayouts, getMepDeviceTypes, previewRoomPatternPlacements, readSpatialRooms, queryFamilyTypes, queryParameterBindings, readOperations, runCSharpQuery, generatedCSharpWrite, uiInteract, startup.Token);
+            bridge = _bridges.Start(metadata, capability, query, getElements, describeParameters, getParameterValues, getMepTopology, previewParameterUpdates, requestParameterUpdateReview, applyParameterUpdates, getWarnings, getSelection, previewMepDevicePlacements, requestMepDevicePlacementReview, applyMepDevicePlacements, getRoomLayouts, getMepDeviceTypes, previewRoomPatternPlacements, readSpatialRooms, queryFamilyTypes, queryParameterBindings, readOperations, runCSharpQuery, generatedCSharpWrite, uiInteract, captureWorkingSet, startup.Token);
 
             lock (_gate)
             {
@@ -219,6 +223,8 @@ internal sealed class AddinLifecycleCoordinator
             dispatcher = _dispatcher;
             bridge = _bridge;
         }
+
+        WorkingSetRegistry.Shared.Stop();
 
         try
         {

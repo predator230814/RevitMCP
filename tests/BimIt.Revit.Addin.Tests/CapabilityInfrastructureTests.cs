@@ -85,7 +85,7 @@ public sealed class CapabilityInfrastructureTests
         Assert.Contains("new RevitGetParameterValuesService(_dispatcher, metadata, _identity, _parameterRefs)", adapters, StringComparison.Ordinal);
         Assert.Contains("new RevitGetMepTopologyService(_dispatcher, metadata, _identity)", adapters, StringComparison.Ordinal);
         Assert.Contains("new RevitPreviewParameterUpdatesService(_dispatcher, metadata, _identity, _parameterRefs, _intentStore)", adapters, StringComparison.Ordinal);
-        Assert.Contains("StartAsync(metadata, _store, capability, query, getElements, describeParameters, getParameterValues, getMepTopology, previewParameterUpdates, requestParameterUpdateReview, applyParameterUpdates, getWarnings, getSelection, previewMepDevicePlacements, requestMepDevicePlacementReview, applyMepDevicePlacements, getRoomLayouts, getMepDeviceTypes, previewRoomPatternPlacements, readSpatialRooms, queryFamilyTypes, queryParameterBindings, readOperations, runCSharpQuery, generatedCSharpWrite, uiInteract, cancellationToken)", adapters, StringComparison.Ordinal);
+        Assert.Contains("StartAsync(metadata, _store, capability, query, getElements, describeParameters, getParameterValues, getMepTopology, previewParameterUpdates, requestParameterUpdateReview, applyParameterUpdates, getWarnings, getSelection, previewMepDevicePlacements, requestMepDevicePlacementReview, applyMepDevicePlacements, getRoomLayouts, getMepDeviceTypes, previewRoomPatternPlacements, readSpatialRooms, queryFamilyTypes, queryParameterBindings, readOperations, runCSharpQuery, generatedCSharpWrite, uiInteract, captureWorkingSet, cancellationToken)", adapters, StringComparison.Ordinal);
         Assert.Contains("new RevitGetSelectionService(_dispatcher, metadata, _identity)", adapters, StringComparison.Ordinal);
         Assert.Contains("dispatcher.CreateCapability(metadata)", coordinator, StringComparison.Ordinal);
         Assert.Contains("dispatcher.CreateQuery(metadata)", coordinator, StringComparison.Ordinal);
@@ -98,7 +98,7 @@ public sealed class CapabilityInfrastructureTests
         Assert.Contains("dispatcher.CreateApplyParameterUpdates(metadata)", coordinator, StringComparison.Ordinal);
         Assert.Contains("dispatcher.CreateGetWarnings(metadata)", coordinator, StringComparison.Ordinal);
         Assert.Contains("dispatcher.CreateGetSelection(metadata)", coordinator, StringComparison.Ordinal);
-        Assert.Contains("_bridges.Start(metadata, capability, query, getElements, describeParameters, getParameterValues, getMepTopology, previewParameterUpdates, requestParameterUpdateReview, applyParameterUpdates, getWarnings, getSelection, previewMepDevicePlacements, requestMepDevicePlacementReview, applyMepDevicePlacements, getRoomLayouts, getMepDeviceTypes, previewRoomPatternPlacements, readSpatialRooms, queryFamilyTypes, queryParameterBindings, readOperations, runCSharpQuery, generatedCSharpWrite, uiInteract, startup.Token)", coordinator, StringComparison.Ordinal);
+        Assert.Contains("_bridges.Start(metadata, capability, query, getElements, describeParameters, getParameterValues, getMepTopology, previewParameterUpdates, requestParameterUpdateReview, applyParameterUpdates, getWarnings, getSelection, previewMepDevicePlacements, requestMepDevicePlacementReview, applyMepDevicePlacements, getRoomLayouts, getMepDeviceTypes, previewRoomPatternPlacements, readSpatialRooms, queryFamilyTypes, queryParameterBindings, readOperations, runCSharpQuery, generatedCSharpWrite, uiInteract, captureWorkingSet, startup.Token)", coordinator, StringComparison.Ordinal);
         Assert.DoesNotContain("GetContextRequest", adapters, StringComparison.Ordinal);
         Assert.DoesNotContain("GetContextResult", adapters, StringComparison.Ordinal);
         Assert.DoesNotContain("GetContextRequest", coordinator, StringComparison.Ordinal);
@@ -343,6 +343,13 @@ internal sealed class NullCapabilityDispatcher : ILifecycleDispatcher
     {
         _ = metadata;
         _events.Add("uiinteract.create");
+        return null;
+    }
+
+    public IRevitCaptureWorkingSetService? CreateCaptureWorkingSet(BridgeInstanceMetadata metadata)
+    {
+        _ = metadata;
+        _events.Add("workingset.create");
         return null;
     }
 }

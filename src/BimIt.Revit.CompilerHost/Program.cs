@@ -22,6 +22,7 @@ public static class Program
             var response = request.PolicyVersion switch
             {
                 CompilerProtocol.GeneratedCSharpWritePolicyVersion => CSharpCompilationPipeline.CompileGeneratedCSharpWrite(request),
+                CompilerProtocol.WorkingSetReadPolicyVersion => CSharpCompilationPipeline.CompileWorkingSet(request),
                 CompilerProtocol.LinkedReadPolicyVersion => CSharpCompilationPipeline.CompileLinkedRead(request),
                 _ => CSharpCompilationPipeline.Compile(request),
             };

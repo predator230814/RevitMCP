@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using BimIt.Revit.Contracts;
 using ModelContextProtocol.Client;
@@ -18,6 +19,9 @@ internal sealed class McpAssistantToolSession :
     private IReadOnlySet<string> _trustedReads = new HashSet<string>(StringComparer.Ordinal);
     private IReadOnlySet<string> _generatedWriteTools = new HashSet<string>(StringComparer.Ordinal);
     private IReadOnlySet<string> _uiInteractionTools = new HashSet<string>(StringComparer.Ordinal);
+    private IReadOnlySet<string> _workingSetTools = new HashSet<string>(StringComparer.Ordinal);
+    private int _inFlight;
+    private int _rotating;
 
     public McpAssistantToolSession(string serverExecutable)
     {
@@ -52,7 +56,8 @@ internal sealed class McpAssistantToolSession :
                     tool.InputSchema.Clone(),
                     tool.Annotations?.ReadOnlyHint,
                     tool.Annotations?.DestructiveHint,
-                    tool.Annotations?.OpenWorldHint))
+                    tool.Annotations?.OpenWorldHint,
+                    tool.Annotations?.IdempotentHint))
                 .OrderBy(tool => tool.Name, StringComparer.Ordinal)
                 .ToArray();
             _trustedReads = AssistantReadToolPolicy.TrustedReadNames(descriptors);
@@ -62,6 +67,10 @@ internal sealed class McpAssistantToolSession :
                 .ToHashSet(StringComparer.Ordinal);
             _uiInteractionTools = descriptors
                 .Where(tool => AssistantUiInteractionPolicy.TryCreate(tool, out _, out _))
+                .Select(tool => tool.Name)
+                .ToHashSet(StringComparer.Ordinal);
+            _workingSetTools = descriptors
+                .Where(tool => AssistantWorkingSetPolicy.TryCreate(tool, out _, out _))
                 .Select(tool => tool.Name)
                 .ToHashSet(StringComparer.Ordinal);
             return new AssistantMcpReadiness(true, names.Length, names, null, descriptors);
@@ -77,6 +86,11 @@ internal sealed class McpAssistantToolSession :
         IReadOnlyDictionary<string, object?> arguments,
         CancellationToken cancellationToken)
     {
+        if (Volatile.Read(ref _rotating) != 0)
+        {
+            return new AssistantToolCall(true, "mcp_unavailable", "The Assistant MCP client is not ready.", null);
+        }
+
         if (_client is null)
         {
             return new AssistantToolCall(true, "mcp_unavailable", "The MCP client is not initialized.", null);
@@ -86,12 +100,63 @@ internal sealed class McpAssistantToolSession :
             || (!AssistantTools.AllowedReadTools.Contains(toolName, StringComparer.Ordinal)
                 && !_trustedReads.Contains(toolName)
                 && !_generatedWriteTools.Contains(toolName)
-                && !_uiInteractionTools.Contains(toolName)))
+                && !_uiInteractionTools.Contains(toolName)
+                && !_workingSetTools.Contains(toolName)))
         {
             return new AssistantToolCall(true, "tool_not_allowed", "This Assistant workflow cannot call that tool.", null);
         }
 
-        return await InvokeAsync(toolName, arguments, cancellationToken).ConfigureAwait(false);
+        Interlocked.Increment(ref _inFlight);
+        try
+        {
+            return await InvokeAsync(toolName, arguments, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _inFlight);
+        }
+    }
+
+    /// <summary>
+    /// New Chat. Stops new calls, waits for in-flight calls, disposes this process's MCP server, and starts another.
+    /// The session object stays the same. The old token is not handed to another client.
+    /// </summary>
+    public async Task<AssistantMcpReadiness> RotateForNewChatAsync(CancellationToken cancellationToken)
+    {
+        Interlocked.Exchange(ref _rotating, 1);
+        try
+        {
+            var started = Stopwatch.GetTimestamp();
+            while (Volatile.Read(ref _inFlight) > 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (Stopwatch.GetElapsedTime(started) > TimeSpan.FromSeconds(30))
+                {
+                    break;
+                }
+
+                await Task.Delay(20, cancellationToken).ConfigureAwait(false);
+            }
+
+            if (_client is not null)
+            {
+                await _client.DisposeAsync().ConfigureAwait(false);
+                _client = null;
+            }
+
+            var readiness = await InitializeAsync(cancellationToken).ConfigureAwait(false);
+            return readiness.Ready
+                ? readiness
+                : new AssistantMcpReadiness(false, 0, [], "The Assistant MCP client is not ready.");
+        }
+        catch (Exception)
+        {
+            return new AssistantMcpReadiness(false, 0, [], "The Assistant MCP client is not ready.");
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _rotating, 0);
+        }
     }
 
     public Task<AssistantToolCall> PreviewAsync(

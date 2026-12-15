@@ -126,4 +126,24 @@ public interface IRevitBridgeClient : IAsyncDisposable
         UiInteractRequest request,
         TimeSpan timeout,
         CancellationToken cancellationToken);
+
+    Task<CaptureWorkingSetResult> CaptureWorkingSetAsync(
+        CaptureWorkingSetRequest request,
+        TimeSpan timeout,
+        CancellationToken cancellationToken)
+    {
+        throw new BridgeException(
+            BridgeErrorCodes.ProtocolIncompatible,
+            "revit.capture_working_set requires bridge protocol 34.");
+    }
+
+    Task<bool> ReleaseWorkingSetsAsync(
+        ReleaseWorkingSetsRequest request,
+        TimeSpan timeout,
+        CancellationToken cancellationToken)
+    {
+        throw new BridgeException(
+            BridgeErrorCodes.ProtocolIncompatible,
+            "revit.release_working_sets requires bridge protocol 34.");
+    }
 }

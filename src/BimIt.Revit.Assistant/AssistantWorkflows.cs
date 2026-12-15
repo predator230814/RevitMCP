@@ -29,7 +29,8 @@ public sealed record AssistantMcpToolDescriptor(
     JsonElement InputSchema,
     bool? ReadOnlyHint,
     bool? DestructiveHint,
-    bool? OpenWorldHint);
+    bool? OpenWorldHint,
+    bool? IdempotentHint = null);
 
 public sealed record AssistantToolCall(bool IsError, string? ErrorCode, string? ErrorMessage, JsonElement? Structured, JsonElement? Details = null);
 
