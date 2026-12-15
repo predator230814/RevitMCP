@@ -10,7 +10,7 @@ internal sealed class GitHubCopilotAgentRuntime : IAssistantAgentRuntime
     private AssistantGeneratedCSharpWriteFacade _writes;
     private AssistantUiInteractionFacade _interactions;
     private AssistantWorkingSetFacade _workingSets;
-    private readonly IAssistantToolSession _session;
+    private readonly IAssistantToolSession _toolSession;
     private readonly string _instanceId;
     private readonly AssistantDocumentBinding _binding = new();
     private readonly MepDevicePlacementProposalTool _proposals;
@@ -45,7 +45,7 @@ internal sealed class GitHubCopilotAgentRuntime : IAssistantAgentRuntime
         AssistantWriteOutcomeLedger? outcomes = null)
     {
         _outcomes = outcomes;
-        _session = session ?? throw new ArgumentNullException(nameof(session));
+        _toolSession = session ?? throw new ArgumentNullException(nameof(session));
         if (string.IsNullOrWhiteSpace(instanceId))
         {
             throw new ArgumentException("An exact instance_id is required.", nameof(instanceId));
@@ -71,10 +71,10 @@ internal sealed class GitHubCopilotAgentRuntime : IAssistantAgentRuntime
     /// <summary>Re-read tools/list after New Chat rotated the MCP server process. The session object is unchanged.</summary>
     internal void ReplaceMcpTools(IReadOnlyList<AssistantMcpToolDescriptor>? mcpTools)
     {
-        _tools = new AssistantMcpReadFacade(_session, _instanceId, mcpTools, _activity, _calls, _budget, _binding);
-        _writes = new AssistantGeneratedCSharpWriteFacade(_session, _instanceId, mcpTools, _activity, _calls, _budget);
-        _interactions = new AssistantUiInteractionFacade(_session, _instanceId, mcpTools, _binding, _activity, _calls);
-        _workingSets = new AssistantWorkingSetFacade(_session, _instanceId, mcpTools, _binding, _activity, _calls);
+        _tools = new AssistantMcpReadFacade(_toolSession, _instanceId, mcpTools, _activity, _calls, _budget, _binding);
+        _writes = new AssistantGeneratedCSharpWriteFacade(_toolSession, _instanceId, mcpTools, _activity, _calls, _budget);
+        _interactions = new AssistantUiInteractionFacade(_toolSession, _instanceId, mcpTools, _binding, _activity, _calls);
+        _workingSets = new AssistantWorkingSetFacade(_toolSession, _instanceId, mcpTools, _binding, _activity, _calls);
     }
 
     public AssistantProviderStatus Status { get; private set; }

@@ -27,10 +27,12 @@ public sealed class AssistantMcpReadFacadeTests
     public void Every_current_server_read_is_discovered_from_metadata_and_no_write_is()
     {
         var descriptors = ServerToolMetadata.Descriptors;
-        Assert.Equal(26, descriptors.Count);
+        Assert.Equal(27, descriptors.Count);
         var facade = Facade(new ScriptedSession(), descriptors);
 
         Assert.Equal(AssistantAgentTests.ExpectedGenericReads, facade.Tools.Select(tool => tool.Name).ToArray());
+        Assert.Contains("revit_capture_working_set", descriptors.Select(tool => tool.Name));
+        Assert.False(facade.IsExposed("revit_capture_working_set"));
         Assert.Contains("revit_read_spatial_rooms", facade.Tools.Select(tool => tool.Name));
         Assert.Contains("revit_describe_parameters", facade.Tools.Select(tool => tool.Name));
         Assert.Contains("revit_get_parameter_values", facade.Tools.Select(tool => tool.Name));
@@ -51,7 +53,8 @@ public sealed class AssistantMcpReadFacadeTests
         Assert.Equal(
             serverReads.Where(name => !BimItAgentReadTools.DeniedTools.Contains(name, StringComparer.Ordinal) && !AssistantAgentTests.ExpectedGeneratedCSharpWrites.Contains(name)).ToArray(),
             facade.Tools.Select(tool => tool.Name).ToArray());
-        Assert.Equal(10, facade.Rejected.Count);
+        Assert.Equal(11, facade.Rejected.Count);
+        Assert.Contains(facade.Rejected, item => item.StartsWith("revit_capture_working_set:", StringComparison.Ordinal));
         Assert.Contains(facade.Rejected, item => item.StartsWith("revit_preview_csharp_write:", StringComparison.Ordinal));
         Assert.Contains(facade.Rejected, item => item.StartsWith("revit_apply_csharp_write:", StringComparison.Ordinal));
         // CAP-0022 UI interaction is not a read: it is admitted separately, never through the read facade.

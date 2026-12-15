@@ -28,13 +28,14 @@ public sealed class StdioServerProcessTests
             }));
 
         var tools = await client.ListToolsAsync();
-        Assert.Equal(26, tools.Count);
+        Assert.Equal(27, tools.Count);
         Assert.Equal(
             new[]
             {
                 GeneratedCSharpWriteToolMetadata.ApplyName,
                 ApplyMepDevicePlacementsToolMetadata.Name,
                 ApplyParameterUpdatesToolMetadata.Name,
+                CaptureWorkingSetToolMetadata.Name,
                 DescribeParametersToolMetadata.Name,
                 GetContextToolMetadata.Name,
                 GetElementsToolMetadata.Name,
@@ -66,6 +67,7 @@ public sealed class StdioServerProcessTests
                 "revit_apply_csharp_write",
                 "revit_apply_mep_device_placements",
                 "revit_apply_parameter_updates",
+                "revit_capture_working_set",
                 "revit_describe_parameters",
                 "revit_get_context",
                 "revit_get_elements",
@@ -103,6 +105,15 @@ public sealed class StdioServerProcessTests
         Assert.Equal(RunCSharpQueryToolMetadata.Title, csharp.Title);
         Assert.True(csharp.ProtocolTool.Annotations?.ReadOnlyHint);
         Assert.False(csharp.ProtocolTool.Annotations?.OpenWorldHint);
+
+        var capture = Assert.Single(tools, tool => tool.Name == CaptureWorkingSetToolMetadata.Name);
+        Assert.Equal(CaptureWorkingSetToolMetadata.Title, capture.Title);
+        Assert.False(capture.ProtocolTool.Annotations?.ReadOnlyHint);
+        Assert.False(capture.ProtocolTool.Annotations?.DestructiveHint);
+        Assert.False(capture.ProtocolTool.Annotations?.IdempotentHint);
+        Assert.False(capture.ProtocolTool.Annotations?.OpenWorldHint);
+        Assert.Contains("stores identities", capture.Description, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("selection", capture.Description, StringComparison.OrdinalIgnoreCase);
 
         var uiInteract = Assert.Single(tools, tool => tool.Name == UiInteractToolMetadata.Name);
         Assert.False(uiInteract.ProtocolTool.Annotations?.ReadOnlyHint);

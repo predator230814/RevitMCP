@@ -129,7 +129,7 @@ public sealed class CapabilityInfrastructureTests
         Assert.Null(bridges.LastGetParameterValues);
         Assert.Null(bridges.LastPreviewParameterUpdates);
         Assert.Null(bridges.LastRequestParameterUpdateReview);
-        Assert.Equal(new[] { "dispatcher.create", "capability.create", "query.create", "getelements.create", "describe.create", "getparametervalues.create", "getmep.create", "preview.create", "review.create", "apply.create", "warnings.create", "selection.create", "meppreview.create", "mepreview.create", "mepapply.create", "roomlayouts.create", "meptypes.create", "patternpreview.create", "spatialrooms.create", "familytypes.create", "parameterbindings.create", "readoperations.create", "csharpquery.create", "generatedcsharpwrite.create", "uiinteract.create", "bridge.start", "registration.publish" }, events);
+        Assert.Equal(new[] { "dispatcher.create", "capability.create", "query.create", "getelements.create", "describe.create", "getparametervalues.create", "getmep.create", "preview.create", "review.create", "apply.create", "warnings.create", "selection.create", "meppreview.create", "mepreview.create", "mepapply.create", "roomlayouts.create", "meptypes.create", "patternpreview.create", "spatialrooms.create", "familytypes.create", "parameterbindings.create", "readoperations.create", "csharpquery.create", "generatedcsharpwrite.create", "uiinteract.create", "workingset.create", "bridge.start", "registration.publish" }, events);
     }
 
     private static string FindRepoRoot()

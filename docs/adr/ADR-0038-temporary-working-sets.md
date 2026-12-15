@@ -1,6 +1,6 @@
 # ADR-0038: Temporary working sets
 
-- Status: **Accepted** on 2026-12-15. Dave, the Product Owner, accepted this revised configuration, including the session-token rules in section 5. Tech Lead review of `5b76549` had accepted the core architecture in principle. D.1.0b.1 is authorized by this acceptance. This acceptance record does not itself add a registry, tool, budget, policy, or production-code change.
+- Status: **Accepted** on 2026-12-15. Dave, the Product Owner, accepted this revised configuration, including the session-token rules in section 5. Tech Lead review of `5b76549` had accepted the core architecture in principle. D.1.0b.1 is implemented and is pending Tech Lead review. Live Revit was not run. The acceptance record itself did not add a registry, tool, budget, policy, or production-code change.
 - Date: 2026-12-15
 - Baseline: `79c8ea1290127eaefdd6cd32dc60dde722704488` (`79c8ea1` on `main`). Accepted against `41e45a159babd66fa1e6087f0fc6c8b85ae5323b` (`41e45a1` on `main`).
 - Product Owner: Dave approved the D.1.0b direction in [BLOCK_D_QUERY_PERFORMANCE.md](../BLOCK_D_QUERY_PERFORMANCE.md) and accepted this ADR on 2026-12-15.
@@ -304,7 +304,7 @@ The implementation adds the policy 8 entry shape and allows the host identifier 
 
 ### 13. Bridge protocol change
 
-Required. Current binaries reject unknown protocol 34 ([BRIDGE-0029](../bridge/BRIDGE-0029-generated-csharp-write-linked-context-protocol.md)). This ADR specifies protocol **34**. Acceptance authorizes it for D.1.0b.1 and does not itself implement it.
+Required. Protocol 33 binaries reject unknown protocol 34 ([BRIDGE-0029](../bridge/BRIDGE-0029-generated-csharp-write-linked-context-protocol.md)). This ADR specifies protocol **34**. D.1.0b.1 implements it ([BRIDGE-0030](../bridge/BRIDGE-0030-working-sets-protocol.md)). A full host without the working-set service still advertises protocol 33. Live Revit was not run.
 
 Protocol 34 preserves every protocol-33 capability by explicit membership, including generated write on policy 7. `SupportsGeneratedCSharpWrite` becomes `{33, 34}`. A client that negotiates 34 keeps preview and apply. `ReadPolicyFor(34)` returns 6, so `revit.run_csharp_query` on 34 stays policy 6.
 
@@ -333,7 +333,7 @@ External MCP clients see the tool because it is on the server. BIM-IT Assistant 
 
 ### 15. Minimal vertical slice
 
-The first implementation, D.1.0b.1, is now authorized. It is capture and reuse:
+The first implementation, D.1.0b.1, is capture and reuse. It is implemented and pending Tech Lead review. Live Revit was not run. It contains:
 
 1. The Addin registry, policy 8, and protocol 34 as specified here, including idle renewal, bounded purge, and the release lock.
 2. `revit_capture_working_set` capturing a new set from a host scan, a linked scan, or both.

@@ -69,15 +69,17 @@ internal sealed class WorkingSetRegistry
             return WorkingSetRead.Missing();
         }
 
+        var admitted = token!;
+        var id = setId!;
         lock (_gate)
         {
-            if (_stopped || IsReleased_NoLock(token))
+            if (_stopped || IsReleased_NoLock(admitted))
             {
                 return WorkingSetRead.Missing();
             }
 
-            _sets.TryGetValue(setId!, out var record);
-            if (record is null || !string.Equals(record.Token, token, StringComparison.Ordinal))
+            _sets.TryGetValue(id, out var record);
+            if (record is null || !string.Equals(record.Token, admitted, StringComparison.Ordinal))
             {
                 PurgeExpired_NoLock(except: null);
                 return WorkingSetRead.Missing();
@@ -85,19 +87,19 @@ internal sealed class WorkingSetRegistry
 
             if (!string.Equals(record.DocumentId, activeDocumentId, StringComparison.Ordinal))
             {
-                PurgeExpired_NoLock(except: setId);
+                PurgeExpired_NoLock(except: id);
                 return WorkingSetRead.Mismatch(record);
             }
 
             if (IsExpired_NoLock(record))
             {
-                _sets.Remove(setId!);
+                _sets.Remove(id);
                 PurgeExpired_NoLock(except: null);
                 return WorkingSetRead.Expired(record);
             }
 
-            PurgeExpired_NoLock(except: setId);
-            return WorkingSetRead.Found(Copy(record));
+            PurgeExpired_NoLock(except: id);
+            return WorkingSetRead.Present(Copy(record));
         }
     }
 
@@ -114,6 +116,7 @@ internal sealed class WorkingSetRegistry
             return WorkingSetFinish.Fail(WorkingSetCodes.NotFound);
         }
 
+        var admitted = token!;
         if (string.IsNullOrWhiteSpace(sourceSetId))
         {
             sourceSetId = null;
@@ -121,7 +124,7 @@ internal sealed class WorkingSetRegistry
 
         lock (_gate)
         {
-            if (_stopped || IsReleased_NoLock(token))
+            if (_stopped || IsReleased_NoLock(admitted))
             {
                 return WorkingSetFinish.Fail(WorkingSetCodes.NotFound);
             }
@@ -134,7 +137,7 @@ internal sealed class WorkingSetRegistry
             WorkingSetRecord? source = null;
             if (!string.IsNullOrEmpty(sourceSetId))
             {
-                var read = ClassifyOwned_NoLock(token, activeDocumentId, sourceSetId);
+                var read = ClassifyOwned_NoLock(admitted, activeDocumentId, sourceSetId);
                 if (read.Code != Ok)
                 {
                     return WorkingSetFinish.Fail(read.Code);
@@ -154,7 +157,7 @@ internal sealed class WorkingSetRegistry
                 var host = hostMembers ?? [];
                 var linked = linkedMembers ?? [];
                 if (host.Count + linked.Count > MaxMembers
-                    || CountLive_NoLock(token, activeDocumentId) >= MaxSetsPerSessionDocument
+                    || CountLive_NoLock(admitted, activeDocumentId) >= MaxSetsPerSessionDocument
                     || CountLive_NoLock(null, null) >= MaxSets)
                 {
                     return WorkingSetFinish.Fail(WorkingSetCodes.Capacity);
@@ -179,7 +182,7 @@ internal sealed class WorkingSetRegistry
                 var now = _monotonic();
                 inserted = new WorkingSetRecord(
                     setId,
-                    token,
+                    admitted,
                     activeDocumentId ?? "",
                     host.ToArray(),
                     linked.ToArray(),
@@ -197,7 +200,7 @@ internal sealed class WorkingSetRegistry
                 renewed = SummaryOf(source);
             }
 
-            return new WorkingSetFinish(WorkingSetCodes.Ok, inserted is null ? null : CaptureOf(inserted), renewed);
+            return new WorkingSetFinish(Ok, inserted is null ? null : CaptureOf(inserted), renewed);
         }
     }
 
@@ -208,6 +211,7 @@ internal sealed class WorkingSetRegistry
             return;
         }
 
+        var admitted = token!;
         lock (_gate)
         {
             if (_stopped)
@@ -215,15 +219,15 @@ internal sealed class WorkingSetRegistry
                 return;
             }
 
-            var owned = _sets.Where(pair => string.Equals(pair.Value.Token, token, StringComparison.Ordinal)).Select(pair => pair.Key).ToArray();
+            var owned = _sets.Where(pair => string.Equals(pair.Value.Token, admitted, StringComparison.Ordinal)).Select(pair => pair.Key).ToArray();
             foreach (var id in owned)
             {
                 _sets.Remove(id);
             }
 
-            if (!_tombstones.Contains(token, StringComparer.Ordinal))
+            if (!_tombstones.Contains(admitted, StringComparer.Ordinal))
             {
-                _tombstones.Add(token);
+                _tombstones.Add(admitted);
             }
 
             while (_tombstones.Count > MaxTombstones)
@@ -361,7 +365,7 @@ internal sealed class WorkingSetRegistry
             return WorkingSetRead.Expired(record);
         }
 
-        return WorkingSetRead.Found(Copy(record));
+        return WorkingSetRead.Present(Copy(record));
     }
 
     private void PurgeExpired_NoLock(string? except)
@@ -527,7 +531,7 @@ internal readonly record struct WorkingSetRead(
 
     public static WorkingSetRead Mismatch(WorkingSetRecord record) => new(WorkingSetCodes.DocumentMismatch, record.HostMembers, record.LinkedMembers, record.Digest, record.ExpiresAt);
 
-    public static WorkingSetRead Found(WorkingSetRecord record) => new(WorkingSetRegistry.Ok, record.HostMembers, record.LinkedMembers, record.Digest, record.ExpiresAt);
+    public static WorkingSetRead Present(WorkingSetRecord record) => new(WorkingSetRegistry.Ok, record.HostMembers, record.LinkedMembers, record.Digest, record.ExpiresAt);
 }
 
 internal readonly record struct WorkingSetFinish(string Code, WorkingSetCaptureSummary? WorkingSet, WorkingSetSourceSummary? SourceSet)

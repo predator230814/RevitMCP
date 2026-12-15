@@ -1,6 +1,6 @@
 # Block D: query performance and inventory reliability
 
-- Status: Tech Lead review of the sanitized live record is accepted. The D.1.0b architecture is accepted in [ADR-0038](adr/ADR-0038-temporary-working-sets.md) and [D1_0B_WORKING_SETS_ROADMAP.md](D1_0B_WORKING_SETS_ROADMAP.md), ahead of any specialized compiled documentation-inventory operation. Working Sets are not implemented by this note. Documentation only. No production code, budget, tool, or policy change.
+- Status: Tech Lead review of the sanitized live record is accepted. The D.1.0b architecture is accepted in [ADR-0038](adr/ADR-0038-temporary-working-sets.md) and [D1_0B_WORKING_SETS_ROADMAP.md](D1_0B_WORKING_SETS_ROADMAP.md), ahead of any specialized compiled documentation-inventory operation. D.1.0b.1 capture is implemented separately and was not live-validated. This note does not implement Working Sets. Documentation only. No production code, budget, tool, or policy change.
 - Date: 2026-12-14
 - Base: `6aee9b2280b327b9878b2de5a436cb1390c839fd` (`6aee9b22`)
 - Product Owner: Dave approved Block D, starting with project preparation and intelligent documentation workflows. This note records D.1.0a findings and the D.1.0b direction. It does not implement either.

@@ -1,6 +1,6 @@
 # D.1.0b Working Sets roadmap
 
-- Status: Accepted with [ADR-0038](adr/ADR-0038-temporary-working-sets.md) on 2026-12-15. Dave, the Product Owner, accepted the revised configuration, including initial session-token admission, released-token rejection, and bounded session bookkeeping. D.1.0b.1 is authorized. This acceptance record does not itself add a tool, a protocol, or a policy.
+- Status: Accepted with [ADR-0038](adr/ADR-0038-temporary-working-sets.md) on 2026-12-15. Dave, the Product Owner, accepted the revised configuration, including initial session-token admission, released-token rejection, and bounded session bookkeeping. D.1.0b.1 is implemented and pending Tech Lead review. Live Revit was not run.
 - Date: 2026-12-15
 - Baseline: `79c8ea1290127eaefdd6cd32dc60dde722704488`. Accepted against `41e45a159babd66fa1e6087f0fc6c8b85ae5323b`.
 - Parent: [BLOCK_D_QUERY_PERFORMANCE.md](BLOCK_D_QUERY_PERFORMANCE.md)
@@ -12,7 +12,7 @@ ADR-0038 is the decision. This note is the implementation sequence, the slice co
 | Slice | State | What it contains |
 | --- | --- | --- |
 | D.1.0b.0 | Accepted by the Product Owner on 2026-12-15 | ADR-0038 and this roadmap, including the session-token rules below. |
-| D.1.0b.1 | Authorized. Not implemented by the acceptance record. | Capture and reuse: registry, idle renewal, read policy 8, Bridge protocol 34, `revit_capture_working_set`, Assistant admission including `IdempotentHint`, New Chat token rotation, automated tests. |
+| D.1.0b.1 | Implemented. Pending Tech Lead review. Live Revit was not run. | Capture and reuse: registry, idle renewal, read policy 8, Bridge protocol 34, `revit_capture_working_set`, Assistant admission including `IdempotentHint`, New Chat token rotation, automated tests. |
 | D.1.0b.2 | Not started. Immediately after D.1.0b.1. | Explicit drop of one set owned by the calling token. No silent eviction in D.1.0b.1, so this slice is next. Select-by-set and write-from-set stay behind it. |
 | D.1.0a implementation | Still not committed. | The compiled host-inventory candidate. It waits until working sets exist, and then it publishes into the same registry or it stays a candidate. |
 
