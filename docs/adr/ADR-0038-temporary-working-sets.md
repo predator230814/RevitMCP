@@ -1,6 +1,6 @@
 # ADR-0038: Temporary working sets
 
-- Status: Proposed. Documentation only. Stops for Tech Lead and Product Owner review. No registry, tool, budget, policy, or production-code change is authorized by this record.
+- Status: Proposed. Documentation only. Tech Lead review of `5b76549` accepted the core architecture in principle. The revisions in this record are the recommended contract, pending Product Owner acceptance. No registry, tool, budget, policy, or production-code change is authorized.
 - Date: 2026-12-15
 - Baseline: `79c8ea1290127eaefdd6cd32dc60dde722704488` (`79c8ea1` on `main`)
 - Product Owner: Dave approved the D.1.0b direction in [BLOCK_D_QUERY_PERFORMANCE.md](../BLOCK_D_QUERY_PERFORMANCE.md). This ADR is the architecture he asked to review before any implementation.
@@ -67,7 +67,9 @@ The connection lifetime was inspected in the current code, on the baseline above
 
 **S4. The Addin registry keys each set by a session token minted by the MCP Server process, plus `document_id`, plus the set id.** The token is attached on the Bridge request for this capability and is never part of the MCP schema, the tool result, or the model context. A different server process has a different token. Accepted.
 
-What S4 does not provide: stdio gives no conversation id. Two chats that share one server process share one session. A killed server process does not run a release hook; its sets remain until expiry, document close, or Revit shutdown. The named-pipe ACL (`PipeOptions.CurrentUserOnly` in `JsonRpcFactory`) remains the trust boundary. The session token separates MCP server processes that can already speak to the pipe. It is not a new user authentication.
+What S4 does not provide by itself: stdio gives no conversation id. A killed server process does not run a release hook; its sets remain until idle expiry, document close, or Revit shutdown. The named-pipe ACL (`PipeOptions.CurrentUserOnly` in `JsonRpcFactory`) remains the trust boundary. The session token separates MCP server processes that can already speak to the pipe. It is not a new user authentication.
+
+`AssistantHost` keeps one `McpAssistantToolSession` for the process. `ResetConversation` clears the transcript, attachment, proposals, and provider conversation, and it does not dispose that session. Without a further rule, New Chat would keep the previous chat's sets. Section 5 defines token rotation for that path. An external MCP client is a different server process and a different token. Rotation of the Assistant token does not release it. An external client that keeps one process across its own chats still has one token, because that client does not send BIM-IT New Chat.
 
 ### MCP tool contract
 
@@ -87,7 +89,7 @@ Tool annotations are the MCP `ToolAnnotations` of specification 2025-06-18. `rea
 
 A working set is an Addin-owned record of element identities captured during one successful call. It is temporary. It is not written into the Revit model, the ADR-0003 registration file, or a durable database. The process starts with an empty registry. Restart does not restore sets.
 
-The set is immutable after publication. A later capture publishes a new set. There is no in-place insert, remove, or replace. The Block D word "replacing" is a new capture. The previous set stays until drop is specified in a later slice, or until expiry, document close, or process end.
+The set is immutable after publication. A later capture publishes a new set. There is no in-place insert, remove, or replace of members. The Block D word "replacing" is a new capture. Idle renewal changes the deadline only. The previous set stays until explicit drop, idle expiry, document close, session release, or process end. A valid set is never removed to free a capacity slot.
 
 ### 2. The Addin owns the registry
 
@@ -126,26 +128,48 @@ The MCP Server process draws a session token at startup: 32 bytes from the crypt
 
 The Server attaches it to the Bridge request for this capability only. Existing RPCs gain no field. The MCP schema rejects unknown fields, so the model cannot supply the token. The Server overwrites the Bridge field from its own token.
 
-The Addin looks up a set by the exact session token, the exact `document_id`, and the exact set id. A token that does not own the set returns `WORKING_SET_NOT_FOUND` with the same message it uses for an unknown id. The owning session receives `WORKING_SET_EXPIRED` once the monotonic lifetime has elapsed, so that client can capture again. Other sessions still receive `WORKING_SET_NOT_FOUND`.
+The Addin looks up a set by the exact session token, the exact `document_id`, and the exact set id. Lookup order and the expired-versus-not-found split are in section 6. There is no list, prefix, or "recent sets" operation.
 
-There is no list, prefix, or "recent sets" operation.
+On a graceful server shutdown the Server sends one release RPC for its current token. Release drops only entries stored under that token. Revit process shutdown drops every token. Successful document close drops every set for that `document_id`, whichever token owns it. A server process that dies without the release leaves its sets to idle expiry.
 
-On a graceful server shutdown the Server sends one release RPC for its token. Revit process shutdown and successful document close also drop the matching sets. A server process that dies without the release leaves its sets to expiry.
+### New Chat rotates the Assistant token
 
-### 6. Capacity, expiry, and stale references
+`AssistantHost.RunAsync` constructs `ownedSession` once. The `ResetConversation` branch calls `outcomes.OnNewChat`, clears documents and proposal stores, and calls `runtime.ResetConversationAsync`. The MCP client stays up.
 
-Proposed constants, fixed in the Addin, not arguments:
+D.1.0b.1 changes that branch. The owned session disposes its current stdio client, which shuts down that server process, and then calls `InitializeAsync`, which starts a new server process. The old process releases only its own token. The new process draws a new token and uses it for later Bridge calls. The `IAssistantToolSession` object the provider already holds is the same object. The tool surface is read again from the new `tools/list`.
+
+Rotation is not a model tool and not an MCP argument. The model cannot name another client's token. Release never takes a document id alone, so sets held by Claude Desktop or Codex stay. Those clients are other stdio processes.
+
+Before dispose, the Assistant stops new working-set calls on that session and waits for in-flight calls up to the existing reset budget. The race with publication is in section 8. If the new server does not become ready, New Chat still clears the conversation and the status reports the MCP client not ready. The old token is not handed to another client.
+
+### 6. Capacity, idle expiry, and stale references
+
+Recommended constants, pending Product Owner acceptance. They are fixed in the Addin. The model cannot set them.
 
 | Constant | Value | Why |
 | --- | --- | --- |
 | Members per set | 10,000 | Same number as `CSharpQueryLimits.LoopCharges`. The host charges one per visited element against that existing budget. This ADR does not raise it. |
 | Live sets per session per document | 8 | Enough for a host inventory plus a handful of link inventories in one server process. |
-| Live sets per Addin process | 16 | Bounds several sessions in one Revit process. |
-| Lifetime | 30 minutes | Monotonic elapsed time, same clock split as [LIFECYCLE-0002](../lifecycle/LIFECYCLE-0002-ephemeral-write-intent-store.md). The caller cannot refresh or choose it. |
+| Live sets per Addin process | 16 | Bounds several sessions in one Revit process, and bounds expiry cleanup. |
+| Idle lifetime | 30 minutes | Monotonic elapsed time, same clock split as [LIFECYCLE-0002](../lifecycle/LIFECYCLE-0002-ephemeral-write-intent-store.md). Renewed only after a successful reuse. |
 
-Expiry uses the monotonic clock captured at publication. Wall-clock `expires_at` is reported as ISO-8601 `Z` and is not the enforcement clock. Expired sets are purged before a capacity check. They are not returned as valid.
+Publication stores a monotonic origin and reports `expires_at` as that instant plus 30 minutes, ISO-8601 `Z`. The wall clock is not the enforcement clock. Moving it does not extend a set.
 
-The 30-minute lifetime is part of the proposal. A write intent uses 10 minutes because it waits for one approval. A working set is reused across later tool calls. A shorter lifetime drops the set during a slow multi-turn analysis. A longer lifetime holds identities after the model has moved on. Review can change the constant before acceptance. It cannot become a client argument.
+A reuse renews the origin only when the call returns success: the source set resolved, the generated method returned, `CSharpQueryResultCopier` accepted `result`, and a staged derivative, if any, was inserted. The response `source_set.expires_at` is the new deadline. Membership, digest, `document_id`, and session token stay as published. A capture that does not bind a source set does not renew any other set. A failed call, including `WORKING_SET_STALE`, a budget or copier failure, and `WORKING_SET_CAPACITY`, does not renew.
+
+Capacity is checked after the bounded purge. The count includes only sets still inside their idle window. If the new set would exceed 8 for that session and document, or 16 for the process, or 10,000 members, the call returns `WORKING_SET_CAPACITY`, inserts nothing, and removes no set that is still inside its window. There is no oldest-set eviction.
+
+Explicit drop is D.1.0b.2, the slice immediately after capture and reuse, and before select-by-set or write-from-set. Drop deletes one set owned by the calling token. It is not part of D.1.0b.1. Until drop exists, a full slot waits for idle expiry, New Chat release, document close, or process end.
+
+Purge runs under the registry lock on lookup, publication, reuse, release, and document close. The store holds at most 16 records, counting expired records not yet removed. One purge examines at most those 16 records and removes the expired ones. There is no background sweeper and no walk of the Revit model.
+
+Lookup of a presented id, once the request token is known:
+
+1. A malformed id returns `WORKING_SET_NOT_FOUND` and does not scan the registry.
+2. A token that does not own that id returns `WORKING_SET_NOT_FOUND`, with the same message as an unknown id. This covers another session, a released token, and an id that never existed. Another session does not receive `WORKING_SET_EXPIRED`, including when its target is already idle-expired.
+3. The owning token, with a different stored `document_id` from the active document, returns `WORKING_SET_DOCUMENT_MISMATCH`. The set stays. The deadline is not renewed.
+4. The owning token, with idle time elapsed, removes that record and returns `WORKING_SET_EXPIRED`. Elements are not resolved. The deadline is not renewed.
+5. Otherwise the members are resolved fresh, as below.
 
 At reuse, before the generated method runs, the Addin resolves every member:
 
@@ -179,7 +203,7 @@ object Execute(
 
 `revit_run_csharp_query` does not compile policy 8. On protocol 34 it still uses `BridgeProtocol.ReadPolicyFor`, which returns policy 6 when the negotiated version is in the linked-selection set. Policy 8 is selected only by the new RPC. Source that calls `captureMembers` under policy 3 or 6 fails compile or policy, as an unknown name, and publishes nothing.
 
-The recommended body stages the filtered collection once and returns a small aggregate (counts, a histogram, a continuation flag). It does not also `foreach` the same elements, because those charges add to the host walk. It does not return the identity list. A return value that exceeds the copier fails the call and publishes nothing.
+The recommended body stages the filtered collection once and returns a small aggregate (counts, a histogram, a continuation flag). It does not also `foreach` the same elements, because those charges add to the host walk. It does not return the identity list. A return value outside the CAP-0020 copier bounds fails the call and publishes nothing. The registry does not serialize membership into that return value.
 
 The local opt-in is the CAP-0020 opt-in. `csharp_query_enabled` false returns `CSHARP_QUERY_DISABLED` before the compiler starts and publishes nothing.
 
@@ -192,7 +216,7 @@ The stage becomes a registry entry only after every earlier step has succeeded, 
 3. The generated method has returned without a budget or execution failure.
 4. `CSharpQueryResultCopier` has accepted the return value. The copier never sees the stage.
 5. The cancellation token is still clear. See the residual below.
-6. Under the registry lock, expired entries are purged, capacity is checked, a new set id is drawn, and one immutable entry is inserted. A capacity miss inserts nothing and returns `WORKING_SET_CAPACITY`. The copied result is not returned on that failure.
+6. Under the registry lock, the bounded purge runs, the request token is checked again, capacity is checked, a new set id is drawn, and one immutable entry is inserted. A released or unknown token inserts nothing. A capacity miss inserts nothing, evicts nothing, and returns `WORKING_SET_CAPACITY`. The copied result is not returned on that failure.
 
 The set id is `ws1.` plus 64 lowercase hex characters from 32 cryptographic random bytes. Same generation rule as an intent ref: not derived from the digest, not sequential, redraw on collision up to 8 times, then fail the call and insert nothing. Clients treat it as opaque. A value that is not this shape is `WORKING_SET_NOT_FOUND` without a registry scan that could confuse it with an `element_ref` or a `linked_element_ref`.
 
@@ -200,7 +224,11 @@ A call that neither stages a capture nor binds a source set fails `WORKING_SET_N
 
 Compile failure, policy rejection, budget exhaustion, execution failure, an invalid or oversized return, a document-gate failure, and a repeated capture all discard the stage. No partial set is visible to any session.
 
-**Cancellation residual.** EXEC-0001 cancels an item that has not started. Once the item has started, Revit work runs to the end. If the client times out after start, the pipe is already disposed, and the in-flight item can still reach the insert. The set then exists without a client holding the id. There is no list API, so the id is unreachable. The set occupies one capacity slot until expiry, document close, or process end. This ADR does not change EXEC-0001 and does not claim exactly-once observation. Publication still happens only after a successful copy, so a thrown execution never publishes.
+**Cancellation residual.** EXEC-0001 cancels an item that has not started. Once the item has started, Revit work runs to the end. If the client times out after start, the pipe is already disposed, and the in-flight item can still reach the insert. The set then exists without a client holding the id. There is no list API, so the id is unreachable. The set occupies one capacity slot until idle expiry, explicit drop, document close, token release, or process end. It is not evicted to make room for another set. This ADR does not change EXEC-0001 and does not claim exactly-once observation. Publication still happens only after a successful copy, so a thrown execution never publishes.
+
+**Shutdown, New Chat, and close.** Insert, purge, release, and document-close forget take one registry lock. The insert re-reads the token under that lock. A release that already removed the token wins: the stage is discarded, and a still-connected RPC returns `WORKING_SET_NOT_FOUND`. The insert does not recreate a released token.
+
+New Chat waits for in-flight calls up to the reset budget, then disposes the stdio client. The server release runs under the lock. A set that was inserted before release is dropped with the token. A set that reaches insert after release is not inserted. Revit shutdown clears every token under the same lock, and a later insert does not recreate entries. Document close and insert are the same lock: if insert wins, the close drops the new set; if close wins, the insert sees the document gone and discards the stage. A successful close does not leave a set for that `document_id`.
 
 ### 9. Captured membership and live query results stay distinct
 
@@ -210,10 +238,12 @@ A working set is the identities staged at publication. Elements created later ar
 
 The tool result has two different fields:
 
-- `result` is the generated return value, subject to the copier. It is the live computation of that call.
-- `working_set` is present only when an entry was inserted. It carries `set_id`, `member_count`, `host_count`, `linked_count`, `expires_at`, and `membership_sha256`. It does not carry members.
+- `result` is the generated return value after `CSharpQueryResultCopier`. CAP-0020 still bounds it: 1,024 nodes, depth 8, and 16,000 characters, with no partial result. It is the live computation of that call.
+- `working_set` is present only when an entry was inserted. The host builds it. It carries `set_id`, `member_count`, `host_count`, `linked_count`, `expires_at`, and `membership_sha256`.
 
-`source_set` is present only when an existing set was bound. It carries the same counts and the stored digest. It does not carry members.
+`source_set` is present only when an existing set was bound and the call succeeds. The host builds it. It carries the same counts, the stored digest, and `expires_at`. After a successful reuse that value is the renewed deadline.
+
+The registry keeps identity strings so a later call can resolve them. It does not write those strings into `result`, `working_set`, `source_set`, or any other MCP field. There is no second serializer for membership. A body that returns the identities is still subject to the copier, and an oversized graph fails the call and publishes nothing. Reuse resolves fresh elements from the stored identities and does not replace those identities when the live model has changed.
 
 ### 10. The Revit selection stays unchanged
 
@@ -223,11 +253,11 @@ Selecting from a set remains a later, explicit [CAP-0022](../capabilities/CAP-00
 
 ### 11. Controlled write stays frozen and approved
 
-Membership is not an intent, not a fingerprint, and not an approval.
+Membership is not an intent, not a fingerprint, and not an approval. Idle renewal does not freeze a write and does not change the snapshot a later write would copy.
 
-This slice does not accept a set id on `revit_preview_csharp_write` or `revit_apply_csharp_write`. Write policy 7 is unchanged.
+This slice does not accept a set id on `revit_preview_csharp_write` or `revit_apply_csharp_write`. Write policy 7 is unchanged. Preview still commits inside a TransactionGroup and rolls back. Apply still runs the exact approved artefact after Revit-local approval. The frozen host selection, active view, and linked selection from ADR-0030 and ADR-0033 are unchanged. A working set is not read as the live selection at preview or at apply.
 
-A later slice may let a preview resolve a set into the frozen execution context. That slice would copy the identities into the intent at preview, include the membership digest in the intent fingerprint, and re-resolve those frozen identities at apply. Apply would not recapture the live set and would not read the live selection. A missing member would fail the apply and mutate nothing. The human approval in ADR-0010 would still be required. This ADR records that constraint so the registry shape can serve it. It does not authorize the write.
+A later slice may let a preview resolve a set into the frozen execution context. That slice would copy the identities into the intent at preview, include the membership digest in the intent fingerprint, and re-resolve those frozen identities at apply. Apply would not recapture the live set and would not read the live selection. A missing member would fail the apply and mutate nothing. The human approval in ADR-0010 would still be required. Linked ownership would still be the ADR-0032 rule. This ADR records that constraint so the registry shape can serve it. It does not authorize the write.
 
 ### 12. Compiler policy change
 
@@ -269,27 +299,31 @@ One new tool, `revit_capture_working_set`, when the implementation is accepted. 
 
 The tool description states that the call stores identities in the add-in for this server process and document, leaves the Revit model and the selection unchanged, and does not return the member list. The return value of the C# body is a small aggregate.
 
-External MCP clients see the tool because it is on the server. BIM-IT Assistant does not see it through `AssistantReadToolPolicy`, because that policy requires `readOnlyHint: true`. The implementation slice admits it with a dedicated Assistant policy, on the pattern of `AssistantUiInteractionPolicy` for CAP-0022: exact tool name, exact annotations, exact arguments, injected `instance_id` and `document_id`, and no model-supplied session token. That admission is part of the minimal slice so the Assistant path that produced the Block D record can call the tool. It is not a write admission and not a read-facade admission.
+External MCP clients see the tool because it is on the server. BIM-IT Assistant does not see it through `AssistantReadToolPolicy`, because that policy requires `readOnlyHint: true`. D.1.0b.1 admits it with a dedicated Assistant policy, on the pattern of `AssistantUiInteractionPolicy` for CAP-0022: exact tool name, exact annotations, exact arguments, injected `instance_id` and `document_id`, and no model-supplied session token. That admission is part of D.1.0b.1. It is not a write admission and not a read-facade admission.
+
+`AssistantMcpToolDescriptor` currently stores `ReadOnlyHint`, `DestructiveHint`, and `OpenWorldHint` only. `McpAssistantToolSession.InitializeAsync` copies those three from `tool.Annotations` and does not read `IdempotentHint`. D.1.0b.1 adds `bool? IdempotentHint` and copies `tool.Annotations?.IdempotentHint`. Admission requires all four values to be present: `readOnlyHint` false, `destructiveHint` false, `idempotentHint` false, and `openWorldHint` false. A null hint fails admission. The tests are in the roadmap.
 
 ### 15. Minimal vertical slice
 
-The first implementation, after this ADR is accepted, is capture and reuse only:
+The first implementation, after this ADR is accepted, is capture and reuse:
 
-1. The Addin registry, policy 8, and protocol 34 as specified here.
+1. The Addin registry, policy 8, and protocol 34 as specified here, including idle renewal, bounded purge, and the release lock.
 2. `revit_capture_working_set` capturing a new set from a host scan, a linked scan, or both.
-3. The same tool binding `source_set_id` and returning a small aggregate over that snapshot, with the option to stage one derivative set in that same call.
-4. Dedicated Assistant admission of that one tool.
-5. Automated tests for publication, failure, cancellation-before-start, document binding, session mismatch, stale linked identity, selection unchanged, and protocol 33 rejection.
+3. The same tool binding `source_set_id` and returning a small aggregate over that snapshot, with the option to stage one derivative set in that same call. A successful reuse returns the renewed `expires_at`.
+4. Dedicated Assistant admission of that one tool, including the `IdempotentHint` projection.
+5. Assistant New Chat rotation of the owned MCP session, releasing only that token.
+6. Automated tests for publication, failure, cancellation-before-start, document binding, session mismatch, stale linked identity, selection unchanged, protocol 33 rejection, idle renewal, capacity without eviction, and the four-hint admission.
 
-The slice does not add a drop tool, a select-by-set action, a write-from-set path, a compiled inventory, a Skill, a budget change, or a live Revit run. Live validation stays a later Product Owner procedure. The already measured Block D scenarios are not rerun for this ADR.
+D.1.0b.1 does not add a drop tool, a select-by-set action, a write-from-set path, a compiled inventory, a Skill, a budget change, or a live Revit run. D.1.0b.2 is explicit drop and comes immediately after D.1.0b.1. Select-by-set and write-from-set stay behind that drop. Live validation stays a later Product Owner procedure. The already measured Block D scenarios are not rerun for this ADR.
 
 ## Consequences
 
 - A client can retain a large search result as one opaque id and reuse it inside Revit without placing the member list in the model context.
 - `revit_run_csharp_query` stays a read-only tool with its current schema, hints, and policies.
 - Protocol 33 peers keep their current behavior. Protocol 34 is additive and explicit.
-- The Assistant needs a dedicated admission or it will not see the tool. That admission is in the implementation slice, not in this documentation change.
-- A started call that the client has already abandoned can leave one unreachable set until expiry. Capacity is bounded so that residual cannot grow without limit.
+- The Assistant needs the dedicated admission and the `IdempotentHint` projection, or it will not see the tool. Both are in D.1.0b.1, not in this documentation change.
+- Assistant New Chat replaces that client's token. External clients keep theirs.
+- A started call that the client has already abandoned can leave one unreachable set until idle expiry, release, or process end. Capacity is bounded. A full registry returns `WORKING_SET_CAPACITY` instead of evicting a valid set.
 - Policy 6 is still not live-validated (ADR-0032). Policy 8 is defined on top of that entry. Live execution of policy 8 is not authorized here.
 - Linked visibility stays undefined. A working set contains whatever the body staged. It does not assert that a linked wall is visible in the active view.
 - The compiled host-inventory candidate in Block D stays a candidate. If it is built later, it should publish through this registry rather than return every row.
