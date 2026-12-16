@@ -197,4 +197,41 @@ internal sealed class CSharpQueryCompilationService : ICSharpQueryCompiler
         var result = CompilerHostClient.Run(executable, request, CompilerProtocol.TimeoutMilliseconds);
         return CSharpQueryCompilation.From(result, policy);
     }
+
+    /// <summary>Compile working-set read policy 8 only. Policy 3 and 6 stay on <see cref="Compile(string, int)"/>.</summary>
+    public CSharpQueryCompilation CompileWorkingSet(string source)
+    {
+        return CompileWorkingSet(source, LoadedRevitApi.FromCurrentProcess(), typeof(CSharpQueryCompilationService).Assembly.Location);
+    }
+
+    internal CSharpQueryCompilation CompileWorkingSet(string source, LoadedRevitApi api, string productAssemblyLocation)
+    {
+        ArgumentNullException.ThrowIfNull(api);
+        const int policy = CompilerProtocol.WorkingSetReadPolicyVersion;
+        if (string.IsNullOrWhiteSpace(source) || source.Length > CompilerProtocol.MaxReadSourceCharacters)
+        {
+            return CSharpQueryCompilation.Failed(CompilerResultCodes.InvalidSource, source ?? "", api.Identity, policy);
+        }
+
+        if (!api.Identity.IsSupportedApiIdentity)
+        {
+            return CSharpQueryCompilation.Failed(CompilerResultCodes.ApiUnsupported, source, api.Identity, policy);
+        }
+
+        if (!CompilerHostLocation.TryResolve(productAssemblyLocation, out var executable))
+        {
+            return CSharpQueryCompilation.Failed(CompilerResultCodes.CompilerFailed, source, api.Identity, policy);
+        }
+
+        var request = new CompilerRequest
+        {
+            ContractVersion = CompilerProtocol.ContractVersion,
+            PolicyVersion = policy,
+            Source = source,
+            RevitApiPath = api.Path,
+            RevitApi = api.Identity
+        };
+        var result = CompilerHostClient.Run(executable, request, CompilerProtocol.TimeoutMilliseconds);
+        return CSharpQueryCompilation.From(result, policy);
+    }
 }

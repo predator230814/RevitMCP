@@ -452,12 +452,12 @@ public sealed class RunCSharpQueryMcpBoundaryTests
     {
         var root = FindRepoRoot();
         var serverHost = File.ReadAllText(Path.Combine(root, "src", "BimIt.Revit.Server", "ServerHost.cs"));
-        Assert.Equal(26, System.Text.RegularExpressions.Regex.Matches(serverHost, @"\.With\w+Tool\(\)").Count);
+        Assert.Equal(27, System.Text.RegularExpressions.Regex.Matches(serverHost, @"\.With\w+Tool\(\)").Count);
         Assert.Contains(".WithRunCSharpQueryTool()", serverHost, StringComparison.Ordinal);
         Assert.Contains(".WithPreviewGeneratedCSharpWriteTool()", serverHost, StringComparison.Ordinal);
         Assert.Contains(".WithApplyGeneratedCSharpWriteTool()", serverHost, StringComparison.Ordinal);
         Assert.Contains(".WithUiInteractTool()", serverHost, StringComparison.Ordinal);
-        Assert.Equal(33, BridgeProtocol.CurrentVersion);
+        Assert.Equal(34, BridgeProtocol.CurrentVersion);
 
         var server = string.Join('\n', Directory.GetFiles(Path.Combine(root, "src", "BimIt.Revit.Server"), "*.cs").Select(File.ReadAllText));
         var project = File.ReadAllText(Path.Combine(root, "src", "BimIt.Revit.Server", "BimIt.Revit.Server.csproj"));

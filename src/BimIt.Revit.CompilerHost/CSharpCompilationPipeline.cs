@@ -39,6 +39,22 @@ public static class CSharpCompilationPipeline
         return CompileCore(request, testManifest: true, generatedCSharpWrite: false, linkedRead: true);
     }
 
+    /// <summary>Working-set read policy 8 (ADR-0038). Not a CAP-0020 policy and not compiled by <see cref="Compile"/>.</summary>
+    public static CompilerResponse CompileWorkingSet(CompilerRequest request)
+    {
+        return CompileCore(request, testManifest: false, generatedCSharpWrite: false, linkedRead: false, workingSet: true);
+    }
+
+    internal static CompilerResponse CompileWorkingSetForTestManifest(CompilerRequest request)
+    {
+        return CompileCore(request, testManifest: true, generatedCSharpWrite: false, linkedRead: false, workingSet: true);
+    }
+
+    internal static string WrapWorkingSetForTests(string source)
+    {
+        return Wrap(source, generatedCSharpWrite: false, linkedRead: false, workingSet: true);
+    }
+
     internal static string InstrumentForTests(string source)
     {
         var tree = LoopChargeRewriter.Rewrite(Parse(Wrap(source, generatedCSharpWrite: false)));
@@ -58,18 +74,25 @@ public static class CSharpCompilationPipeline
     [ThreadStatic]
     private static int _responsePolicyVersion;
 
-    private static CompilerResponse CompileCore(CompilerRequest request, bool testManifest, bool generatedCSharpWrite = false, bool linkedRead = false)
+    private static CompilerResponse CompileCore(
+        CompilerRequest request,
+        bool testManifest,
+        bool generatedCSharpWrite = false,
+        bool linkedRead = false,
+        bool workingSet = false)
     {
         ArgumentNullException.ThrowIfNull(request);
         var identity = request.RevitApi;
         var policyVersion = generatedCSharpWrite
             ? CompilerProtocol.GeneratedCSharpWritePolicyVersion
-            : linkedRead ? CompilerProtocol.LinkedReadPolicyVersion : CompilerProtocol.PolicyVersion;
+            : workingSet
+                ? CompilerProtocol.WorkingSetReadPolicyVersion
+                : linkedRead ? CompilerProtocol.LinkedReadPolicyVersion : CompilerProtocol.PolicyVersion;
         var previousPolicy = _responsePolicyVersion;
         _responsePolicyVersion = policyVersion;
         try
         {
-            return CompileCore(request, testManifest, generatedCSharpWrite, linkedRead, policyVersion);
+            return CompileCore(request, testManifest, generatedCSharpWrite, linkedRead, workingSet, policyVersion);
         }
         finally
         {
@@ -77,7 +100,13 @@ public static class CSharpCompilationPipeline
         }
     }
 
-    private static CompilerResponse CompileCore(CompilerRequest request, bool testManifest, bool generatedCSharpWrite, bool linkedRead, int policyVersion)
+    private static CompilerResponse CompileCore(
+        CompilerRequest request,
+        bool testManifest,
+        bool generatedCSharpWrite,
+        bool linkedRead,
+        bool workingSet,
+        int policyVersion)
     {
         var identity = request.RevitApi;
         var hash = CompilerHashes.SourceSha256(request.Source ?? "");
@@ -130,7 +159,7 @@ public static class CSharpCompilationPipeline
         CSharpCompilation compilation;
         try
         {
-            tree = LoopChargeRewriter.Rewrite(Parse(Wrap(request.Source, generatedCSharpWrite, linkedRead)));
+            tree = LoopChargeRewriter.Rewrite(Parse(Wrap(request.Source, generatedCSharpWrite, linkedRead, workingSet)));
             if (!HasClosedShape(tree))
             {
                 return Reject(CompilerOutcomes.InvalidRequest, CompilerResultCodes.InvalidSource, hash, cacheKey, identity, "source is not a method body");
@@ -254,8 +283,9 @@ public static class CSharpCompilationPipeline
     /// <c>IReadOnlyList&lt;Element&gt; selectedElements</c>, <c>View activeView</c> and
     /// <c>IReadOnlyList&lt;(RevitLinkInstance LinkInstance, Element Element)&gt; linkedSelection</c>.
     /// Read policy 6 (ADR-0032) adds <c>Func&lt;RevitLinkInstance, Element, string&gt; linkedElementRef</c> in the same place.
+    /// Policy 8 (ADR-0038) adds that parameter plus the captured lists and <c>captureMembers</c>.
     /// </summary>
-    private static string Wrap(string source, bool generatedCSharpWrite, bool linkedRead = false)
+    private static string Wrap(string source, bool generatedCSharpWrite, bool linkedRead = false, bool workingSet = false)
     {
         var builder = new StringBuilder();
         builder.AppendLine("using System;");
@@ -279,6 +309,16 @@ public static class CSharpCompilationPipeline
         if (linkedRead)
         {
             builder.Append("System.Func<RevitLinkInstance, Element, string> ").Append(CompilerProtocol.LinkedElementRefIdentifier).Append(", ");
+        }
+
+        if (workingSet)
+        {
+            builder.Append("System.Func<RevitLinkInstance, Element, string> ").Append(CompilerProtocol.LinkedElementRefIdentifier).Append(", ");
+            builder.Append("System.Collections.Generic.IReadOnlyList<Element> ").Append(CompilerProtocol.CapturedHostIdentifier).Append(", ");
+            builder.Append("System.Collections.Generic.IReadOnlyList<(RevitLinkInstance LinkInstance, Element Element)> ")
+                .Append(CompilerProtocol.CapturedLinkedIdentifier).Append(", ");
+            builder.Append("System.Action<System.Collections.Generic.IEnumerable<Element>, System.Collections.Generic.IEnumerable<(RevitLinkInstance, Element)>> ")
+                .Append(CompilerProtocol.CaptureMembersIdentifier).Append(", ");
         }
 
         builder.Append("System.Action ").Append(CompilerProtocol.ChargeIdentifier).AppendLine(")");

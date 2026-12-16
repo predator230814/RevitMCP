@@ -599,7 +599,7 @@ public sealed class UiInteractStructureTests
         var adapters = File.ReadAllText(Path.Combine(root, "src", "BimIt.Revit.Addin", "Lifecycle", "RevitLifecycleAdapters.cs"));
         Assert.Contains("new RevitUiInteractService(_dispatcher, metadata, _identity)", adapters, StringComparison.Ordinal);
         var coordinator = File.ReadAllText(Path.Combine(root, "src", "BimIt.Revit.Addin", "Lifecycle", "AddinLifecycleCoordinator.cs"));
-        Assert.Contains("generatedCSharpWrite, uiInteract, startup.Token", coordinator, StringComparison.Ordinal);
+        Assert.Contains("generatedCSharpWrite, uiInteract, captureWorkingSet, startup.Token", coordinator, StringComparison.Ordinal);
     }
 
     private static string FindRepoRoot()

@@ -223,6 +223,13 @@ internal sealed class RecordingDispatcher : ILifecycleDispatcher
         return null;
     }
 
+    public IRevitCaptureWorkingSetService? CreateCaptureWorkingSet(BridgeInstanceMetadata metadata)
+    {
+        ArgumentNullException.ThrowIfNull(metadata);
+        _events.Add("workingset.create");
+        return null;
+    }
+
     public IRevitUiInteractService? CreateUiInteract(BridgeInstanceMetadata metadata)
     {
         ArgumentNullException.ThrowIfNull(metadata);
@@ -538,6 +545,7 @@ internal sealed class RecordingBridgeFactory : ILifecycleBridgeFactory
         IRevitRunCSharpQueryService? runCSharpQuery,
         IRevitGeneratedCSharpWriteService? generatedCSharpWrite,
         IRevitUiInteractService? uiInteract,
+        IRevitCaptureWorkingSetService? captureWorkingSet,
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();

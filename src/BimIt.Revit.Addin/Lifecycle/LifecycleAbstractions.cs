@@ -62,6 +62,8 @@ internal interface ILifecycleDispatcher : IDisposable
     IRevitGeneratedCSharpWriteService? CreateGeneratedCSharpWrite(BridgeInstanceMetadata metadata);
 
     IRevitUiInteractService? CreateUiInteract(BridgeInstanceMetadata metadata);
+
+    IRevitCaptureWorkingSetService? CreateCaptureWorkingSet(BridgeInstanceMetadata metadata);
 }
 
 internal interface ILifecycleBridge : IAsyncDisposable
@@ -102,6 +104,7 @@ internal interface ILifecycleBridgeFactory
         IRevitRunCSharpQueryService? runCSharpQuery,
         IRevitGeneratedCSharpWriteService? generatedCSharpWrite,
         IRevitUiInteractService? uiInteract,
+        IRevitCaptureWorkingSetService? captureWorkingSet,
         CancellationToken cancellationToken);
 }
 

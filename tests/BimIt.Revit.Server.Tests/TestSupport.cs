@@ -1100,6 +1100,50 @@ internal sealed class RecordingBridgeClient : IRevitBridgeClient
         throw new NotSupportedException("This recording client does not implement revit.apply_mep_device_placements.");
     }
 
+    public int OpenWorkingSetSessionCalls { get; private set; }
+
+    public Func<CancellationToken, Task<OpenWorkingSetSessionResult>>? OpenWorkingSetSession { get; set; }
+
+    public Task<OpenWorkingSetSessionResult> OpenWorkingSetSessionAsync(
+        TimeSpan timeout,
+        CancellationToken cancellationToken)
+    {
+        OpenWorkingSetSessionCalls++;
+        return OpenWorkingSetSession is null
+            ? throw new NotSupportedException("This recording client does not implement revit.open_working_set_session.")
+            : OpenWorkingSetSession(cancellationToken);
+    }
+
+    public List<string?> CapturedSessionTokens { get; } = [];
+
+    public Func<CaptureWorkingSetRequest, TimeSpan, CancellationToken, Task<CaptureWorkingSetResult>>? CaptureWorkingSet { get; set; }
+
+    public Task<CaptureWorkingSetResult> CaptureWorkingSetAsync(
+        CaptureWorkingSetRequest request,
+        TimeSpan timeout,
+        CancellationToken cancellationToken)
+    {
+        CapturedSessionTokens.Add(request.SessionToken);
+        return CaptureWorkingSet is null
+            ? throw new NotSupportedException("This recording client does not implement revit.capture_working_set.")
+            : CaptureWorkingSet(request, timeout, cancellationToken);
+    }
+
+    public List<string?> ReleasedSessionTokens { get; } = [];
+
+    public Func<ReleaseWorkingSetsRequest, TimeSpan, CancellationToken, Task<bool>>? ReleaseWorkingSets { get; set; }
+
+    public Task<bool> ReleaseWorkingSetsAsync(
+        ReleaseWorkingSetsRequest request,
+        TimeSpan timeout,
+        CancellationToken cancellationToken)
+    {
+        ReleasedSessionTokens.Add(request.SessionToken);
+        return ReleaseWorkingSets is null
+            ? Task.FromResult(true)
+            : ReleaseWorkingSets(request, timeout, cancellationToken);
+    }
+
     public ValueTask DisposeAsync()
     {
         Disposed = true;

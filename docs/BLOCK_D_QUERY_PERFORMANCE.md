@@ -1,6 +1,6 @@
 # Block D: query performance and inventory reliability
 
-- Status: Tech Lead review of the sanitized live record is accepted. The D.1.0b architecture is proposed in [ADR-0038](adr/ADR-0038-temporary-working-sets.md) and [D1_0B_WORKING_SETS_ROADMAP.md](D1_0B_WORKING_SETS_ROADMAP.md), ahead of any specialized compiled documentation-inventory operation. That proposal is not accepted. Working Sets are not implemented. Documentation only. No production code, budget, tool, or policy change.
+- Status: Tech Lead review of the sanitized live record is accepted. The D.1.0b architecture is accepted in [ADR-0038](adr/ADR-0038-temporary-working-sets.md) and [D1_0B_WORKING_SETS_ROADMAP.md](D1_0B_WORKING_SETS_ROADMAP.md), ahead of any specialized compiled documentation-inventory operation. D.1.0b.1 capture is implemented separately and was not live-validated. This note does not implement Working Sets. Documentation only. No production code, budget, tool, or policy change.
 - Date: 2026-12-14
 - Base: `6aee9b2280b327b9878b2de5a436cb1390c839fd` (`6aee9b22`)
 - Product Owner: Dave approved Block D, starting with project preparation and intelligent documentation workflows. This note records D.1.0a findings and the D.1.0b direction. It does not implement either.
@@ -8,7 +8,7 @@
 
 ## Recommendation
 
-Do not raise a budget or add an MCP tool in this note. Tech Lead review of the 2026-12-15 live record is accepted. Prioritize the D.1.0b Working Sets architecture before committing to a specialized compiled documentation-inventory operation. [ADR-0038](adr/ADR-0038-temporary-working-sets.md) proposes a later capture tool so the existing read tool can stay read-only. That tool is not accepted and is not added here. This note does not implement Working Sets.
+Do not raise a budget or add an MCP tool in this note. Tech Lead review of the 2026-12-15 live record is accepted. Prioritize the D.1.0b Working Sets architecture before committing to a specialized compiled documentation-inventory operation. [ADR-0038](adr/ADR-0038-temporary-working-sets.md) specifies a later capture tool so the existing read tool can stay read-only. That tool is not added here. This note does not implement Working Sets.
 
 The compiled host-inventory operation on the existing `revit_read` registry stays a candidate, not a commitment. It was the slice that would follow if a level, view, and sheet inventory failed because `revit_query_elements` could not page past 100 references or because a generated read returned a dump that exceeds 1,024 nodes, or if BN-D001 step 6 finished with the workflow incomplete. Linked-wall visibility and fire-rating aggregation stay on bounded C# until a log shows `CSHARP_QUERY_BUDGET_EXCEEDED` or `CSHARP_QUERY_RESULT_TOO_LARGE` rather than a tool timeout or a compile failure. A successful count and a 50-name C# page are successful calls. They do not show that every matching view and sheet was inventoried, and they do not show that the workflow was efficient. Identity completeness against the local digests is unverified, so this record does not close that candidate and does not start it.
 
@@ -25,7 +25,7 @@ The compiled host-inventory operation on the existing `revit_read` registry stay
 | --- | --- | --- |
 | D.1.0a | This note, in review | Failure classes, admission check, benchmark definitions, log request, and the candidate next slice. |
 | D.1.0a implementation | Not started. Not committed. | The compiled host-inventory candidate. It waits until the Working Sets architecture is written. |
-| D.1.0b | Proposed in [ADR-0038](adr/ADR-0038-temporary-working-sets.md). Not accepted. Not implemented. | Provider-neutral temporary element sets. Architecture before any compiled documentation-inventory operation. |
+| D.1.0b | Accepted in [ADR-0038](adr/ADR-0038-temporary-working-sets.md). Not implemented by this note. | Provider-neutral temporary element sets. Architecture before any compiled documentation-inventory operation. |
 
 ## Reported observations
 
@@ -212,7 +212,7 @@ That shape is the ADR-0027 item 4 case "stable engineering semantics" and "speci
 
 ## D.1.0b — Working Sets (direction only)
 
-The Product Owner approved this direction. Tech Lead review of the live record puts this architecture ahead of any specialized compiled documentation-inventory operation. This note does not implement Working Sets. The store, the tool contract, and the freshness rules are proposed in [ADR-0038](adr/ADR-0038-temporary-working-sets.md). That proposal is not accepted.
+The Product Owner approved this direction and accepted the architecture on 2026-12-15. Tech Lead review of the live record puts this architecture ahead of any specialized compiled documentation-inventory operation. This note does not implement Working Sets. The store, the tool contract, and the freshness rules are in [ADR-0038](adr/ADR-0038-temporary-working-sets.md).
 
 Working Sets here are not Revit worksets and not `project.user_worksets`.
 
@@ -373,7 +373,7 @@ Tech Lead review of this live record is accepted. These points bound what the re
 
 ## Review questions
 
-Tech Lead review answers the sequencing question: Working Sets architecture comes before a compiled documentation-inventory operation. The visibility rule is still uncaptured. The architecture is proposed in [ADR-0038](adr/ADR-0038-temporary-working-sets.md) and is not accepted. Working Sets are not implemented.
+Tech Lead review answers the sequencing question: Working Sets architecture comes before a compiled documentation-inventory operation. The visibility rule is still uncaptured. The architecture is accepted in [ADR-0038](adr/ADR-0038-temporary-working-sets.md). Working Sets are not implemented by this note.
 
 1. Is the candidate host-inventory operation the right next slice if the logs match the table, or should the first slice only run BN-D001 and BN-D002?
 2. Should the visibility rule for linked walls be probed and written down before any linked aggregate is specified?

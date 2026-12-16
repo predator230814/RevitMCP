@@ -13,6 +13,7 @@ using BimIt.Revit.Addin.Intents;
 using BimIt.Revit.Addin.Query;
 using BimIt.Revit.Addin.ReadOperations;
 using BimIt.Revit.Addin.UiInteraction;
+using BimIt.Revit.Addin.WorkingSets;
 using BimIt.Revit.Bridge;
 
 namespace BimIt.Revit.Addin.Lifecycle;
@@ -195,9 +196,15 @@ internal sealed class RevitExecutionDispatcherLifetime : ILifecycleDispatcher
     {
         var hasExistingDocumentId = _identity.TryDetach(document, out var documentId);
         var hasParameterRefs = _parameterRefs.TryDetach(document, out var parameterRefs);
+        var suspendedSets = hasExistingDocumentId ? WorkingSetRegistry.Shared.Detach(documentId) : null;
         return new DetachedDocumentState(
             forget: () =>
             {
+                if (hasExistingDocumentId)
+                {
+                    WorkingSetRegistry.Shared.Forget(documentId, suspendedSets);
+                }
+
                 ApplySuccessfulDocumentClose(
                     hasExistingDocumentId,
                     documentId,
@@ -218,6 +225,11 @@ internal sealed class RevitExecutionDispatcherLifetime : ILifecycleDispatcher
             },
             restore: () =>
             {
+                if (suspendedSets is not null)
+                {
+                    WorkingSetRegistry.Shared.Restore(suspendedSets);
+                }
+
                 if (hasExistingDocumentId)
                 {
                     _identity.Restore(document, documentId);
@@ -514,6 +526,17 @@ internal sealed class RevitExecutionDispatcherLifetime : ILifecycleDispatcher
         return new RevitUiInteractService(_dispatcher, metadata, _identity);
     }
 
+    public IRevitCaptureWorkingSetService? CreateCaptureWorkingSet(BridgeInstanceMetadata metadata)
+    {
+        ArgumentNullException.ThrowIfNull(metadata);
+        return new RevitCaptureWorkingSetService(
+            new CSharpQueryEnablementStore(),
+            new CSharpQueryCompilationService(),
+            _dispatcher,
+            _identity,
+            WorkingSetRegistry.Shared);
+    }
+
     public IRevitGetRoomLayoutsService CreateGetRoomLayouts(BridgeInstanceMetadata metadata)
     {
         ArgumentNullException.ThrowIfNull(metadata);
@@ -609,10 +632,11 @@ internal sealed class NamedPipeLifecycleBridgeFactory : ILifecycleBridgeFactory
         IRevitRunCSharpQueryService? runCSharpQuery,
         IRevitGeneratedCSharpWriteService? generatedCSharpWrite,
         IRevitUiInteractService? uiInteract,
+        IRevitCaptureWorkingSetService? captureWorkingSet,
         CancellationToken cancellationToken)
     {
         var host = NamedPipeBridgeHost
-            .StartAsync(metadata, _store, capability, query, getElements, describeParameters, getParameterValues, getMepTopology, previewParameterUpdates, requestParameterUpdateReview, applyParameterUpdates, getWarnings, getSelection, previewMepDevicePlacements, requestMepDevicePlacementReview, applyMepDevicePlacements, getRoomLayouts, getMepDeviceTypes, previewRoomPatternPlacements, readSpatialRooms, queryFamilyTypes, queryParameterBindings, readOperations, runCSharpQuery, generatedCSharpWrite, uiInteract, cancellationToken)
+            .StartAsync(metadata, _store, capability, query, getElements, describeParameters, getParameterValues, getMepTopology, previewParameterUpdates, requestParameterUpdateReview, applyParameterUpdates, getWarnings, getSelection, previewMepDevicePlacements, requestMepDevicePlacementReview, applyMepDevicePlacements, getRoomLayouts, getMepDeviceTypes, previewRoomPatternPlacements, readSpatialRooms, queryFamilyTypes, queryParameterBindings, readOperations, runCSharpQuery, generatedCSharpWrite, uiInteract, captureWorkingSet, cancellationToken)
             .GetAwaiter()
             .GetResult();
         return new NamedPipeLifecycleBridge(host);

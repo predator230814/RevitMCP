@@ -122,7 +122,8 @@ internal static class GitHubCopilotSessionBlueprint
         MepDevicePlacementProposalTool proposals,
         RoomPatternProposalTool roomPatterns,
         BimItSkillTool skills,
-        AssistantUiInteractionFacade? interactions = null)
+        AssistantUiInteractionFacade? interactions = null,
+        AssistantWorkingSetFacade? workingSets = null)
     {
         ArgumentNullException.ThrowIfNull(reads);
         ArgumentNullException.ThrowIfNull(writes);
@@ -135,6 +136,11 @@ internal static class GitHubCopilotSessionBlueprint
         if (interactions is not null)
         {
             tools.AddRange(interactions.Tools.Select(tool => new CopilotUiInteractionFunction(tool, interactions)));
+        }
+
+        if (workingSets is not null)
+        {
+            tools.AddRange(workingSets.Tools.Select(tool => new CopilotWorkingSetFunction(tool, workingSets)));
         }
 
         tools.Add(DefineProposal(proposals));
@@ -154,8 +160,10 @@ internal static class GitHubCopilotSessionBlueprint
             || names.Any(AssistantTools.IsTrustedWriteTool)
             || reads.Any(tool => tool is not CopilotMcpReadFunction
                 && tool is not CopilotGeneratedCSharpWriteFunction
-                && tool is not CopilotUiInteractionFunction)
-            || tools.OfType<CopilotUiInteractionFunction>().Any(tool => tool.Name != AssistantUiInteractionPolicy.Name))
+                && tool is not CopilotUiInteractionFunction
+                && tool is not CopilotWorkingSetFunction)
+            || tools.OfType<CopilotUiInteractionFunction>().Any(tool => tool.Name != AssistantUiInteractionPolicy.Name)
+            || tools.OfType<CopilotWorkingSetFunction>().Any(tool => tool.Name != AssistantWorkingSetPolicy.Name))
         {
             throw new ArgumentException(
                 "The Copilot session can expose only trusted generic Revit MCP reads, the experimental C# generated C# write, revit_ui_interact, bimit_propose_mep_device_placements, bimit_propose_room_pattern, and bimit_read_skill.",

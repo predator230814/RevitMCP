@@ -1,5 +1,6 @@
 using System.Reflection;
 using BimIt.Revit.CompilerHost;
+using BimIt.Revit.Contracts;
 using Xunit;
 
 namespace BimIt.Revit.Compiler.Tests;
@@ -22,6 +23,14 @@ public sealed class CompilerPolicyNumberCompatibilityTests
         Assert.True(CompilerProtocol.IsReadPolicy(6));
         Assert.False(CompilerProtocol.IsReadPolicy(5));
         Assert.False(CompilerProtocol.IsReadPolicy(7));
+        Assert.False(CompilerProtocol.IsReadPolicy(CompilerProtocol.WorkingSetReadPolicyVersion));
+        Assert.True(CompilerProtocol.IsWorkingSetPolicy(CompilerProtocol.WorkingSetReadPolicyVersion));
+        Assert.False(CompilerProtocol.IsWorkingSetPolicy(CompilerProtocol.LinkedReadPolicyVersion));
+        Assert.Equal(8, CompilerProtocol.WorkingSetReadPolicyVersion);
+        Assert.Equal(6, BridgeProtocol.ReadPolicyFor(34));
+        Assert.Equal(6, BridgeProtocol.ReadPolicyFor(33));
+        Assert.Equal(6, BridgeProtocol.ReadPolicyFor(32));
+        Assert.Equal(3, BridgeProtocol.ReadPolicyFor(31));
         Assert.Equal(7, CompilerProtocol.GeneratedCSharpWritePolicyVersion);
         Assert.Equal(5, CompilerProtocol.HistoricalWritePolicyVersion5);
         Assert.Equal(new[] { 1, 2, 4, 5 }, CompilerProtocol.ReservedPolicyVersions.ToArray());
@@ -32,8 +41,8 @@ public sealed class CompilerPolicyNumberCompatibilityTests
         Assert.DoesNotContain(CompilerProtocol.GeneratedCSharpWritePolicyVersion, CompilerProtocol.ReservedPolicyVersions);
         Assert.NotEqual(CompilerProtocol.PolicyVersion, CompilerProtocol.GeneratedCSharpWritePolicyVersion);
         Assert.Equal(
-            7,
-            new[] { 1, 2, 4, 5, CompilerProtocol.PolicyVersion, CompilerProtocol.GeneratedCSharpWritePolicyVersion, CompilerProtocol.LinkedReadPolicyVersion }.Distinct().Count());
+            8,
+            new[] { 1, 2, 4, 5, CompilerProtocol.PolicyVersion, CompilerProtocol.GeneratedCSharpWritePolicyVersion, CompilerProtocol.LinkedReadPolicyVersion, CompilerProtocol.WorkingSetReadPolicyVersion }.Distinct().Count());
     }
 
     [Theory]
@@ -46,7 +55,9 @@ public sealed class CompilerPolicyNumberCompatibilityTests
         var read = CSharpCompilationPipeline.CompileForTestManifest(Request(historical));
         var write = CSharpCompilationPipeline.CompileGeneratedCSharpWriteForTestManifest(Request(historical));
         var linked = CSharpCompilationPipeline.CompileLinkedReadForTestManifest(Request(historical));
+        var workingSet = CSharpCompilationPipeline.CompileWorkingSetForTestManifest(Request(historical));
         Assert.Equal(CompilerOutcomes.InvalidRequest, linked.Outcome);
+        Assert.Equal(CompilerOutcomes.InvalidRequest, workingSet.Outcome);
         Assert.Null(linked.Pe);
 
         Assert.Equal(CompilerOutcomes.InvalidRequest, read.Outcome);
@@ -73,6 +84,8 @@ public sealed class CompilerPolicyNumberCompatibilityTests
         Assert.Equal(CompilerOutcomes.Success, CSharpCompilationPipeline.CompileForTestManifest(Request(CompilerProtocol.PolicyVersion)).Outcome);
         Assert.Equal(CompilerOutcomes.Success, CSharpCompilationPipeline.CompileGeneratedCSharpWriteForTestManifest(Request(CompilerProtocol.GeneratedCSharpWritePolicyVersion)).Outcome);
         Assert.Equal(CompilerOutcomes.Success, CSharpCompilationPipeline.CompileLinkedReadForTestManifest(Request(CompilerProtocol.LinkedReadPolicyVersion)).Outcome);
+        Assert.Equal(CompilerOutcomes.Success, CSharpCompilationPipeline.CompileWorkingSetForTestManifest(Request(CompilerProtocol.WorkingSetReadPolicyVersion)).Outcome);
+        Assert.Equal(CompilerOutcomes.InvalidRequest, CSharpCompilationPipeline.CompileForTestManifest(Request(CompilerProtocol.WorkingSetReadPolicyVersion)).Outcome);
     }
 
     [Theory]
@@ -119,10 +132,11 @@ public sealed class CompilerPolicyNumberCompatibilityTests
             CompilerProtocol.HistoricalWritePolicyVersion5,
             CompilerProtocol.PolicyVersion,
             CompilerProtocol.GeneratedCSharpWritePolicyVersion,
-            CompilerProtocol.LinkedReadPolicyVersion
+            CompilerProtocol.LinkedReadPolicyVersion,
+            CompilerProtocol.WorkingSetReadPolicyVersion
         }.Select(policy => CompilerHashes.CacheKey("return 1;", api, policy)).ToArray();
 
-        Assert.Equal(7, keys.Distinct().Count());
+        Assert.Equal(8, keys.Distinct().Count());
     }
 
     [Fact]
@@ -132,17 +146,37 @@ public sealed class CompilerPolicyNumberCompatibilityTests
 
         Assert.Contains("CompilerProtocol.GeneratedCSharpWritePolicyVersion => CSharpCompilationPipeline.CompileGeneratedCSharpWrite(request)", program, StringComparison.Ordinal);
         Assert.Contains("CompilerProtocol.LinkedReadPolicyVersion => CSharpCompilationPipeline.CompileLinkedRead(request)", program, StringComparison.Ordinal);
+        Assert.Contains("CompilerProtocol.WorkingSetReadPolicyVersion => CSharpCompilationPipeline.CompileWorkingSet(request)", program, StringComparison.Ordinal);
         Assert.DoesNotContain("HistoricalReadPolicyVersion2", program, StringComparison.Ordinal);
         Assert.DoesNotContain("HistoricalWritePolicyVersion1", program, StringComparison.Ordinal);
     }
 
-    private static CompilerRequest Request(int policy)
+    [Fact]
+    public void Policy_8_accepts_capture_parameters_and_policies_3_6_and_7_do_not()
+    {
+        var captured = Request(CompilerProtocol.WorkingSetReadPolicyVersion, "return capturedHost.Count + capturedLinked.Count;");
+        Assert.Equal(CompilerOutcomes.Success, CSharpCompilationPipeline.CompileWorkingSetForTestManifest(captured).Outcome);
+
+        var read = Request(CompilerProtocol.PolicyVersion, "captureMembers(null, null); return 1;");
+        var linked = Request(CompilerProtocol.LinkedReadPolicyVersion, "captureMembers(null, null); return 1;");
+        Assert.NotEqual(CompilerOutcomes.Success, CSharpCompilationPipeline.CompileForTestManifest(read).Outcome);
+        Assert.NotEqual(CompilerOutcomes.Success, CSharpCompilationPipeline.CompileLinkedReadForTestManifest(linked).Outcome);
+
+        Assert.DoesNotContain("captureMembers", CSharpCompilationPipeline.WrapForTests("return 1;", generatedCSharpWrite: true), StringComparison.Ordinal);
+        Assert.DoesNotContain("captureMembers", CSharpCompilationPipeline.WrapForTests("return 1;", generatedCSharpWrite: false), StringComparison.Ordinal);
+        Assert.DoesNotContain("captureMembers", CSharpCompilationPipeline.WrapLinkedReadForTests("return 1;"), StringComparison.Ordinal);
+        Assert.Contains("captureMembers", CSharpCompilationPipeline.WrapWorkingSetForTests("return 1;"), StringComparison.Ordinal);
+        Assert.Contains("capturedHost", CSharpCompilationPipeline.WrapWorkingSetForTests("return 1;"), StringComparison.Ordinal);
+        Assert.Contains("capturedLinked", CSharpCompilationPipeline.WrapWorkingSetForTests("return 1;"), StringComparison.Ordinal);
+    }
+
+    private static CompilerRequest Request(int policy, string source = "return 1;")
     {
         return new CompilerRequest
         {
             ContractVersion = CompilerProtocol.ContractVersion,
             PolicyVersion = policy,
-            Source = "return 1;",
+            Source = source,
             RevitApiPath = ReferenceApi,
             RevitApi = RevitApiIdentity.FromFile(ReferenceApi)
         };

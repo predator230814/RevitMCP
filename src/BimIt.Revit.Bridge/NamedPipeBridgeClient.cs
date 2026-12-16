@@ -882,6 +882,81 @@ public sealed class NamedPipeBridgeClient : IRevitBridgeClient
             .ConfigureAwait(false);
     }
 
+    public async Task<OpenWorkingSetSessionResult> OpenWorkingSetSessionAsync(
+        TimeSpan timeout,
+        CancellationToken cancellationToken)
+    {
+        if (timeout <= TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(timeout), "A positive capability timeout is required.");
+        }
+
+        return await InvokeCapabilityAsync<OpenWorkingSetSessionResult>(
+                "revit.open_working_set_session",
+                new OpenWorkingSetSessionRequest(),
+                timeout,
+                cancellationToken,
+                EnsureWorkingSetsAllowed,
+                "The working set session timed out.",
+                "The working set session could not be opened.")
+            .ConfigureAwait(false);
+    }
+
+    public async Task<CaptureWorkingSetResult> CaptureWorkingSetAsync(
+        CaptureWorkingSetRequest request,
+        TimeSpan timeout,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (timeout <= TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(timeout), "A positive capability timeout is required.");
+        }
+
+        return await InvokeCapabilityAsync<CaptureWorkingSetResult>(
+                "revit.capture_working_set",
+                request,
+                timeout,
+                cancellationToken,
+                EnsureWorkingSetsAllowed,
+                "The working set capture timed out.",
+                "The working set could not be captured.")
+            .ConfigureAwait(false);
+    }
+
+    public async Task<bool> ReleaseWorkingSetsAsync(
+        ReleaseWorkingSetsRequest request,
+        TimeSpan timeout,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (timeout <= TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(timeout), "A positive capability timeout is required.");
+        }
+
+        return await InvokeCapabilityAsync<bool>(
+                "revit.release_working_sets",
+                request,
+                timeout,
+                cancellationToken,
+                EnsureWorkingSetsAllowed,
+                "The working set release timed out.",
+                "The working sets could not be released.")
+            .ConfigureAwait(false);
+    }
+
+    private void EnsureWorkingSetsAllowed()
+    {
+        EnsureCapabilityReady();
+        if (_selectedProtocolVersion is not int version || !BridgeProtocol.SupportsWorkingSets(version))
+        {
+            throw new BridgeException(
+                BridgeErrorCodes.ProtocolIncompatible,
+                "revit.capture_working_set requires bridge protocol 34.");
+        }
+    }
+
     private void EnsureRunCSharpQueryAllowed()
     {
         EnsureCapabilityReady();

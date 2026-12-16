@@ -350,7 +350,19 @@ internal static class AssistantHost
                     try
                     {
                         resetFinished = await RunBudgetAsync(
-                            runtime.ResetConversationAsync,
+                            async token =>
+                            {
+                                if (ownedSession is not null)
+                                {
+                                    readiness = await ownedSession.RotateForNewChatAsync(token).ConfigureAwait(false);
+                                    if (runtime is GitHubCopilotAgentRuntime copilot)
+                                    {
+                                        copilot.ReplaceMcpTools(readiness.Tools);
+                                    }
+                                }
+
+                                await runtime.ResetConversationAsync(token).ConfigureAwait(false);
+                            },
                             timeouts.Reset,
                             cancellationToken).ConfigureAwait(false);
                     }

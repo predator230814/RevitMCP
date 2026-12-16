@@ -2,7 +2,10 @@ using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using Autodesk.Revit.DB;
+using BimIt.Revit.Addin.LinkedModel;
+using BimIt.Revit.Addin.WorkingSets;
 using BimIt.Revit.Compiler;
+using BimIt.Revit.Contracts;
 
 namespace BimIt.Revit.Addin.CSharpQuery;
 
@@ -93,6 +96,192 @@ internal static class CSharpQueryExecutionKernel
         ArgumentNullException.ThrowIfNull(inputs);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(loopCharges);
         return ExecuteCollectible(assemblyBytes, document, elementRef, null, inputs, loopCharges, observer);
+    }
+
+    /// <summary>
+    /// Working-set read policy 8. Policy 3, policy 6 and write policy 7 keep their own entry points.
+    /// The stage is discarded by the caller unless publication succeeds.
+    /// </summary>
+    public static WorkingSetKernelEvidence ExecuteWorkingSet(
+        byte[] assemblyBytes,
+        Document document,
+        Func<Element, string> elementRef,
+        Func<RevitLinkInstance, Element, string> linkedElementRef,
+        IReadOnlyList<Element> capturedHost,
+        IReadOnlyList<(RevitLinkInstance LinkInstance, Element Element)> capturedLinked,
+        LinkedElementResolver resolver,
+        int loopCharges)
+    {
+        ArgumentNullException.ThrowIfNull(assemblyBytes);
+        ArgumentNullException.ThrowIfNull(document);
+        ArgumentNullException.ThrowIfNull(elementRef);
+        ArgumentNullException.ThrowIfNull(linkedElementRef);
+        ArgumentNullException.ThrowIfNull(capturedHost);
+        ArgumentNullException.ThrowIfNull(capturedLinked);
+        ArgumentNullException.ThrowIfNull(resolver);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(loopCharges);
+        return InvokeWorkingSet(
+            assemblyBytes,
+            document,
+            elementRef,
+            linkedElementRef,
+            capturedHost,
+            capturedLinked,
+            resolver,
+            loopCharges);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WorkingSetKernelEvidence InvokeWorkingSet(
+        byte[] assemblyBytes,
+        Document document,
+        Func<Element, string> elementRef,
+        Func<RevitLinkInstance, Element, string> linkedElementRef,
+        IReadOnlyList<Element> capturedHost,
+        IReadOnlyList<(RevitLinkInstance LinkInstance, Element Element)> capturedLinked,
+        LinkedElementResolver resolver,
+        int loopCharges)
+    {
+        var context = new GeneratedQueryLoadContext();
+        var reference = new WeakReference(context, trackResurrection: false);
+        var started = Stopwatch.GetTimestamp();
+        var stage = new WorkingSetCaptureStage();
+        try
+        {
+            var assembly = context.LoadGenerated(assemblyBytes);
+            var method = ResolveEntry(assembly, EntryShape.WorkingSet);
+            var budget = new CSharpQueryBudget(loopCharges);
+            Action<IEnumerable<Element>?, IEnumerable<(RevitLinkInstance LinkInstance, Element Element)>?> capture = (host, linked) =>
+                stage.Capture(ProjectHost(document, host), ProjectLinked(document, linked), budget.Charge, resolver);
+            object? value;
+            try
+            {
+                value = method.Invoke(
+                    null,
+                    [document, elementRef, linkedElementRef, capturedHost, capturedLinked, capture, (Action)budget.Charge]);
+            }
+            catch (TargetInvocationException ex) when (ex.InnerException is CSharpQueryBudgetExceededException)
+            {
+                return new WorkingSetKernelEvidence(
+                    CSharpQueryExecution.Failed(CSharpQueryCodes.BudgetExceeded, null, Elapsed(started)),
+                    stage,
+                    reference);
+            }
+            catch (TargetInvocationException ex) when (ex.InnerException is WorkingSetCaptureException captureFailure)
+            {
+                return new WorkingSetKernelEvidence(
+                    CSharpQueryExecution.Failed(captureFailure.Code, captureFailure.Reason, Elapsed(started)),
+                    stage,
+                    reference);
+            }
+            catch (TargetInvocationException)
+            {
+                return new WorkingSetKernelEvidence(
+                    CSharpQueryExecution.Failed(CSharpQueryCodes.ExecutionFailed, null, Elapsed(started)),
+                    stage,
+                    reference);
+            }
+
+            if (stage.Rejected)
+            {
+                return new WorkingSetKernelEvidence(
+                    CSharpQueryExecution.Failed(WorkingSetCodes.MemberRejected, stage.Reason, Elapsed(started)),
+                    stage,
+                    reference);
+            }
+
+            var copied = CSharpQueryResultCopier.Copy(value, assembly);
+            return new WorkingSetKernelEvidence(
+                CSharpQueryExecution.Succeeded(copied, Elapsed(started)),
+                stage,
+                reference);
+        }
+        catch (CSharpQueryCopyException ex)
+        {
+            return new WorkingSetKernelEvidence(
+                CSharpQueryExecution.Failed(ex.Code, null, Elapsed(started)),
+                stage,
+                reference);
+        }
+        catch (CSharpQueryShapeException)
+        {
+            return new WorkingSetKernelEvidence(
+                CSharpQueryExecution.Failed(CSharpQueryCodes.ExecutionFailed, null, Elapsed(started)),
+                stage,
+                reference);
+        }
+        catch (Exception)
+        {
+            return new WorkingSetKernelEvidence(
+                CSharpQueryExecution.Failed(CSharpQueryCodes.ExecutionFailed, null, Elapsed(started)),
+                stage,
+                reference);
+        }
+        finally
+        {
+            context.Unload();
+        }
+    }
+
+    private static IEnumerable<WorkingSetHostVisit>? ProjectHost(Document document, IEnumerable<Element>? host)
+    {
+        if (host is null)
+        {
+            return null;
+        }
+
+        return host.Select(element =>
+        {
+            if (element is null)
+            {
+                return WorkingSetHostVisit.Null;
+            }
+
+            try
+            {
+                var valid = element.IsValidObject;
+                return new WorkingSetHostVisit(
+                    valid,
+                    valid ? element.UniqueId : null,
+                    valid && document.Equals(element.Document));
+            }
+            catch (Exception)
+            {
+                return WorkingSetHostVisit.Null;
+            }
+        });
+    }
+
+    private static IEnumerable<LinkedPairFacts>? ProjectLinked(
+        Document document,
+        IEnumerable<(RevitLinkInstance LinkInstance, Element Element)>? linked)
+    {
+        if (linked is null)
+        {
+            return null;
+        }
+
+        return linked.Select(pair =>
+        {
+            try
+            {
+                var instance = pair.LinkInstance;
+                var element = pair.Element;
+                var valid = instance is not null && element is not null && instance.IsValidObject && element.IsValidObject;
+                var inHost = valid && document.Equals(instance!.Document);
+                var linkDocument = inHost ? instance!.GetLinkDocument() : null;
+                var uniqueId = valid ? element!.UniqueId : null;
+                var inLinked = linkDocument is not null && linkDocument.Equals(element!.Document);
+                var kind = inLinked && !string.IsNullOrEmpty(uniqueId)
+                    ? RevitLinkedModelProbe.Classify(linkDocument, element!, uniqueId)
+                    : LinkedElementKind.NotFound;
+                return new LinkedPairFacts(valid, inHost, linkDocument is not null, inLinked, kind, instance?.UniqueId, uniqueId);
+            }
+            catch (Exception)
+            {
+                return new LinkedPairFacts(false, false, false, false, LinkedElementKind.NotFound, null, null);
+            }
+        });
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -220,6 +409,7 @@ internal static class CSharpQueryExecutionKernel
         Read,
         LinkedRead,
         Write,
+        WorkingSet,
     }
 
     private static MethodInfo ResolveEntry(Assembly assembly, EntryShape shape)
@@ -246,6 +436,7 @@ internal static class CSharpQueryExecutionKernel
             {
                 EntryShape.Write => IsWriteShape(parameters),
                 EntryShape.LinkedRead => IsLinkedReadShape(parameters),
+                EntryShape.WorkingSet => IsWorkingSetShape(parameters),
                 _ => IsReadShape(parameters),
             }))
         {
@@ -273,6 +464,23 @@ internal static class CSharpQueryExecutionKernel
             && parameters[2].ParameterType == typeof(Func<RevitLinkInstance, Element, string>)
             && parameters[2].Name == CompilerProtocol.LinkedElementRefIdentifier
             && parameters[3].ParameterType == typeof(Action);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool IsWorkingSetShape(ParameterInfo[] parameters)
+    {
+        return parameters.Length == 7
+            && parameters[0].ParameterType == typeof(Document)
+            && parameters[1].ParameterType == typeof(Func<Element, string>)
+            && parameters[2].ParameterType == typeof(Func<RevitLinkInstance, Element, string>)
+            && parameters[2].Name == CompilerProtocol.LinkedElementRefIdentifier
+            && parameters[3].ParameterType == typeof(IReadOnlyList<Element>)
+            && parameters[3].Name == CompilerProtocol.CapturedHostIdentifier
+            && parameters[4].ParameterType == typeof(IReadOnlyList<(RevitLinkInstance LinkInstance, Element Element)>)
+            && parameters[4].Name == CompilerProtocol.CapturedLinkedIdentifier
+            && parameters[5].ParameterType == typeof(Action<IEnumerable<Element>, IEnumerable<(RevitLinkInstance, Element)>>)
+            && parameters[5].Name == CompilerProtocol.CaptureMembersIdentifier
+            && parameters[6].ParameterType == typeof(Action);
     }
 
     private static bool IsWriteShape(ParameterInfo[] parameters)
@@ -306,6 +514,11 @@ internal static class CSharpQueryExecutionKernel
 
         return milliseconds >= int.MaxValue ? int.MaxValue : (int)milliseconds;
     }
+
+    internal readonly record struct WorkingSetKernelEvidence(
+        CSharpQueryExecution Execution,
+        WorkingSetCaptureStage Stage,
+        WeakReference? LoadContext);
 
     private sealed class CSharpQueryShapeException : Exception
     {
