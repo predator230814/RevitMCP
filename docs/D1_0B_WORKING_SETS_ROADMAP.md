@@ -129,7 +129,7 @@ Automated. No live Revit. No company model. No published identities.
 9. `revit_run_csharp_query` metadata remains `ReadOnly` true and `OpenWorld` false. The new tool's metadata is the four annotations in the contract. The Assistant descriptor carries `IdempotentHint`. The read policy still rejects the new tool. The dedicated admission accepts only the four explicit false hints and the exact arguments, and rejects a null `IdempotentHint`, a true `IdempotentHint`, and `revit_ui_interact`. Assistant New Chat drops only the Assistant token's sets.
 10. `Document.IsModifiable` true, a family document, and a `document_id` mismatch fail on the existing document-gate codes and publish nothing.
 
-Live Revit validation, when the Product Owner later asks for it, uses a disposable model. It records counts, match or mismatch of digests, error codes, and durations. It does not record document titles, paths, `element_ref` values, `linked_element_ref` values, or digest hex. It does not rerun the 2026-12-15 company-model procedure as the acceptance gate for this slice.
+Live Revit validation uses a disposable model. It records counts, match or mismatch of digests, error codes, and durations. It does not record document titles, paths, `element_ref` values, `linked_element_ref` values, or digest hex. It does not rerun the 2026-12-15 company-model procedure as the acceptance gate for this slice. The procedure is [D1_0B1_WORKING_SETS_LIVE_VALIDATION.md](D1_0B1_WORKING_SETS_LIVE_VALIDATION.md). It is prepared and has not been run. Dave's authorization is required before Revit 2026.5 is opened.
 
 ## Product Owner acceptance
 

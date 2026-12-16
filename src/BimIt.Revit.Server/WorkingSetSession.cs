@@ -15,7 +15,8 @@ internal sealed class WorkingSetSession : IHostedService
     private readonly ServerTimeouts _timeouts;
     private readonly SemaphoreSlim _mutex = new(1, 1);
     private readonly Dictionary<string, InstanceLease> _leases = new(StringComparer.Ordinal);
-    private bool _admissionClosed;
+    private volatile bool _admissionClosed;
+    private int _shutdownWaitEntries;
 
     public WorkingSetSession(IRevitInstanceDiscovery discovery, IBridgeClientFactory clients, ServerTimeouts timeouts)
     {
@@ -55,6 +56,11 @@ internal sealed class WorkingSetSession : IHostedService
             var token = await open(cancellationToken).ConfigureAwait(false);
             if (_admissionClosed)
             {
+                if (WorkingSetRegistryShape.IsSessionToken(token))
+                {
+                    await ReleaseUncachedTokenAsync(instanceId, token).ConfigureAwait(false);
+                }
+
                 return null;
             }
             if (!WorkingSetRegistryShape.IsSessionToken(token))
@@ -94,14 +100,17 @@ internal sealed class WorkingSetSession : IHostedService
         }
     }
 
+    internal int ShutdownWaitEntries => Volatile.Read(ref _shutdownWaitEntries);
+
     public async Task ReleaseAsync(CancellationToken cancellationToken)
     {
+        _admissionClosed = true;
+        Interlocked.Increment(ref _shutdownWaitEntries);
         try
         {
             await _mutex.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
-                _admissionClosed = true;
                 var discovered = await _discovery.DiscoverAsync(cancellationToken).ConfigureAwait(false);
                 foreach (var candidate in discovered)
                 {
@@ -119,27 +128,7 @@ internal sealed class WorkingSetSession : IHostedService
                     held.Token = null;
                     try
                     {
-                        await using var client = await _clients
-                            .ConnectAsync(candidate.Registration.PipeName, _timeouts.BootstrapTimeout, cancellationToken)
-                            .ConfigureAwait(false);
-                        var handshake = await client.HandshakeAsync(
-                            new BridgeHandshakeRequest
-                            {
-                                ExpectedInstanceId = candidate.Registration.InstanceId,
-                                SupportedProtocolVersions = BridgeProtocol.SupportedVersions,
-                                ClientName = "RevitMCP.Server",
-                                ClientVersion = "0.1.0"
-                            },
-                            cancellationToken).ConfigureAwait(false);
-                        if (!BridgeProtocol.SupportsWorkingSets(handshake.SelectedProtocolVersion))
-                        {
-                            continue;
-                        }
-
-                        await client.ReleaseWorkingSetsAsync(
-                            new ReleaseWorkingSetsRequest { SessionToken = token },
-                            _timeouts.CapabilityTimeout,
-                            cancellationToken).ConfigureAwait(false);
+                        await ReleaseTokenAsync(candidate.Registration, token, cancellationToken).ConfigureAwait(false);
                     }
                     catch (Exception)
                     {
@@ -155,6 +144,58 @@ internal sealed class WorkingSetSession : IHostedService
         catch (Exception)
         {
         }
+    }
+
+    private async Task ReleaseUncachedTokenAsync(string instanceId, string token)
+    {
+        try
+        {
+            var discovered = await _discovery.DiscoverAsync(CancellationToken.None).ConfigureAwait(false);
+            foreach (var candidate in discovered)
+            {
+                if (candidate.Registration is null
+                    || string.IsNullOrWhiteSpace(candidate.Registration.PipeName)
+                    || !string.Equals(candidate.Registration.InstanceId, instanceId, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                await ReleaseTokenAsync(candidate.Registration, token, CancellationToken.None).ConfigureAwait(false);
+                return;
+            }
+        }
+        catch (Exception)
+        {
+            // Best effort. The token is not cached, so this process does not use it.
+        }
+    }
+
+    private async Task ReleaseTokenAsync(
+        RevitInstanceRegistration registration,
+        string token,
+        CancellationToken cancellationToken)
+    {
+        await using var client = await _clients
+            .ConnectAsync(registration.PipeName, _timeouts.BootstrapTimeout, cancellationToken)
+            .ConfigureAwait(false);
+        var handshake = await client.HandshakeAsync(
+            new BridgeHandshakeRequest
+            {
+                ExpectedInstanceId = registration.InstanceId,
+                SupportedProtocolVersions = BridgeProtocol.SupportedVersions,
+                ClientName = "RevitMCP.Server",
+                ClientVersion = "0.1.0"
+            },
+            cancellationToken).ConfigureAwait(false);
+        if (!BridgeProtocol.SupportsWorkingSets(handshake.SelectedProtocolVersion))
+        {
+            return;
+        }
+
+        await client.ReleaseWorkingSetsAsync(
+            new ReleaseWorkingSetsRequest { SessionToken = token },
+            _timeouts.CapabilityTimeout,
+            cancellationToken).ConfigureAwait(false);
     }
 
     public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;

@@ -164,6 +164,51 @@ public sealed class WorkingSetSessionRoutingTests
         Assert.Equal(0, clients["pipe-b"].OpenWorkingSetSessionCalls);
     }
 
+    [Fact]
+    public async Task Cancelled_shutdown_during_an_admitted_open_does_not_keep_the_lease()
+    {
+        var discovery = new FakeDiscovery();
+        discovery.Instances.Add(Instance("instance-a", "pipe-a"));
+        var openEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var finishOpen = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new RecordingBridgeClient
+        {
+            Handshake = (_, _) => Task.FromResult(Handshake("instance-a")),
+            OpenWorkingSetSession = async _ =>
+            {
+                openEntered.TrySetResult();
+                await finishOpen.Task.ConfigureAwait(false);
+                return new OpenWorkingSetSessionResult { SessionToken = new string('a', 64) };
+            },
+            CaptureWorkingSet = (_, _, _) => Task.FromResult(Captured())
+        };
+        var factory = new RecordingBridgeClientFactory
+        {
+            Connect = (_, _, _) => Task.FromResult(client)
+        };
+        var session = new WorkingSetSession(discovery, factory, new ServerTimeouts());
+        var service = new CaptureWorkingSetApplicationService(discovery, factory, new ServerTimeouts(), session);
+
+        var capture = service.ExecuteAsync("instance-a", Request(), CancellationToken.None);
+        await openEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        using var shutdown = new CancellationTokenSource();
+        var stopping = session.StopAsync(shutdown.Token);
+        Assert.Equal(1, session.ShutdownWaitEntries);
+        shutdown.Cancel();
+        finishOpen.TrySetResult();
+
+        var result = await capture.WaitAsync(TimeSpan.FromSeconds(5));
+        await stopping.WaitAsync(TimeSpan.FromSeconds(5));
+        var again = await service.ExecuteAsync("instance-a", Request(), CancellationToken.None);
+
+        Assert.Equal(WorkingSetCodes.NotFound, result.ErrorCode);
+        Assert.Equal(WorkingSetCodes.NotFound, again.ErrorCode);
+        Assert.Equal(1, client.OpenWorkingSetSessionCalls);
+        Assert.Empty(client.CapturedSessionTokens);
+        Assert.Equal(new string('a', 64), client.ReleasedSessionTokens.Single());
+    }
+
     private static RecordingBridgeClient Client(Dictionary<string, RecordingBridgeClient> clients, string pipe)
     {
         if (clients.TryGetValue(pipe, out var existing))
