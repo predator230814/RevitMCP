@@ -471,6 +471,51 @@ public sealed class WorkingSetRegistryTests
         registry.Leave(admission.Flight);
     }
 
+    [Fact]
+    public void Drop_checks_owner_and_document_and_prevents_late_publication()
+    {
+        var registry = Create();
+        var owner = Token(registry, 1);
+        var source = registry.Finish(owner, "a", null, true, ["x"], []).WorkingSet!.SetId;
+        var derivative = registry.Finish(owner, "a", source, true, ["x"], []).WorkingSet!.SetId;
+        Assert.Equal(WorkingSetCodes.NotFound, registry.Drop(Token(registry, 2), "a", source));
+        Assert.Equal(WorkingSetCodes.DocumentMismatch, registry.Drop(owner, "b", source));
+        var flight = registry.Enter(owner, "a").Flight;
+        Assert.True(registry.Read(owner, "a", source).Found);
+        Assert.Equal(WorkingSetRegistry.Ok, registry.Drop(owner, "a", source));
+        Assert.Equal(WorkingSetCodes.NotFound, registry.Finish(owner, "a", source, true, ["x"], [], flight).Code);
+        Assert.Equal(WorkingSetCodes.NotFound, registry.Drop(owner, "a", source));
+        Assert.True(registry.Read(owner, "a", derivative).Found);
+        registry.Leave(flight);
+    }
+
+    [Fact]
+    public void Drop_suspended_set_frees_capacity_after_cancelled_close()
+    {
+        var registry = Create();
+        var owner = Token(registry, 1);
+        var ids = Enumerable.Range(0, WorkingSetRegistry.MaxSetsPerSessionDocument)
+            .Select(_ => registry.Finish(owner, "a", null, true, ["x"], []).WorkingSet!.SetId).ToArray();
+        var suspension = registry.Detach("a");
+        Assert.Equal(WorkingSetRegistry.Ok, registry.Drop(owner, "a", ids[0]));
+        registry.Restore(suspension);
+        Assert.False(registry.Read(owner, "a", ids[0]).Found);
+        Assert.True(registry.Read(owner, "a", ids[1]).Found);
+        Assert.True(registry.Finish(owner, "a", null, true, ["x"], []).Succeeded);
+    }
+
+    [Fact]
+    public void Expired_drop_reports_expiry_once()
+    {
+        var clock = new ManualClock();
+        var registry = Create(clock);
+        var owner = Token(registry, 1);
+        var id = registry.Finish(owner, "a", null, true, ["x"], []).WorkingSet!.SetId;
+        clock.Monotonic += WorkingSetRegistry.IdleLifetime;
+        Assert.Equal(WorkingSetCodes.Expired, registry.Drop(owner, "a", id));
+        Assert.Equal(WorkingSetCodes.NotFound, registry.Drop(owner, "a", id));
+    }
+
     private static WorkingSetRegistry Create(ManualClock? clock = null)
     {
         clock ??= new ManualClock();

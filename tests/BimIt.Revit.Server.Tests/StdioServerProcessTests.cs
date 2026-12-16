@@ -28,7 +28,7 @@ public sealed class StdioServerProcessTests
             }));
 
         var tools = await client.ListToolsAsync();
-        Assert.Equal(27, tools.Count);
+        Assert.Equal(28, tools.Count);
         Assert.Equal(
             new[]
             {
@@ -37,6 +37,7 @@ public sealed class StdioServerProcessTests
                 ApplyParameterUpdatesToolMetadata.Name,
                 CaptureWorkingSetToolMetadata.Name,
                 DescribeParametersToolMetadata.Name,
+                "revit_drop_working_set",
                 GetContextToolMetadata.Name,
                 GetElementsToolMetadata.Name,
                 GetMepDeviceTypesToolMetadata.Name,
@@ -69,6 +70,7 @@ public sealed class StdioServerProcessTests
                 "revit_apply_parameter_updates",
                 "revit_capture_working_set",
                 "revit_describe_parameters",
+                "revit_drop_working_set",
                 "revit_get_context",
                 "revit_get_elements",
                 "revit_get_mep_device_types",

@@ -924,6 +924,37 @@ public sealed class NamedPipeBridgeClient : IRevitBridgeClient
             .ConfigureAwait(false);
     }
 
+    public async Task<DropWorkingSetResult> DropWorkingSetAsync(
+        DropWorkingSetRequest request,
+        TimeSpan timeout,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (timeout <= TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(timeout), "A positive capability timeout is required.");
+        }
+
+        return await InvokeCapabilityAsync<DropWorkingSetResult>(
+                "revit.drop_working_set",
+                request,
+                timeout,
+                cancellationToken,
+                EnsureWorkingSetDropAllowed,
+                "The working set drop timed out.",
+                "The working set could not be dropped.")
+            .ConfigureAwait(false);
+    }
+
+    private void EnsureWorkingSetDropAllowed()
+    {
+        EnsureCapabilityReady();
+        if (_selectedProtocolVersion is not int version || !BridgeProtocol.SupportsWorkingSetDrop(version))
+        {
+            throw new BridgeException(BridgeErrorCodes.ProtocolIncompatible, "revit.drop_working_set requires bridge protocol 35.");
+        }
+    }
+
     public async Task<bool> ReleaseWorkingSetsAsync(
         ReleaseWorkingSetsRequest request,
         TimeSpan timeout,

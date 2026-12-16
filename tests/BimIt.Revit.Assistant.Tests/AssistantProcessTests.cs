@@ -26,7 +26,7 @@ public sealed class AssistantProcessTests
         var status = AssistantIpc.Parse(await AssistantPipeFrames.ReadAsync(client, timeout.Token));
         Assert.True(status.Accepted);
         Assert.Equal("ready", status.Message!.McpState);
-        Assert.Equal(27,status.Message.ToolCount);
+        Assert.Equal(28, status.Message.ToolCount);
         Assert.Contains("revit_get_context", status.Message.ToolNames!);
         Assert.Contains("revit_get_warnings", status.Message.ToolNames!);
         Assert.Contains("revit_query_elements", status.Message.ToolNames!);
@@ -39,7 +39,7 @@ public sealed class AssistantProcessTests
         Assert.Contains("revit_run_csharp_query", status.Message.ToolNames!);
         Assert.Contains("revit_capture_working_set", status.Message.ToolNames!);
         Assert.Contains("revit_ui_interact", status.Message.ToolNames!);
-        Assert.Equal(27,status.Message.ToolNames!.Count);
+        Assert.Equal(28, status.Message.ToolNames!.Count);
         Assert.DoesNotContain(status.Message.ToolNames!, name => name.Contains("approve", StringComparison.OrdinalIgnoreCase));
         Assert.Equal("ready", status.Message.AssistantState);
         Assert.Contains(status.Message.ProviderState, new[] { "starting", "ready", "unavailable" });
@@ -88,7 +88,7 @@ public sealed class AssistantProcessTests
         await using var session = new McpAssistantToolSession(server);
         var readiness = await session.InitializeAsync(CancellationToken.None);
         Assert.True(readiness.Ready);
-        Assert.Equal(27,readiness.ToolCount);
+        Assert.Equal(28, readiness.ToolCount);
 
         foreach (var denied in new[]
         {

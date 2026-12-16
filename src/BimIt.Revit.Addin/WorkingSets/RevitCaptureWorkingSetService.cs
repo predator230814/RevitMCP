@@ -14,7 +14,7 @@ namespace BimIt.Revit.Addin.WorkingSets;
 /// <summary>
 /// D.1.0b.1 capture and reuse. Does not read or write the selection and does not open a transaction.
 /// </summary>
-internal sealed class RevitCaptureWorkingSetService : IRevitCaptureWorkingSetService
+internal sealed class RevitCaptureWorkingSetService : IRevitCaptureWorkingSetService, IRevitDropWorkingSetService
 {
     private readonly CSharpQueryEnablementStore _enablement;
     private readonly CSharpQueryCompilationService _compiler;
@@ -39,6 +39,22 @@ internal sealed class RevitCaptureWorkingSetService : IRevitCaptureWorkingSetSer
         _dispatcher = dispatcher;
         _identity = identity;
         _registry = registry;
+    }
+
+    public Task<DropWorkingSetResult> DropWorkingSetAsync(DropWorkingSetRequest request, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (request.ExtensionData is { Count: > 0 })
+        {
+            throw Reject(WorkingSetCodes.NotFound, null, null);
+        }
+
+        var code = _registry.Drop(request.SessionToken, request.DocumentId, request.SetId);
+        if (code != WorkingSetRegistry.Ok)
+        {
+            throw Reject(code, null, null);
+        }
+        return Task.FromResult(new DropWorkingSetResult { Dropped = true });
     }
 
     public Task<OpenWorkingSetSessionResult> OpenWorkingSetSessionAsync(

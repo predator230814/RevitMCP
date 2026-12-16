@@ -1202,6 +1202,42 @@ internal sealed class StreamJsonRpcBridgeAdapter
         }
     }
 
+    [JsonRpcMethod("revit.drop_working_set")]
+    public async Task<DropWorkingSetResult> DropWorkingSetAsync(DropWorkingSetRequest request, CancellationToken cancellationToken)
+    {
+        EnsureCapabilityAllowed(
+            BridgeProtocol.SupportsWorkingSetDrop,
+            "revit.drop_working_set requires bridge protocol 35.");
+        if (_captureWorkingSet is not IRevitDropWorkingSetService dropService)
+        {
+            throw StreamJsonRpcExceptionMapper.ToLocalRpc(
+                new BridgeException(
+                    BridgeErrorCodes.ProtocolIncompatible,
+                    "revit.drop_working_set requires bridge protocol 35."));
+        }
+
+        try
+        {
+            ArgumentNullException.ThrowIfNull(request);
+            return await dropService.DropWorkingSetAsync(request, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (BridgeException exception)
+        {
+            throw StreamJsonRpcExceptionMapper.ToLocalRpc(exception);
+        }
+        catch (Exception)
+        {
+            throw StreamJsonRpcExceptionMapper.ToLocalRpc(
+                new BridgeException(
+                    CapabilityErrorCodes.ExecutionFailed,
+                    "The working set could not be dropped."));
+        }
+    }
+
     [JsonRpcMethod("revit.release_working_sets")]
     public async Task<bool> ReleaseWorkingSetsAsync(ReleaseWorkingSetsRequest request, CancellationToken cancellationToken)
     {

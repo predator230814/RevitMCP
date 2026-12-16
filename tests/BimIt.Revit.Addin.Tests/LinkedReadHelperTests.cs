@@ -119,7 +119,7 @@ public sealed class LinkedReadHelperTests
     [InlineData(32, 6)]
     [InlineData(33, 6)]
     [InlineData(34, 6)]
-    [InlineData(35, 3)]
+    [InlineData(36, 3)]
     [InlineData(0, 3)]
     public void The_negotiated_version_alone_selects_the_read_policy(int negotiated, int expected)
     {

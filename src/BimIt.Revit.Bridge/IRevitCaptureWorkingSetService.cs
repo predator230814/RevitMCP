@@ -16,3 +16,8 @@ public interface IRevitCaptureWorkingSetService
         ReleaseWorkingSetsRequest request,
         CancellationToken cancellationToken);
 }
+
+public interface IRevitDropWorkingSetService
+{
+    Task<DropWorkingSetResult> DropWorkingSetAsync(DropWorkingSetRequest request, CancellationToken cancellationToken);
+}

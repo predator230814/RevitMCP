@@ -4,13 +4,13 @@ using BimIt.Revit.Contracts;
 
 namespace BimIt.Revit.Server;
 
-internal sealed class CaptureWorkingSetOutcome
+internal sealed class WorkingSetOutcome<T> where T : class
 {
-    private CaptureWorkingSetOutcome()
+    private WorkingSetOutcome()
     {
     }
 
-    public CaptureWorkingSetResult? Result { get; private init; }
+    public T? Result { get; private init; }
 
     public string? ErrorCode { get; private init; }
 
@@ -22,13 +22,13 @@ internal sealed class CaptureWorkingSetOutcome
 
     public bool IsSuccess => Result is not null;
 
-    public static CaptureWorkingSetOutcome Success(CaptureWorkingSetResult result)
+    public static WorkingSetOutcome<T> Success(T result)
     {
         ArgumentNullException.ThrowIfNull(result);
-        return new CaptureWorkingSetOutcome { Result = result };
+        return new WorkingSetOutcome<T> { Result = result };
     }
 
-    public static CaptureWorkingSetOutcome Failure(
+    public static WorkingSetOutcome<T> Failure(
         string errorCode,
         string errorMessage,
         IReadOnlyList<InstanceCandidate>? candidates = null,
@@ -36,7 +36,7 @@ internal sealed class CaptureWorkingSetOutcome
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(errorCode);
         ArgumentException.ThrowIfNullOrWhiteSpace(errorMessage);
-        return new CaptureWorkingSetOutcome
+        return new WorkingSetOutcome<T>
         {
             ErrorCode = errorCode,
             ErrorMessage = errorMessage,
@@ -93,17 +93,34 @@ internal sealed class CaptureWorkingSetApplicationService
         _session = session;
     }
 
-    public async Task<CaptureWorkingSetOutcome> ExecuteAsync(
-        string? instanceId,
-        CaptureWorkingSetRequest request,
-        CancellationToken cancellationToken)
+    public Task<WorkingSetOutcome<CaptureWorkingSetResult>> ExecuteAsync(
+        string? instanceId, CaptureWorkingSetRequest request, CancellationToken cancellationToken) =>
+        ExecuteAsync(instanceId, false, (client, token) => client.CaptureWorkingSetAsync(
+            new CaptureWorkingSetRequest
+            {
+                DocumentId = request.DocumentId,
+                Source = request.Source,
+                SourceSetId = request.SourceSetId,
+                SessionToken = token
+            }, _timeouts.RunCSharpQueryTimeout, cancellationToken), cancellationToken);
+
+    public Task<WorkingSetOutcome<DropWorkingSetResult>> DropAsync(
+        string? instanceId, string documentId, string setId, CancellationToken cancellationToken) =>
+        ExecuteAsync(instanceId, true, (client, token) => client.DropWorkingSetAsync(
+            new DropWorkingSetRequest { DocumentId = documentId, SetId = setId, SessionToken = token },
+            _timeouts.CapabilityTimeout, cancellationToken), cancellationToken);
+
+    private async Task<WorkingSetOutcome<T>> ExecuteAsync<T>(
+        string? instanceId, bool drop, Func<IRevitBridgeClient, string, Task<T>> invoke,
+        CancellationToken cancellationToken) where T : class
     {
-        ArgumentNullException.ThrowIfNull(request);
         var discovered = await _discovery.DiscoverAsync(cancellationToken).ConfigureAwait(false);
-        var resolution = InstanceTargetResolver.ResolveForRunCSharpQuery(discovered, instanceId);
+        var resolution = drop
+            ? InstanceTargetResolver.ResolveForDropWorkingSet(discovered, instanceId)
+            : InstanceTargetResolver.ResolveForRunCSharpQuery(discovered, instanceId);
         if (resolution.Target is null)
         {
-            return CaptureWorkingSetOutcome.Failure(resolution.ErrorCode!, resolution.ErrorMessage!, resolution.Candidates);
+            return WorkingSetOutcome<T>.Failure(resolution.ErrorCode!, resolution.ErrorMessage!, resolution.Candidates);
         }
 
         var registration = resolution.Target.Registration!;
@@ -124,15 +141,17 @@ internal sealed class CaptureWorkingSetApplicationService
                 .ConfigureAwait(false);
             if (!string.Equals(handshake.InstanceId, registration.InstanceId, StringComparison.Ordinal))
             {
-                return CaptureWorkingSetOutcome.Failure(McpToolErrorCodes.InstanceUnavailable, ToolErrorMessages.InstanceUnavailable);
+                return WorkingSetOutcome<T>.Failure(McpToolErrorCodes.InstanceUnavailable, ToolErrorMessages.InstanceUnavailable);
             }
 
-            if (!BridgeProtocol.SupportsWorkingSets(handshake.SelectedProtocolVersion))
+            if (!(drop ? BridgeProtocol.SupportsWorkingSetDrop(handshake.SelectedProtocolVersion)
+                : BridgeProtocol.SupportsWorkingSets(handshake.SelectedProtocolVersion)))
             {
-                return CaptureWorkingSetOutcome.Failure(BridgeErrorCodes.ProtocolIncompatible, ProtocolIncompatibleMessage);
+                return WorkingSetOutcome<T>.Failure(BridgeErrorCodes.ProtocolIncompatible, drop ? "Drop requires bridge protocol 35." : ProtocolIncompatibleMessage);
             }
 
-            var token = await _session.LeaseForAsync(
+            var token = drop ? await _session.ExistingLeaseAsync(registration.InstanceId, cancellationToken).ConfigureAwait(false)
+                : await _session.LeaseForAsync(
                 registration.InstanceId,
                 async openCancellation =>
                 {
@@ -144,27 +163,18 @@ internal sealed class CaptureWorkingSetApplicationService
                 cancellationToken).ConfigureAwait(false);
             if (token is null)
             {
-                return CaptureWorkingSetOutcome.Failure(WorkingSetCodes.NotFound, WorkingSetCodes.NotFoundMessage);
+                return WorkingSetOutcome<T>.Failure(WorkingSetCodes.NotFound, WorkingSetCodes.NotFoundMessage);
             }
 
-            var bridgeRequest = new CaptureWorkingSetRequest
-            {
-                DocumentId = request.DocumentId,
-                Source = request.Source,
-                SourceSetId = request.SourceSetId,
-                SessionToken = token
-            };
             try
             {
-                var result = await client
-                    .CaptureWorkingSetAsync(bridgeRequest, _timeouts.RunCSharpQueryTimeout, cancellationToken)
-                    .ConfigureAwait(false);
-                return CaptureWorkingSetOutcome.Success(result);
+                var result = await invoke(client, token).ConfigureAwait(false);
+                return WorkingSetOutcome<T>.Success(result);
             }
             catch (BridgeException exception) when (exception.ErrorCode == WorkingSetCodes.SessionEnded)
             {
                 await _session.NoteEndedAsync(registration.InstanceId, token, cancellationToken).ConfigureAwait(false);
-                return CaptureWorkingSetOutcome.Failure(WorkingSetCodes.NotFound, WorkingSetCodes.NotFoundMessage);
+                return WorkingSetOutcome<T>.Failure(WorkingSetCodes.NotFound, WorkingSetCodes.NotFoundMessage);
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -176,11 +186,11 @@ internal sealed class CaptureWorkingSetApplicationService
             var details = exception.ErrorCode.StartsWith("WORKING_SET_", StringComparison.Ordinal)
                 ? WorkingSetSession.SanitizeDetails(exception.Details)
                 : RunCSharpQueryErrorDetailsSanitizer.Sanitize(exception.Details);
-            return CaptureWorkingSetOutcome.Failure(exception.ErrorCode, exception.Message, details: details);
+            return WorkingSetOutcome<T>.Failure(exception.ErrorCode, exception.Message, details: details);
         }
         catch (Exception exception) when (exception is BridgeException or IOException or TimeoutException or OperationCanceledException)
         {
-            return CaptureWorkingSetOutcome.Failure(McpToolErrorCodes.InstanceUnavailable, ToolErrorMessages.InstanceUnavailable);
+            return WorkingSetOutcome<T>.Failure(McpToolErrorCodes.InstanceUnavailable, ToolErrorMessages.InstanceUnavailable);
         }
     }
 }

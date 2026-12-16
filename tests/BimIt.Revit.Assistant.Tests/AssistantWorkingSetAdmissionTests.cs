@@ -8,6 +8,18 @@ namespace BimIt.Revit.Assistant.Tests;
 public sealed class AssistantWorkingSetAdmissionTests
 {
     [Fact]
+    public void Drop_requires_the_published_schema_and_explicit_hints()
+    {
+        var published = ServerToolMetadata.Get("revit_drop_working_set");
+        Assert.True(AssistantWorkingSetPolicy.TryCreate(published, out var tool, out var reason), reason);
+        Assert.Equal(new[] { "set_id" }, tool!.Properties);
+        Assert.False(AssistantWorkingSetPolicy.TryCreate(published with { DestructiveHint = false }, out _, out _));
+        Assert.False(AssistantWorkingSetPolicy.TryCreate(published with { IdempotentHint = null }, out _, out _));
+        Assert.False(AssistantWorkingSetPolicy.TryCreate(published with { InputSchema = ServerToolMetadata.Get("revit_capture_working_set").InputSchema }, out _, out _));
+        Assert.False(AssistantReadToolPolicy.TryCreate(published, out _, out _));
+    }
+
+    [Fact]
     public void Only_the_four_explicit_false_hints_and_the_exact_arguments_are_admitted()
     {
         var published = ServerToolMetadata.Get("revit_capture_working_set");
