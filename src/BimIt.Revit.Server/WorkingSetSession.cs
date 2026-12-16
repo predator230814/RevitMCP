@@ -15,6 +15,7 @@ internal sealed class WorkingSetSession : IHostedService
     private readonly ServerTimeouts _timeouts;
     private readonly SemaphoreSlim _mutex = new(1, 1);
     private readonly Dictionary<string, InstanceLease> _leases = new(StringComparer.Ordinal);
+    private bool _admissionClosed;
 
     public WorkingSetSession(IRevitInstanceDiscovery discovery, IBridgeClientFactory clients, ServerTimeouts timeouts)
     {
@@ -33,6 +34,11 @@ internal sealed class WorkingSetSession : IHostedService
         await _mutex.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            if (_admissionClosed)
+            {
+                return null;
+            }
+
             if (_leases.TryGetValue(instanceId, out var held))
             {
                 if (held.Revoked)
@@ -47,6 +53,10 @@ internal sealed class WorkingSetSession : IHostedService
             }
 
             var token = await open(cancellationToken).ConfigureAwait(false);
+            if (_admissionClosed)
+            {
+                return null;
+            }
             if (!WorkingSetRegistryShape.IsSessionToken(token))
             {
                 return null;
@@ -66,12 +76,14 @@ internal sealed class WorkingSetSession : IHostedService
         }
     }
 
-    public async Task NoteEndedAsync(string instanceId, CancellationToken cancellationToken)
+    public async Task NoteEndedAsync(string instanceId, string failedToken, CancellationToken cancellationToken)
     {
         await _mutex.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (_leases.TryGetValue(instanceId, out var held) && !held.Revoked)
+            if (_leases.TryGetValue(instanceId, out var held)
+                && !held.Revoked
+                && string.Equals(held.Token, failedToken, StringComparison.Ordinal))
             {
                 held.Token = null;
             }
@@ -89,6 +101,7 @@ internal sealed class WorkingSetSession : IHostedService
             await _mutex.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
+                _admissionClosed = true;
                 var discovered = await _discovery.DiscoverAsync(cancellationToken).ConfigureAwait(false);
                 foreach (var candidate in discovered)
                 {

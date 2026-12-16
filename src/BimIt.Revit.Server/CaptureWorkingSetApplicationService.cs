@@ -163,7 +163,7 @@ internal sealed class CaptureWorkingSetApplicationService
             }
             catch (BridgeException exception) when (exception.ErrorCode == WorkingSetCodes.SessionEnded)
             {
-                await _session.NoteEndedAsync(registration.InstanceId, cancellationToken).ConfigureAwait(false);
+                await _session.NoteEndedAsync(registration.InstanceId, token, cancellationToken).ConfigureAwait(false);
                 return CaptureWorkingSetOutcome.Failure(WorkingSetCodes.NotFound, WorkingSetCodes.NotFoundMessage);
             }
         }

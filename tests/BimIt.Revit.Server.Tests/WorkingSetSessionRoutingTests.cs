@@ -91,6 +91,79 @@ public sealed class WorkingSetSessionRoutingTests
         Assert.Equal(new string('c', 64), client.ReleasedSessionTokens.Single());
     }
 
+    [Fact]
+    public async Task A_late_failure_for_an_old_lease_does_not_drop_its_replacement()
+    {
+        var discovery = new FakeDiscovery();
+        discovery.Instances.Add(Instance("instance-a", "pipe-a"));
+        var opens = 0;
+        var client = new RecordingBridgeClient
+        {
+            Handshake = (_, _) => Task.FromResult(Handshake("instance-a")),
+            OpenWorkingSetSession = _ =>
+            {
+                opens++;
+                return Task.FromResult(new OpenWorkingSetSessionResult
+                {
+                    SessionToken = opens == 1 ? new string('a', 64) : new string('c', 64)
+                });
+            },
+            CaptureWorkingSet = (request, _, _) => request.SessionToken == new string('a', 64)
+                ? throw new BridgeException(WorkingSetCodes.SessionEnded, WorkingSetCodes.NotFoundMessage)
+                : Task.FromResult(Captured())
+        };
+        var factory = new RecordingBridgeClientFactory
+        {
+            Connect = (_, _, _) => Task.FromResult(client)
+        };
+        var session = new WorkingSetSession(discovery, factory, new ServerTimeouts());
+        var service = new CaptureWorkingSetApplicationService(discovery, factory, new ServerTimeouts(), session);
+
+        var ended = await service.ExecuteAsync("instance-a", Request(), CancellationToken.None);
+        var replacement = await service.ExecuteAsync("instance-a", Request(), CancellationToken.None);
+        await session.NoteEndedAsync("instance-a", new string('a', 64), CancellationToken.None);
+        var afterLateFailure = await service.ExecuteAsync("instance-a", Request(), CancellationToken.None);
+
+        Assert.Equal(WorkingSetCodes.NotFound, ended.ErrorCode);
+        Assert.True(replacement.IsSuccess);
+        Assert.True(afterLateFailure.IsSuccess);
+        Assert.Equal(2, client.OpenWorkingSetSessionCalls);
+        Assert.Equal(new[] { new string('a', 64), new string('c', 64), new string('c', 64) }, client.CapturedSessionTokens);
+    }
+
+    [Fact]
+    public async Task Shutdown_admits_no_new_lease()
+    {
+        var discovery = new FakeDiscovery();
+        discovery.Instances.Add(Instance("instance-a", "pipe-a"));
+        discovery.Instances.Add(Instance("instance-b", "pipe-b"));
+        var clients = new Dictionary<string, RecordingBridgeClient>(StringComparer.Ordinal);
+        var factory = new RecordingBridgeClientFactory
+        {
+            Connect = (pipe, _, _) => Task.FromResult(Client(clients, pipe))
+        };
+        var session = new WorkingSetSession(discovery, factory, new ServerTimeouts());
+        var service = new CaptureWorkingSetApplicationService(discovery, factory, new ServerTimeouts(), session);
+
+        await session.StopAsync(CancellationToken.None);
+        var blocked = await service.ExecuteAsync("instance-a", Request(), CancellationToken.None);
+
+        Assert.Equal(WorkingSetCodes.NotFound, blocked.ErrorCode);
+        Assert.Equal(0, clients["pipe-a"].OpenWorkingSetSessionCalls);
+
+        var held = new WorkingSetSession(discovery, factory, new ServerTimeouts());
+        var heldService = new CaptureWorkingSetApplicationService(discovery, factory, new ServerTimeouts(), held);
+        Assert.True((await heldService.ExecuteAsync("instance-a", Request(), CancellationToken.None)).IsSuccess);
+        await held.StopAsync(CancellationToken.None);
+        var sameInstance = await heldService.ExecuteAsync("instance-a", Request(), CancellationToken.None);
+        var otherInstance = await heldService.ExecuteAsync("instance-b", Request(), CancellationToken.None);
+
+        Assert.Equal(WorkingSetCodes.NotFound, sameInstance.ErrorCode);
+        Assert.Equal(WorkingSetCodes.NotFound, otherInstance.ErrorCode);
+        Assert.Equal(1, clients["pipe-a"].OpenWorkingSetSessionCalls);
+        Assert.Equal(0, clients["pipe-b"].OpenWorkingSetSessionCalls);
+    }
+
     private static RecordingBridgeClient Client(Dictionary<string, RecordingBridgeClient> clients, string pipe)
     {
         if (clients.TryGetValue(pipe, out var existing))
