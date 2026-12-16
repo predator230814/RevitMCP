@@ -1,11 +1,39 @@
 # D.1.0b.1 working-set live validation
 
-- Status: **Prepared. Not run.**
+- Status: **Live checks complete on Revit 2026.5. Final Tech Lead review pending.**
 - Slice: D.1.0b.1 capture and reuse. [ADR-0038](adr/ADR-0038-temporary-working-sets.md). [SERVER-0017](server/SERVER-0017-stdio-capture-working-set-tool.md).
 - Target: Revit 2026.5. Record the build string Revit shows. Do not copy a build number from an older record.
 - Pull request: https://github.com/predator230814/RevitMCP/pull/158 (draft). Do not merge from this procedure.
 
-Do not open Revit until Dave, the Product Owner, authorizes this session. This file is the procedure. It is not a pass record. Automated tests do not open Revit.
+Dave authorizes live sessions and fixture creation. Automated tests run outside Revit.
+
+## Accepted disposable-model results
+
+Revit 2026.5 build 26.5.10.38, revision `9a0b34b`. The Tech Lead accepted the [sanitized session record on PR 158](https://github.com/predator230814/RevitMCP/pull/158#issuecomment-7777836033).
+
+| Check | Observed result |
+| --- | --- |
+| Host capture and reuse | 1,496 host members, independent digest match, 55 ms capture. Reuse returned the original count and digest in 16 ms and renewed expiry. |
+| Filtered derivative | 733 members, independent digest match. The original remained readable with its initial count and digest. |
+| Large linked capture | 1,938 members from one placement, 107 ms, independent digest match. A linked-only identity used in a host lookup returned `WORKING_SET_MEMBER_REJECTED`. The existing set retained its count and digest. |
+| Isolation and New Chat | A second server received `WORKING_SET_NOT_FOUND`. After New Chat, a successful document-bound selection read established context, the old Assistant set returned `WORKING_SET_NOT_FOUND`, and a fresh capture succeeded. The external client retained access to its original set. |
+| Model and selection | Native and MCP selection were empty before and after. Both interfaces reported the model already modified at the start and still modified at the end. |
+| Document close | The owner read 1,496 immediately before close. The same request after close returned `CSHARP_QUERY_DOCUMENT_NOT_READY` with no count. This demonstrates live loss of access at the document gate. The automated [registry close test](../tests/BimIt.Revit.Addin.Tests/WorkingSetRegistryTests.cs) separately checks that after `Forget`, even a later restore leaves the removed set unfindable. |
+
+## Final two-placement and clean-host results
+
+The operator saved a disposable copy of the existing test host with two placements of one loaded link before starting read-only validation. pyRevit independently identified both placements and verified that the same wall resolved in each. Two separate policy 6 reads issued opaque references for those native pairs. The occurrence handles differed and both member identities matched the native wall. The local baseline used the ordinal sort, newline join and UTF-8 SHA-256 described below. It was computed before capture.
+
+| Observation | Before capture | After capture | After reuse |
+| --- | --- | --- | --- |
+| Host / linked membership | Expected 0 / 2 | 0 / 2, digest match | 0 / 2, digest match |
+| Native selected element IDs / references | 0 / 0 | 0 / 0 | 0 / 0 |
+| MCP selection | Empty | Empty | Empty |
+| Native `Document.IsModified` / MCP `is_modified` | false / false | false / false | false / false |
+
+Capture took 16 ms under policy 8. Reuse took 17 ms and verified both original occurrence/wall pairs directly in the bound snapshot. The [final PR record](https://github.com/predator230814/RevitMCP/pull/158#issuecomment-7782802729) contains the sanitized results.
+
+## Fixture for a repeat run
 
 Acceptance uses a disposable model. Do not use the company model, and do not rerun the 2026-12-15 company-model procedure as this gate. The disposable model needs one host category with more than 50 elements and at most 10,000, and one loaded link that contains elements. When that link is placed twice, use those two instances for the linked-identity check. If the disposable model has no loaded link, linked capture stays blocked and the session is not acceptance.
 
@@ -81,7 +109,7 @@ Record every tool call: the tool name, `duration_ms` and `result_characters` whe
 
 6. **Client isolation.** A second stdio server process, pointed at the same Revit instance, cannot read the first process's set. The error code is `WORKING_SET_NOT_FOUND`. The first process still reads its own set, and the member count is unchanged.
 
-7. **Assistant New Chat.** From BIM-IT Assistant, capture a set and record the member count. New Chat. The previous set is not readable. The error code is `WORKING_SET_NOT_FOUND`. A capture in the new chat succeeds with its own count. A set owned by the other stdio process is still readable by that process.
+7. **Assistant New Chat.** From BIM-IT Assistant, capture a set, retain its ID locally and verify reuse. Start New Chat and establish the same document with a successful document-bound read such as `revit_get_selection`. Retry that exact set ID and verify `WORKING_SET_NOT_FOUND`. Context lookup alone can leave the conversation unbound and return `no_source_document` before registry access. A capture in the new chat succeeds with its own count. A set owned by the other stdio process is still readable by that process.
 
 8. **Document-close cleanup.** Close the disposable document successfully. A later call does not return the previous member count for that document. Record the error code. Do not record the document id. Reopening a model is a different document for this check.
 

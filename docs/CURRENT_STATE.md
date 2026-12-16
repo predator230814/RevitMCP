@@ -1,6 +1,10 @@
 # BIM-IT Revit MCP Current State
 
-_Last updated: 2026-12-15_
+_Last updated: 2026-12-16_
+
+## Working Sets live validation (2026-12-16)
+
+The Tech Lead accepted the first disposable-model results for D.1.0b.1 on `9a0b34b`. Host, filtered and linked memberships matched independent digests. The final session captured the same linked wall from two placements, then resolved both pairs on reuse. Native and MCP checks found the host clean and its selection empty before capture, after capture and after reuse. Live checks are complete and ready for final Tech Lead review. See the [live validation record](D1_0B1_WORKING_SETS_LIVE_VALIDATION.md) for the measurements and the scope of document-close evidence.
 
 ## Read this first (2026-12-15)
 
