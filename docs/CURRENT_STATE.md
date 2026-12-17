@@ -6,7 +6,7 @@ _Last updated: 2026-12-17_
 
 The Product Owner and Tech Lead accepted D.1.0 and the first natural-language functional test. The [Block D query review](BLOCK_D_QUERY_PERFORMANCE.md) and the [Working Sets slices](D1_0B_WORKING_SETS_ROADMAP.md) are closed. The compiled host-inventory operation remains a candidate.
 
-In the functional test, the agent identified walls in a linked architectural model and found conflicting fire-rating parameters. It used the context of the request to filter the walls and successfully selected the matching linked walls in Revit. Working Sets were available. The workflow did not need or exercise them. Only the UI selection changed. No Revit document was modified.
+In the functional test, the agent identified walls in a linked architectural model, filtered them using the request context and successfully selected the matching walls in Revit. After the initial selection, it discovered an alternate fire-rating parameter that conflicted with the first. The test did not establish which parameter was authoritative. Working Sets were available. The workflow did not need or exercise them. Only the UI selection changed. No Revit document was modified.
 
 The next proposed work is the [D.1.1 general BIM standards roadmap](D1_1_GENERAL_BIM_STANDARDS_ROADMAP.md).
 
