@@ -444,7 +444,9 @@ public sealed class NamedPipeBridgeHost : IAsyncDisposable
             && readOperations is not null;
         if (fullPrefix && runCSharpQuery is not null && generatedCSharpWrite is not null && uiInteract is not null && captureWorkingSet is not null)
         {
-            versions = BridgeProtocol.WorkingSetsVersions;
+            versions = captureWorkingSet is IRevitDropWorkingSetService
+                ? BridgeProtocol.SupportedVersions
+                : BridgeProtocol.WorkingSetsVersions;
         }
         else if (fullPrefix && runCSharpQuery is not null && generatedCSharpWrite is not null && uiInteract is not null)
         {

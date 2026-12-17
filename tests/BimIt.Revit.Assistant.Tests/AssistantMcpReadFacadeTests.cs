@@ -27,7 +27,7 @@ public sealed class AssistantMcpReadFacadeTests
     public void Every_current_server_read_is_discovered_from_metadata_and_no_write_is()
     {
         var descriptors = ServerToolMetadata.Descriptors;
-        Assert.Equal(27, descriptors.Count);
+        Assert.Equal(28, descriptors.Count);
         var facade = Facade(new ScriptedSession(), descriptors);
 
         Assert.Equal(AssistantAgentTests.ExpectedGenericReads, facade.Tools.Select(tool => tool.Name).ToArray());
@@ -53,7 +53,7 @@ public sealed class AssistantMcpReadFacadeTests
         Assert.Equal(
             serverReads.Where(name => !BimItAgentReadTools.DeniedTools.Contains(name, StringComparer.Ordinal) && !AssistantAgentTests.ExpectedGeneratedCSharpWrites.Contains(name)).ToArray(),
             facade.Tools.Select(tool => tool.Name).ToArray());
-        Assert.Equal(11, facade.Rejected.Count);
+        Assert.Equal(12, facade.Rejected.Count);
         Assert.Contains(facade.Rejected, item => item.StartsWith("revit_capture_working_set:", StringComparison.Ordinal));
         Assert.Contains(facade.Rejected, item => item.StartsWith("revit_preview_csharp_write:", StringComparison.Ordinal));
         Assert.Contains(facade.Rejected, item => item.StartsWith("revit_apply_csharp_write:", StringComparison.Ordinal));

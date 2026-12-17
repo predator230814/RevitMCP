@@ -163,7 +163,7 @@ internal static class GitHubCopilotSessionBlueprint
                 && tool is not CopilotUiInteractionFunction
                 && tool is not CopilotWorkingSetFunction)
             || tools.OfType<CopilotUiInteractionFunction>().Any(tool => tool.Name != AssistantUiInteractionPolicy.Name)
-            || tools.OfType<CopilotWorkingSetFunction>().Any(tool => tool.Name != AssistantWorkingSetPolicy.Name))
+            || tools.OfType<CopilotWorkingSetFunction>().Any(tool => tool.Name is not (AssistantWorkingSetPolicy.Name or AssistantWorkingSetPolicy.DropName)))
         {
             throw new ArgumentException(
                 "The Copilot session can expose only trusted generic Revit MCP reads, the experimental C# generated C# write, revit_ui_interact, bimit_propose_mep_device_placements, bimit_propose_room_pattern, and bimit_read_skill.",

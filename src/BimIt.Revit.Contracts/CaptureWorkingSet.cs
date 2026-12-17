@@ -168,3 +168,24 @@ public sealed class WorkingSetFailureDetails
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? FailingCount { get; init; }
 }
+
+public sealed class DropWorkingSetRequest
+{
+    [JsonPropertyName("document_id")]
+    public required string DocumentId { get; init; }
+
+    [JsonPropertyName("set_id")]
+    public required string SetId { get; init; }
+
+    [JsonPropertyName("session_token")]
+    public required string SessionToken { get; init; }
+
+    [JsonExtensionData]
+    public IDictionary<string, JsonElement>? ExtensionData { get; init; }
+}
+
+public sealed class DropWorkingSetResult
+{
+    [JsonPropertyName("dropped")]
+    public required bool Dropped { get; init; }
+}

@@ -5,12 +5,13 @@ using BimIt.Revit.Contracts;
 namespace BimIt.Revit.Assistant;
 
 /// <summary>
-/// Dedicated admission for <c>revit_capture_working_set</c>. It is not a read and not a write. Every annotation must
-/// be present and false, including <c>idempotentHint</c>.
+/// Dedicated admission for temporary working-set capture and explicit drop.
 /// </summary>
 internal static class AssistantWorkingSetPolicy
 {
     public const string Name = "revit_capture_working_set";
+
+    public const string DropName = "revit_drop_working_set";
 
     public const string SourceArgument = "source";
 
@@ -19,15 +20,16 @@ internal static class AssistantWorkingSetPolicy
     public static bool TryCreate(AssistantMcpToolDescriptor descriptor, out AssistantReadTool? tool, out string reason)
     {
         tool = null;
-        if (descriptor is null || descriptor.Name != Name)
+        if (descriptor is null || descriptor.Name is not (Name or DropName))
         {
             reason = "name";
             return false;
         }
 
+        var drop = descriptor.Name == DropName;
         if (descriptor.ReadOnlyHint != false
-            || descriptor.DestructiveHint != false
-            || descriptor.IdempotentHint != false
+            || descriptor.DestructiveHint != drop
+            || descriptor.IdempotentHint != drop
             || descriptor.OpenWorldHint != false)
         {
             reason = "metadata";
@@ -43,7 +45,7 @@ internal static class AssistantWorkingSetPolicy
         var withSourceSet = properties.Count == 2
             && properties.Contains(SourceArgument)
             && properties.Contains(SourceSetArgument);
-        if (!hasDocument || !(sourceOnly || withSourceSet))
+        if (!hasDocument || (drop ? !JsonElement.DeepEquals(descriptor.InputSchema, DropWorkingSetSchema.Input) : !(sourceOnly || withSourceSet)))
         {
             reason = "arguments";
             return false;
@@ -153,9 +155,10 @@ internal sealed class AssistantWorkingSetFacade
                 call[key] = value;
             }
 
-            if (!call.ContainsKey(AssistantWorkingSetPolicy.SourceArgument))
+            var required = name == AssistantWorkingSetPolicy.DropName ? "set_id" : AssistantWorkingSetPolicy.SourceArgument;
+            if (!call.ContainsKey(required))
             {
-                return Fail("invalid_arguments", "source is required.");
+                return Fail("invalid_arguments", required + " is required.");
             }
 
             if (_binding.IsAmbiguous)

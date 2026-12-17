@@ -14,18 +14,18 @@ public sealed class UiInteractBridgeTests
     {
         Assert.Equal(31, BridgeProtocol.UiInteractVersion);
         Assert.Equal(32, BridgeProtocol.LinkedSelectionVersion);
-        Assert.Equal(34, BridgeProtocol.CurrentVersion);
+        Assert.Equal(35, BridgeProtocol.CurrentVersion);
         Assert.Equal(new[] { 31 }.Concat(BridgeProtocol.GeneratedCSharpWriteContextVersions), BridgeProtocol.UiInteractVersions);
         Assert.Equal(new[] { 32 }.Concat(BridgeProtocol.UiInteractVersions), BridgeProtocol.LinkedSelectionVersions);
         Assert.Equal(new[] { 33 }.Concat(BridgeProtocol.LinkedSelectionVersions), BridgeProtocol.LinkedExecutionContextVersions);
-        Assert.Equal(BridgeProtocol.WorkingSetsVersions, BridgeProtocol.SupportedVersions);
+        Assert.Equal(new[] { 35 }.Concat(BridgeProtocol.WorkingSetsVersions), BridgeProtocol.SupportedVersions);
         Assert.Equal(new[] { 34 }.Concat(BridgeProtocol.LinkedExecutionContextVersions), BridgeProtocol.WorkingSetsVersions);
         for (var version = 0; version <= 40; version++)
         {
-            Assert.Equal(version is 31 or 32 or 33 or 34, BridgeProtocol.SupportsUiInteract(version));
-            Assert.Equal(version is 32 or 33 or 34, BridgeProtocol.SupportsLinkedSelection(version));
-            Assert.Equal(version is 33 or 34, BridgeProtocol.SupportsGeneratedCSharpWrite(version));
-            Assert.Equal(version == 34, BridgeProtocol.SupportsWorkingSets(version));
+            Assert.Equal(version is 31 or 32 or 33 or 34 or 35, BridgeProtocol.SupportsUiInteract(version));
+            Assert.Equal(version is 32 or 33 or 34 or 35, BridgeProtocol.SupportsLinkedSelection(version));
+            Assert.Equal(version is 33 or 34 or 35, BridgeProtocol.SupportsGeneratedCSharpWrite(version));
+            Assert.Equal(version is 34 or 35, BridgeProtocol.SupportsWorkingSets(version));
         }
 
         Assert.False(BridgeProtocol.SupportsGeneratedCSharpWrite(31));
@@ -34,7 +34,7 @@ public sealed class UiInteractBridgeTests
         Assert.True(BridgeProtocol.SupportsGetContext(31));
         Assert.True(BridgeProtocol.SupportsGetSelection(31));
         Assert.True(BridgeProtocol.SupportsReadOperations(31));
-        Assert.True(BridgeProtocol.SupportsGetContext(32)); Assert.True(BridgeProtocol.SupportsGetContext(33)); Assert.True(BridgeProtocol.SupportsGetContext(34)); Assert.False(BridgeProtocol.SupportsGetContext(35));
+        Assert.True(BridgeProtocol.SupportsGetContext(32)); Assert.True(BridgeProtocol.SupportsGetContext(33)); Assert.True(BridgeProtocol.SupportsGetContext(34)); Assert.False(BridgeProtocol.SupportsGetContext(36));
     }
 
     [Fact]
@@ -93,10 +93,33 @@ public sealed class UiInteractBridgeTests
     }
 
     [Theory]
+    [InlineData(34)]
+    [InlineData(35)]
+    [InlineData(36)]
+    public async Task Drop_requires_negotiated_protocol_35(int selected)
+    {
+        var service = new RecordingDrop();
+        var host = Advertise(TestSupport.CreateMetadata(), new Unused(), new CountingUiInteract(), captureWorkingSet: service);
+        Assert.Equal(35, host.SupportedProtocolVersions[0]);
+        var adapter = new StreamJsonRpcBridgeAdapter(new SelectedVersionHandshake(selected), new FakeCapabilityService(), captureWorkingSet: service);
+        await adapter.HandshakeAsync(Handshake(selected), CancellationToken.None);
+        var request = new DropWorkingSetRequest { DocumentId = "a", SetId = "set", SessionToken = "lease" };
+        if (selected == 35)
+        {
+            Assert.True((await adapter.DropWorkingSetAsync(request, CancellationToken.None)).Dropped);
+        }
+        else
+        {
+            var error = await Assert.ThrowsAsync<LocalRpcException>(() => adapter.DropWorkingSetAsync(request, CancellationToken.None));
+            Assert.Equal(BridgeErrorCodes.ProtocolIncompatible, Assert.IsType<BridgeError>(error.ErrorData).Code);
+        }
+    }
+
+    [Theory]
     [InlineData(30)]
     [InlineData(29)]
     [InlineData(25)]
-    [InlineData(35)]
+    [InlineData(36)]
     public async Task The_adapter_refuses_ui_interact_on_any_protocol_but_31_32_and_33(int selected)
     {
         var ui = new CountingUiInteract();
@@ -411,7 +434,13 @@ public sealed class UiInteractBridgeTests
         }
     }
 
-    private sealed class RecordingCapture : IRevitCaptureWorkingSetService
+    private sealed class RecordingDrop : RecordingCapture, IRevitDropWorkingSetService
+    {
+        public Task<DropWorkingSetResult> DropWorkingSetAsync(DropWorkingSetRequest request, CancellationToken cancellationToken) =>
+            Task.FromResult(new DropWorkingSetResult { Dropped = true });
+    }
+
+    private class RecordingCapture : IRevitCaptureWorkingSetService
     {
         public int Calls { get; private set; }
 

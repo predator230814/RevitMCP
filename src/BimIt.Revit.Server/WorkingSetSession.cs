@@ -25,6 +25,20 @@ internal sealed class WorkingSetSession : IHostedService
         _timeouts = timeouts;
     }
 
+    public async Task<string?> ExistingLeaseAsync(string instanceId, CancellationToken cancellationToken)
+    {
+        await _mutex.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return !_admissionClosed && _leases.TryGetValue(instanceId, out var lease) && !lease.Revoked
+                ? lease.Token : null;
+        }
+        finally
+        {
+            _mutex.Release();
+        }
+    }
+
     public async Task<string?> LeaseForAsync(
         string instanceId,
         Func<CancellationToken, Task<string>> open,

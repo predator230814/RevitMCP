@@ -1114,6 +1114,14 @@ internal sealed class RecordingBridgeClient : IRevitBridgeClient
             : OpenWorkingSetSession(cancellationToken);
     }
 
+    public List<DropWorkingSetRequest> DroppedSets { get; } = [];
+
+    public Task<DropWorkingSetResult> DropWorkingSetAsync(DropWorkingSetRequest request, TimeSpan timeout, CancellationToken cancellationToken)
+    {
+        DroppedSets.Add(request);
+        return Task.FromResult(new DropWorkingSetResult { Dropped = true });
+    }
+
     public List<string?> CapturedSessionTokens { get; } = [];
 
     public Func<CaptureWorkingSetRequest, TimeSpan, CancellationToken, Task<CaptureWorkingSetResult>>? CaptureWorkingSet { get; set; }

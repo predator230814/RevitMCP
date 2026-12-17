@@ -1,6 +1,6 @@
 # D.1.0b.1 working-set live validation
 
-- Status: **Live checks complete on Revit 2026.5. Final Tech Lead review pending.**
+- Status: **Live checks complete on Revit 2026.5. Merged in PR #158.**
 - Slice: D.1.0b.1 capture and reuse. [ADR-0038](adr/ADR-0038-temporary-working-sets.md). [SERVER-0017](server/SERVER-0017-stdio-capture-working-set-tool.md).
 - Target: Revit 2026.5. Record the build string Revit shows. Do not copy a build number from an older record.
 - Pull request: https://github.com/predator230814/RevitMCP/pull/158 (draft). Do not merge from this procedure.

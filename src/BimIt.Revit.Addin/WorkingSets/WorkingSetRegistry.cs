@@ -68,6 +68,51 @@ internal sealed class WorkingSetRegistry
             && IsSessionToken(setId[4..]);
     }
 
+    public string Drop(string? token, string? documentId, string? setId)
+    {
+        lock (_gate)
+        {
+            if (_stopped || !IsSessionToken(token) || !IsLive_NoLock(token!) || !IsSetId(setId))
+            {
+                return WorkingSetCodes.NotFound;
+            }
+
+            _sets.TryGetValue(setId!, out var record);
+            WorkingSetDocumentSuspension? suspended = null;
+            if (record is null)
+            {
+                foreach (var suspension in _suspensions)
+                {
+                    record = suspension.Records.FirstOrDefault(item => item.SetId == setId);
+                    if (record is not null)
+                    {
+                        suspended = suspension;
+                        break;
+                    }
+                }
+            }
+
+            if (record is null || record.Token != token)
+            {
+                return WorkingSetCodes.NotFound;
+            }
+            if (record.DocumentId != documentId)
+            {
+                return WorkingSetCodes.DocumentMismatch;
+            }
+
+            if (suspended is null)
+            {
+                _sets.Remove(record.SetId);
+            }
+            else
+            {
+                suspended.Records.Remove(record);
+            }
+            return IsExpired_NoLock(record) ? WorkingSetCodes.Expired : Ok;
+        }
+    }
+
     public WorkingSetRead Read(string? token, string? activeDocumentId, string? setId)
     {
         if (!IsSetId(setId) || !IsSessionToken(token))
@@ -209,7 +254,8 @@ internal sealed class WorkingSetRegistry
                 for (var attempt = 0; attempt < 8; attempt++)
                 {
                     var candidate = _newSetId();
-                    if (IsSetId(candidate) && !_sets.ContainsKey(candidate))
+                    if (IsSetId(candidate) && !_sets.ContainsKey(candidate)
+                        && !_suspensions.Any(s => s.Records.Any(r => r.SetId == candidate)))
                     {
                         setId = candidate;
                         break;
@@ -826,12 +872,12 @@ internal sealed class WorkingSetDocumentSuspension
     public WorkingSetDocumentSuspension(string documentId, IReadOnlyList<WorkingSetRecord> records)
     {
         DocumentId = documentId;
-        Records = records;
+        Records = records.ToList();
     }
 
     public string DocumentId { get; }
 
-    public IReadOnlyList<WorkingSetRecord> Records { get; }
+    public List<WorkingSetRecord> Records { get; }
 
     public bool Settled { get; set; }
 }

@@ -51,4 +51,18 @@ internal sealed class CaptureWorkingSetMcpTools
             ? McpCallResultFactory.Success(outcome.Result!, server.NegotiatedProtocolVersion)
             : McpCallResultFactory.Error(outcome.ErrorCode!, outcome.ErrorMessage!, outcome.Candidates, outcome.Details);
     }
+
+    public async Task<CallToolResult> DropAsync(McpServer server, string? document_id, string? set_id,
+        string? instance_id = null, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(document_id) || string.IsNullOrWhiteSpace(set_id))
+        {
+            return McpCallResultFactory.Error(McpToolErrorCodes.InvalidRequest, ToolErrorMessages.InvalidRequest);
+        }
+
+        var outcome = await _application.DropAsync(instance_id, document_id, set_id, cancellationToken).ConfigureAwait(false);
+        return outcome.IsSuccess
+            ? McpCallResultFactory.Success(outcome.Result!, server.NegotiatedProtocolVersion)
+            : McpCallResultFactory.Error(outcome.ErrorCode!, outcome.ErrorMessage!, outcome.Candidates, outcome.Details);
+    }
 }

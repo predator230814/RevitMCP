@@ -9,6 +9,50 @@ namespace BimIt.Revit.Server.Tests;
 public sealed class WorkingSetSessionRoutingTests
 {
     [Fact]
+    public async Task Drop_routes_with_the_existing_lease_and_the_supplied_document()
+    {
+        var discovery = new FakeDiscovery();
+        discovery.Instances.Add(Instance("instance-a", "pipe-a"));
+        var token = new string('a', 64);
+        var client = new RecordingBridgeClient
+        {
+            Handshake = (_, _) => Task.FromResult(TestSupport.CreateHandshake(TestSupport.CreateRegistration("instance-a", "pipe-a"), 35)),
+            OpenWorkingSetSession = _ => Task.FromResult(new OpenWorkingSetSessionResult { SessionToken = token }),
+            CaptureWorkingSet = (_, _, _) => Task.FromResult(Captured())
+        };
+        var factory = new RecordingBridgeClientFactory { Connect = (_, _, _) => Task.FromResult(client) };
+        var timeouts = new ServerTimeouts();
+        var session = new WorkingSetSession(discovery, factory, timeouts);
+        var service = new CaptureWorkingSetApplicationService(discovery, factory, timeouts, session);
+        Assert.True((await service.ExecuteAsync("instance-a", Request(), CancellationToken.None)).IsSuccess);
+
+        var dropped = await service.DropAsync("instance-a", "stored-document", "owned-set", CancellationToken.None);
+        Assert.True(dropped.Result!.Dropped);
+        var sent = Assert.Single(client.DroppedSets);
+        Assert.Equal(("stored-document", "owned-set", token), (sent.DocumentId, sent.SetId, sent.SessionToken));
+        Assert.Equal(1, client.OpenWorkingSetSessionCalls);
+    }
+
+    [Theory]
+    [InlineData(34, BridgeErrorCodes.ProtocolIncompatible)]
+    [InlineData(35, WorkingSetCodes.NotFound)]
+    public async Task Drop_without_a_cached_lease_does_not_open_one(int version, string expected)
+    {
+        var discovery = new FakeDiscovery();
+        discovery.Instances.Add(Instance("instance-a", "pipe-a"));
+        var client = new RecordingBridgeClient
+        {
+            Handshake = (_, _) => Task.FromResult(TestSupport.CreateHandshake(TestSupport.CreateRegistration("instance-a", "pipe-a"), version))
+        };
+        var factory = new RecordingBridgeClientFactory { Connect = (_, _, _) => Task.FromResult(client) };
+        var timeouts = new ServerTimeouts();
+        var service = new CaptureWorkingSetApplicationService(discovery, factory, timeouts, new WorkingSetSession(discovery, factory, timeouts));
+        var result = await service.DropAsync("instance-a", "doc-a", "set-id", CancellationToken.None);
+        Assert.Equal(expected, result.ErrorCode);
+        Assert.Equal(0, client.OpenWorkingSetSessionCalls);
+    }
+
+    [Fact]
     public async Task Each_Revit_instance_gets_its_own_lease_and_release_does_not_reopen_it()
     {
         var discovery = new FakeDiscovery();
