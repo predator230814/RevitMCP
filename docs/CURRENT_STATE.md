@@ -4,7 +4,7 @@ _Last updated: 2026-12-16_
 
 ## Select by Working Set (D.1.0b.3)
 
-D.1.0b.2 completed Revit 2026.5 validation and merged in PR #159. Protocol 36 adds `revit_select_working_set` as the 29th production tool. Its [validation procedure](D1_0B3_WORKING_SET_SELECTION.md) awaits a disposable Revit 2026.5 session.
+D.1.0b.2 completed Revit 2026.5 validation and merged in PR #159. Protocol 36 adds `revit_select_working_set` as the 29th production tool. [Revit 2026.5 live validation](D1_0B3_WORKING_SET_SELECTION.md#revit-20265-live-record) is complete on build `9ea7c6b` for Tech Lead review.
 
 ## Explicit working-set drop (D.1.0b.2)
 

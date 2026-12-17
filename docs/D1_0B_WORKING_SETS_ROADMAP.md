@@ -14,7 +14,7 @@ ADR-0038 is the decision. This note is the implementation sequence, the slice co
 | D.1.0b.0 | Accepted by the Product Owner on 2026-12-15 | ADR-0038 and this roadmap, including the session-token rules below. |
 | D.1.0b.1 | Implemented and live-tested on Revit 2026.5. Merged in PR #158. | Capture and reuse: registry, idle renewal, read policy 8, Bridge protocol 34, `revit_capture_working_set`, Assistant admission including `IdempotentHint`, New Chat token rotation, automated tests. |
 | D.1.0b.2 | Complete, merged in PR #159. [Revit 2026.5 evidence](D1_0B2_WORKING_SET_DROP.md). | Explicit drop of one owned set. |
-| D.1.0b.3 | Implemented for review. [Validation procedure](D1_0B3_WORKING_SET_SELECTION.md). | Verified transient selection by set on protocol 36. |
+| D.1.0b.3 | Validated on Revit 2026.5, pending Tech Lead review. [Live evidence](D1_0B3_WORKING_SET_SELECTION.md#revit-20265-live-record). | Verified transient selection by set on protocol 36. |
 | D.1.0a implementation | Still not committed. | The compiled host-inventory candidate. It waits until working sets exist, and then it publishes into the same registry or it stays a candidate. |
 
 D.1.0b.1 does not raise a budget, a timeout, or the 2,000-reference interact bound. It does not run live Revit. The Block D scenarios already measured on 2026-12-15 are not rerun for D.1.0b.0 or D.1.0b.1.

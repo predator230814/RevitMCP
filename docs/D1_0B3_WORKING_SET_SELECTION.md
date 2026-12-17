@@ -13,3 +13,16 @@ Use a saved disposable host with one host element and two distinct instances of 
 3. Select the set. Require outcome selected, selected_count 1, linked_selected_count 2 and document_changed false. Independently read the selection with linked references enabled and compare the complete identity sets including each instance. Repeat select and verify the same three identities. Check native IsModified.
 4. Capture an empty set and select it. Require INVALID_UI_INTERACTION and the same three identities. Drop the mixed set, then select its old ID. Require WORKING_SET_NOT_FOUND and the same selection. Inspect both errors for absence of member identities.
 5. In one Assistant conversation establish the document with a selection read, capture one host element, then invoke select by set. Verify the actual tool call, its read-back count and the selected element independently. Restore the initial selection, verify it and record the final native IsModified. Drop remaining test sets.
+
+## Revit 2026.5 live record
+
+Dave validated build `9ea7c6b` on the saved disposable host. The bridge handshake selected 36. The MCP server advertised 29 tools and all four select annotations matched the contract above.
+
+| Check | Observed result |
+| --- | --- |
+| Native baseline | pyRevit recorded `(False, 0, 0)` for `(Document.IsModified, selected ID count, selected reference count)`. |
+| First and repeated select | One client selected the same three-member set twice. Each call returned `selected`, one host, two linked and `document_changed=false`. After each call, pyRevit independently matched the conduit and both (link instance, wall) identity pairs to the targets recorded before capture. Each native tuple was `(True, True, 1, 2, False)` for host match, linked match, host count, linked count and modification state. |
+| Empty and dropped sets | The empty set returned `INVALID_UI_INTERACTION`. Selecting the dropped mixed set returned `WORKING_SET_NOT_FOUND`. The full MCP selection matched after each refusal. The subsequent native tuple was again `(True, True, 1, 2, False)`. |
+| Combined limit | A set of 2,001 existing host elements returned `UI_INTERACTION_TOO_MANY_TARGETS`. The MCP selection still matched the complete mixed selection and `is_modified` was false. |
+| Assistant and restoration | In a new conversation the panel read the selection, captured one conduit, called `revit_select_working_set` and dropped the set. It reported `selected`, one host, zero linked and `document_changed=false`. On the original document pyRevit verified the exact conduit and restored the original empty selection. The final tuple was `(True, False, 0, 0, False)` for conduit match, modification state before restoration, restored ID and reference counts, and final modification state. |
+| Error response inspection | A separate empty-set and dropped-ID probe checked both error payloads for the fixture identities and linked handles. Neither payload contained them. MCP confirmed the restored empty selection after each call and a clean document at the end. |
