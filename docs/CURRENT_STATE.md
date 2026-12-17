@@ -1,10 +1,18 @@
 # BIM-IT Revit MCP Current State
 
-_Last updated: 2026-12-16_
+_Last updated: 2026-12-17_
+
+## D.1.0 closeout and first natural-language functional test
+
+The Product Owner and Tech Lead accepted D.1.0 and the first natural-language functional test. The [Block D query review](BLOCK_D_QUERY_PERFORMANCE.md) and the [Working Sets slices](D1_0B_WORKING_SETS_ROADMAP.md) are closed. The compiled host-inventory operation remains a candidate.
+
+In the functional test, the agent identified walls in a linked architectural model and found conflicting fire-rating parameters. It used the context of the request to filter the walls and successfully selected the matching linked walls in Revit. Working Sets were available. The workflow did not need or exercise them. Only the UI selection changed. No Revit document was modified.
+
+The next proposed work is the [D.1.1 general BIM standards roadmap](D1_1_GENERAL_BIM_STANDARDS_ROADMAP.md).
 
 ## Select by Working Set (D.1.0b.3)
 
-D.1.0b.2 completed Revit 2026.5 validation and merged in PR #159. Protocol 36 adds `revit_select_working_set` as the 29th production tool. [Revit 2026.5 live validation](D1_0B3_WORKING_SET_SELECTION.md#revit-20265-live-record) is complete on build `9ea7c6b` for Tech Lead review.
+D.1.0b.2 completed Revit 2026.5 validation and merged in PR #159. Protocol 36 adds `revit_select_working_set` as the 29th production tool. [Revit 2026.5 live validation](D1_0B3_WORKING_SET_SELECTION.md#revit-20265-live-record) was completed on build `9ea7c6b`. The slice merged in PR #160.
 
 ## Explicit working-set drop (D.1.0b.2)
 
