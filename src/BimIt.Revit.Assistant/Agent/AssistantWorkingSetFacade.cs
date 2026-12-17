@@ -5,13 +5,15 @@ using BimIt.Revit.Contracts;
 namespace BimIt.Revit.Assistant;
 
 /// <summary>
-/// Dedicated admission for temporary working-set capture and explicit drop.
+/// Dedicated admission for working-set capture, explicit drop and transient selection.
 /// </summary>
 internal static class AssistantWorkingSetPolicy
 {
     public const string Name = "revit_capture_working_set";
 
     public const string DropName = "revit_drop_working_set";
+
+    public const string SelectName = "revit_select_working_set";
 
     public const string SourceArgument = "source";
 
@@ -20,16 +22,17 @@ internal static class AssistantWorkingSetPolicy
     public static bool TryCreate(AssistantMcpToolDescriptor descriptor, out AssistantReadTool? tool, out string reason)
     {
         tool = null;
-        if (descriptor is null || descriptor.Name is not (Name or DropName))
+        if (descriptor is null || descriptor.Name is not (Name or DropName or SelectName))
         {
             reason = "name";
             return false;
         }
 
         var drop = descriptor.Name == DropName;
+        var targetsSet = descriptor.Name is DropName or SelectName;
         if (descriptor.ReadOnlyHint != false
             || descriptor.DestructiveHint != drop
-            || descriptor.IdempotentHint != drop
+            || descriptor.IdempotentHint != targetsSet
             || descriptor.OpenWorldHint != false)
         {
             reason = "metadata";
@@ -45,7 +48,7 @@ internal static class AssistantWorkingSetPolicy
         var withSourceSet = properties.Count == 2
             && properties.Contains(SourceArgument)
             && properties.Contains(SourceSetArgument);
-        if (!hasDocument || (drop ? !JsonElement.DeepEquals(descriptor.InputSchema, DropWorkingSetSchema.Input) : !(sourceOnly || withSourceSet)))
+        if (!hasDocument || (targetsSet ? !JsonElement.DeepEquals(descriptor.InputSchema, DropWorkingSetSchema.Input) : !(sourceOnly || withSourceSet)))
         {
             reason = "arguments";
             return false;
@@ -155,7 +158,7 @@ internal sealed class AssistantWorkingSetFacade
                 call[key] = value;
             }
 
-            var required = name == AssistantWorkingSetPolicy.DropName ? "set_id" : AssistantWorkingSetPolicy.SourceArgument;
+            var required = name is AssistantWorkingSetPolicy.DropName or AssistantWorkingSetPolicy.SelectName ? "set_id" : AssistantWorkingSetPolicy.SourceArgument;
             if (!call.ContainsKey(required))
             {
                 return Fail("invalid_arguments", required + " is required.");

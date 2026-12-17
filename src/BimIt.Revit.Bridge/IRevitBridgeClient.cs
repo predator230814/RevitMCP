@@ -156,6 +156,16 @@ public interface IRevitBridgeClient : IAsyncDisposable
             "revit.drop_working_set requires bridge protocol 35.");
     }
 
+    Task<UiInteractResult> SelectWorkingSetAsync(
+        SelectWorkingSetRequest request,
+        TimeSpan timeout,
+        CancellationToken cancellationToken)
+    {
+        throw new BridgeException(
+            BridgeErrorCodes.ProtocolIncompatible,
+            "revit.select_working_set requires bridge protocol 36.");
+    }
+
     Task<bool> ReleaseWorkingSetsAsync(
         ReleaseWorkingSetsRequest request,
         TimeSpan timeout,

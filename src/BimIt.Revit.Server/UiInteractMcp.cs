@@ -249,6 +249,8 @@ internal sealed class UiInteractApplicationService
         BridgeErrorCodes.ProtocolIncompatible
     };
 
+    internal static bool IsInteractionError(string code) => AcceptedCapabilityErrors.Contains(code);
+
     public const string ProtocolRequiredMessage =
         "revit_ui_interact requires bridge protocol 31. The connected Revit add-in is older. Nothing was changed.";
 

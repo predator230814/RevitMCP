@@ -955,6 +955,37 @@ public sealed class NamedPipeBridgeClient : IRevitBridgeClient
         }
     }
 
+    public async Task<UiInteractResult> SelectWorkingSetAsync(
+        SelectWorkingSetRequest request,
+        TimeSpan timeout,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (timeout <= TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(timeout), "A positive capability timeout is required.");
+        }
+
+        return await InvokeCapabilityAsync<UiInteractResult>(
+                "revit.select_working_set",
+                request,
+                timeout,
+                cancellationToken,
+                EnsureWorkingSetSelectAllowed,
+                "The working set selection timed out.",
+                "The working set could not be selected.")
+            .ConfigureAwait(false);
+    }
+
+    private void EnsureWorkingSetSelectAllowed()
+    {
+        EnsureCapabilityReady();
+        if (_selectedProtocolVersion is not int version || !BridgeProtocol.SupportsWorkingSetSelect(version))
+        {
+            throw new BridgeException(BridgeErrorCodes.ProtocolIncompatible, "revit.select_working_set requires bridge protocol 36.");
+        }
+    }
+
     public async Task<bool> ReleaseWorkingSetsAsync(
         ReleaseWorkingSetsRequest request,
         TimeSpan timeout,

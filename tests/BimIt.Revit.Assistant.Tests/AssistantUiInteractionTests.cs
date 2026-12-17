@@ -79,6 +79,32 @@ public sealed class AssistantUiInteractionTests
     }
 
     [Fact]
+    public async Task Select_by_set_injects_only_the_conversation_document_and_instance()
+    {
+        var session = new ScriptedSession { ActiveDocument = "first" };
+        var binding = new AssistantDocumentBinding();
+        var sets = new AssistantWorkingSetFacade(session, InstanceId, ServerToolMetadata.Descriptors, binding);
+        var reads = new AssistantMcpReadFacade(session, InstanceId, ServerToolMetadata.Descriptors, binding: binding);
+        const string select = AssistantWorkingSetPolicy.SelectName;
+        var arguments = new Dictionary<string, object?> { ["set_id"] = "owned" };
+        var missing = await sets.InvokeAsync(select, arguments, CancellationToken.None);
+        Assert.Equal("no_source_document", missing["error_code"]);
+        await reads.InvokeAsync("revit_get_selection", null, CancellationToken.None);
+        session.Calls.Clear();
+        session.ActiveDocument = "second";
+        await sets.InvokeAsync(select, arguments, CancellationToken.None);
+        var call = Assert.Single(session.Calls);
+        Assert.Equal("first", call.Arguments["document_id"]);
+        Assert.Equal(InstanceId, call.Arguments["instance_id"]);
+        Assert.Equal("owned", call.Arguments["set_id"]);
+        await reads.InvokeAsync("revit_get_selection", null, CancellationToken.None);
+        session.Calls.Clear();
+        var ambiguous = await sets.InvokeAsync(select, arguments, CancellationToken.None);
+        Assert.Equal("source_document_ambiguous", ambiguous["error_code"]);
+        Assert.Empty(session.Calls);
+    }
+
+    [Fact]
     public async Task Linked_refs_are_sent_in_their_own_list_with_the_document_the_analysis_came_from()
     {
         var session = new ScriptedSession { ActiveDocument = "doc-analysed" };

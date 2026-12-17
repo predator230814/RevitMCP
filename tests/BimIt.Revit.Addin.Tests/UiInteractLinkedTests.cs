@@ -1,6 +1,7 @@
 using System.Text.Json;
 using BimIt.Revit.Addin.LinkedModel;
 using BimIt.Revit.Addin.UiInteraction;
+using BimIt.Revit.Addin.WorkingSets;
 using BimIt.Revit.Bridge;
 using BimIt.Revit.Contracts;
 using Xunit;
@@ -111,6 +112,94 @@ public sealed class UiInteractLinkedExecutorTests
     private const string Wall1 = "le1.0123456789ab.wall-1";
     private const string Wall2 = "le1.ba9876543210.wall-1";
     private const string Room1 = "le1.0123456789ab.room-1";
+
+    private static SelectWorkingSetRequest Store(WorkingSetRegistry registry, string[] hosts, string[] links)
+    {
+        var owner = registry.Issue().Token!;
+        var set = registry.Finish(owner, "doc", null, true, hosts, links).WorkingSet!;
+        return new SelectWorkingSetRequest { DocumentId = "doc", SessionToken = owner, SetId = set.SetId };
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void Admitted_members_survive_drop_and_replace_the_entire_selection(bool hasHost, bool hasLinks)
+    {
+        var registry = new WorkingSetRegistry();
+        string[] hosts = hasHost ? ["h1"] : [];
+        string[] links = hasLinks ? [Wall1, Wall2] : [];
+        var request = Store(registry, hosts, links);
+        var admitted = WorkingSetSelection.Admit(registry, request);
+        Assert.Equal(WorkingSetRegistry.Ok, registry.Drop(request.SessionToken, "doc", request.SetId));
+        Assert.Equal(WorkingSetCodes.NotFound, Assert.Throws<BridgeException>(() => WorkingSetSelection.Admit(registry, request)).ErrorCode);
+
+        var host = new LinkedFakeHost("doc", hosts, links) { HostSelection = ["old"] };
+        var result = UiInteractExecutor.Execute(host, admitted, "instance", reportTargetIdentities: false);
+        Assert.Equal(hosts.Length, result.SelectedCount);
+        Assert.Equal(links.Length, result.LinkedSelectedCount ?? 0);
+        Assert.Equal(hosts, host.HostSelection.Order(StringComparer.Ordinal));
+        Assert.Equal(links, host.LinkedSelection.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void Admission_validates_owner_document_release_and_original_expiry()
+    {
+        var now = TimeSpan.Zero;
+        var registry = new WorkingSetRegistry(() => now, () => DateTimeOffset.UnixEpoch + now, () => "ws1." + new string('1', 64));
+        var request = Store(registry, ["h1"], []);
+        string Error(string token, string document) => Assert.Throws<BridgeException>(() =>
+            WorkingSetSelection.Admit(registry, new SelectWorkingSetRequest
+            {
+                SetId = request.SetId, DocumentId = document, SessionToken = token
+            })).ErrorCode;
+        Assert.Equal(WorkingSetCodes.NotFound, Error(registry.Issue().Token!, "doc"));
+        Assert.Equal(WorkingSetCodes.DocumentMismatch, Error(request.SessionToken, "other"));
+        now = WorkingSetRegistry.IdleLifetime - TimeSpan.FromSeconds(1);
+        Assert.Single(WorkingSetSelection.Admit(registry, request).Targets);
+        now = WorkingSetRegistry.IdleLifetime;
+        Assert.Equal(WorkingSetCodes.Expired, Error(request.SessionToken, "doc"));
+
+        var another = Store(registry, ["h2"], []);
+        registry.Release(another.SessionToken);
+        Assert.Equal(WorkingSetCodes.NotFound, Assert.Throws<BridgeException>(() => WorkingSetSelection.Admit(registry, another)).ErrorCode);
+    }
+
+    [Theory]
+    [InlineData(0, false, CapabilityErrorCodes.InvalidUiInteraction)]
+    [InlineData(2000, true, CapabilityErrorCodes.UiInteractionTooManyTargets)]
+    public void Admission_rejects_out_of_range_combined_count(int hostCount, bool linked, string code)
+    {
+        var registry = new WorkingSetRegistry();
+        var request = Store(registry, Enumerable.Range(0, hostCount).Select(i => "h" + i).ToArray(), linked ? [Wall1] : []);
+        Assert.Equal(code, Assert.Throws<BridgeException>(() => WorkingSetSelection.Admit(registry, request)).ErrorCode);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Set_errors_protect_identities_and_preserve_previous_selection(bool stale)
+    {
+        var registry = new WorkingSetRegistry();
+        var request = Store(registry, [], [Wall1]);
+        var host = new LinkedFakeHost("doc", ["old"], stale ? [] : [Wall1])
+        {
+            HostSelection = ["old"], DropLinkedOnReplace = Wall1
+        };
+        var error = Assert.Throws<BridgeException>(() => UiInteractExecutor.Execute(host,
+            WorkingSetSelection.Admit(registry, request), "instance", reportTargetIdentities: false));
+        Assert.Equal(stale ? CapabilityErrorCodes.UiInteractionTargetsUnresolved : CapabilityErrorCodes.UiInteractionUnverified, error.ErrorCode);
+        Assert.DoesNotContain(Wall1, error.Details!.Value.GetRawText(), StringComparison.Ordinal);
+        if (stale)
+        {
+            Assert.Equal(0, host.ReplaceCalls);
+        }
+        else
+        {
+            Assert.True(error.Details.Value.GetProperty("previous_selection_restored").GetBoolean());
+        }
+        Assert.Equal(new[] { "old" }, host.HostSelection);
+    }
 
     private static UiInteractResult Execute(LinkedFakeHost host, string action, string[]? hostRefs, string[]? linkedRefs, string? document = "doc")
     {

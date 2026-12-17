@@ -103,7 +103,7 @@ internal interface IUiInteractHost
 /// </summary>
 internal static class UiInteractExecutor
 {
-    public static UiInteractResult Execute(IUiInteractHost host, ValidatedUiInteractRequest request, string instanceId)
+    public static UiInteractResult Execute(IUiInteractHost host, ValidatedUiInteractRequest request, string instanceId, bool reportTargetIdentities = true)
     {
         ArgumentNullException.ThrowIfNull(host);
         ArgumentNullException.ThrowIfNull(request);
@@ -120,7 +120,7 @@ internal static class UiInteractExecutor
         var previousLinked = host.ReadLinkedSelection();
         if (request.Action != UiInteractActions.ClearSelection)
         {
-            EnsureResolved(host, request);
+            EnsureResolved(host, request, reportTargetIdentities);
         }
 
         return request.Action switch
@@ -284,7 +284,7 @@ internal static class UiInteractExecutor
     /// is refused as such, and a bare linked UniqueId never resolves as a host element. The reasons are exact: the
     /// link instance is never substituted for a linked element.
     /// </summary>
-    private static void EnsureResolved(IUiInteractHost host, ValidatedUiInteractRequest request)
+    private static void EnsureResolved(IUiInteractHost host, ValidatedUiInteractRequest request, bool reportTargetIdentities)
     {
         var unresolved = new List<(string Key, string Ref, string Reason)>();
         foreach (var target in request.Targets)
@@ -347,12 +347,15 @@ internal static class UiInteractExecutor
             ["requested_unique_count"] = requested,
             ["unresolved_count"] = unresolved.Count,
             ["reasons"] = reasons,
-            ["targets"] = unresolved
+        };
+        if (reportTargetIdentities)
+        {
+            details["targets"] = unresolved
                 .Take(UiInteractBounds.MaxReportedTargets)
                 .Select(item => new Dictionary<string, string> { [item.Key] = item.Ref, ["reason"] = item.Reason })
-                .ToArray(),
-            ["targets_truncated"] = unresolved.Count > UiInteractBounds.MaxReportedTargets,
-        };
+                .ToArray();
+            details["targets_truncated"] = unresolved.Count > UiInteractBounds.MaxReportedTargets;
+        }
         throw new BridgeException(
             CapabilityErrorCodes.UiInteractionTargetsUnresolved,
             unresolved.Count + " of " + requested

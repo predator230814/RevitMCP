@@ -21,3 +21,8 @@ public interface IRevitDropWorkingSetService
 {
     Task<DropWorkingSetResult> DropWorkingSetAsync(DropWorkingSetRequest request, CancellationToken cancellationToken);
 }
+
+public interface IRevitSelectWorkingSetService
+{
+    Task<UiInteractResult> SelectWorkingSetAsync(SelectWorkingSetRequest request, CancellationToken cancellationToken);
+}

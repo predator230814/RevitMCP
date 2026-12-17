@@ -28,7 +28,7 @@ public sealed class StdioServerProcessTests
             }));
 
         var tools = await client.ListToolsAsync();
-        Assert.Equal(28, tools.Count);
+        Assert.Equal(29, tools.Count);
         Assert.Equal(
             new[]
             {
@@ -59,6 +59,7 @@ public sealed class StdioServerProcessTests
                 RequestMepDevicePlacementReviewToolMetadata.Name,
                 RequestParameterUpdateReviewToolMetadata.Name,
                 RunCSharpQueryToolMetadata.Name,
+                "revit_select_working_set",
                 UiInteractToolMetadata.Name
             },
             tools.Select(tool => tool.Name).OrderBy(name => name, StringComparer.Ordinal).ToArray());
@@ -92,6 +93,7 @@ public sealed class StdioServerProcessTests
                 "revit_request_mep_device_placement_review",
                 "revit_request_parameter_update_review",
                 "revit_run_csharp_query",
+                "revit_select_working_set",
                 "revit_ui_interact"
             },
             tools.Select(tool => tool.Name).OrderBy(name => name, StringComparer.Ordinal).ToArray());

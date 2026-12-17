@@ -48,6 +48,8 @@ internal sealed class WorkingSetOutcome<T> where T : class
 
 internal sealed class CaptureWorkingSetApplicationService
 {
+    private enum Operation { Capture, Drop, Select }
+
     private const string ProtocolIncompatibleMessage =
         "revit_capture_working_set requires bridge protocol 34.";
 
@@ -95,7 +97,7 @@ internal sealed class CaptureWorkingSetApplicationService
 
     public Task<WorkingSetOutcome<CaptureWorkingSetResult>> ExecuteAsync(
         string? instanceId, CaptureWorkingSetRequest request, CancellationToken cancellationToken) =>
-        ExecuteAsync(instanceId, false, (client, token) => client.CaptureWorkingSetAsync(
+        ExecuteAsync(instanceId, Operation.Capture, (client, token) => client.CaptureWorkingSetAsync(
             new CaptureWorkingSetRequest
             {
                 DocumentId = request.DocumentId,
@@ -106,18 +108,27 @@ internal sealed class CaptureWorkingSetApplicationService
 
     public Task<WorkingSetOutcome<DropWorkingSetResult>> DropAsync(
         string? instanceId, string documentId, string setId, CancellationToken cancellationToken) =>
-        ExecuteAsync(instanceId, true, (client, token) => client.DropWorkingSetAsync(
+        ExecuteAsync(instanceId, Operation.Drop, (client, token) => client.DropWorkingSetAsync(
             new DropWorkingSetRequest { DocumentId = documentId, SetId = setId, SessionToken = token },
             _timeouts.CapabilityTimeout, cancellationToken), cancellationToken);
 
+    public Task<WorkingSetOutcome<UiInteractResult>> SelectAsync(
+        string? instanceId, string documentId, string setId, CancellationToken cancellationToken) =>
+        ExecuteAsync(instanceId, Operation.Select, (client, token) => client.SelectWorkingSetAsync(
+            new SelectWorkingSetRequest { DocumentId = documentId, SetId = setId, SessionToken = token },
+            _timeouts.CapabilityTimeout, cancellationToken), cancellationToken);
+
     private async Task<WorkingSetOutcome<T>> ExecuteAsync<T>(
-        string? instanceId, bool drop, Func<IRevitBridgeClient, string, Task<T>> invoke,
+        string? instanceId, Operation operation, Func<IRevitBridgeClient, string, Task<T>> invoke,
         CancellationToken cancellationToken) where T : class
     {
         var discovered = await _discovery.DiscoverAsync(cancellationToken).ConfigureAwait(false);
-        var resolution = drop
-            ? InstanceTargetResolver.ResolveForDropWorkingSet(discovered, instanceId)
-            : InstanceTargetResolver.ResolveForRunCSharpQuery(discovered, instanceId);
+        var resolution = operation switch
+        {
+            Operation.Select => InstanceTargetResolver.ResolveForSelectWorkingSet(discovered, instanceId),
+            Operation.Drop => InstanceTargetResolver.ResolveForDropWorkingSet(discovered, instanceId),
+            _ => InstanceTargetResolver.ResolveForRunCSharpQuery(discovered, instanceId)
+        };
         if (resolution.Target is null)
         {
             return WorkingSetOutcome<T>.Failure(resolution.ErrorCode!, resolution.ErrorMessage!, resolution.Candidates);
@@ -144,13 +155,25 @@ internal sealed class CaptureWorkingSetApplicationService
                 return WorkingSetOutcome<T>.Failure(McpToolErrorCodes.InstanceUnavailable, ToolErrorMessages.InstanceUnavailable);
             }
 
-            if (!(drop ? BridgeProtocol.SupportsWorkingSetDrop(handshake.SelectedProtocolVersion)
-                : BridgeProtocol.SupportsWorkingSets(handshake.SelectedProtocolVersion)))
+            var version = handshake.SelectedProtocolVersion;
+            var supported = operation switch
             {
-                return WorkingSetOutcome<T>.Failure(BridgeErrorCodes.ProtocolIncompatible, drop ? "Drop requires bridge protocol 35." : ProtocolIncompatibleMessage);
+                Operation.Select => BridgeProtocol.SupportsWorkingSetSelect(version),
+                Operation.Drop => BridgeProtocol.SupportsWorkingSetDrop(version),
+                _ => BridgeProtocol.SupportsWorkingSets(version)
+            };
+            if (!supported)
+            {
+                var message = operation switch
+                {
+                    Operation.Select => "Select requires bridge protocol 36.",
+                    Operation.Drop => "Drop requires bridge protocol 35.",
+                    _ => ProtocolIncompatibleMessage
+                };
+                return WorkingSetOutcome<T>.Failure(BridgeErrorCodes.ProtocolIncompatible, message);
             }
 
-            var token = drop ? await _session.ExistingLeaseAsync(registration.InstanceId, cancellationToken).ConfigureAwait(false)
+            var token = operation != Operation.Capture ? await _session.ExistingLeaseAsync(registration.InstanceId, cancellationToken).ConfigureAwait(false)
                 : await _session.LeaseForAsync(
                 registration.InstanceId,
                 async openCancellation =>
@@ -180,6 +203,19 @@ internal sealed class CaptureWorkingSetApplicationService
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
+        }
+        catch (BridgeException exception) when (operation == Operation.Select && UiInteractApplicationService.IsInteractionError(exception.ErrorCode))
+        {
+            // The working-set endpoint only returns aggregate evidence across this boundary.
+            var details = exception.Details is { ValueKind: JsonValueKind.Object } fields
+                ? JsonSerializer.SerializeToElement(fields.EnumerateObject()
+                    .Where(p => (p.Name is "requested_count" or "max_element_refs" or "requested_unique_count" or "unresolved_count"
+                            or "expected_selected_count" or "observed_selected_count" or "expected_linked_selected_count" or "observed_linked_selected_count"
+                            && p.Value.ValueKind == JsonValueKind.Number) ||
+                        (p.Name == "previous_selection_restored" && p.Value.ValueKind is JsonValueKind.True or JsonValueKind.False))
+                    .ToDictionary(p => p.Name, p => p.Value))
+                : (JsonElement?)null;
+            return WorkingSetOutcome<T>.Failure(exception.ErrorCode, exception.Message, details: details);
         }
         catch (BridgeException exception) when (AcceptedCapabilityErrors.Contains(exception.ErrorCode))
         {

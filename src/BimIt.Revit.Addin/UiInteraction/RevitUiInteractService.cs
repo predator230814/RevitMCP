@@ -1,3 +1,4 @@
+using BimIt.Revit.Addin.WorkingSets;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using BimIt.Revit.Addin.Execution;
@@ -13,7 +14,7 @@ namespace BimIt.Revit.Addin.UiInteraction;
 /// and the active view's zoom. It opens no transaction, creates no controlled-write intent, and calls no PostCommand,
 /// pick, or view-activation API.
 /// </summary>
-internal sealed class RevitUiInteractService : IRevitUiInteractService
+internal sealed class RevitUiInteractService : IRevitUiInteractService, IRevitSelectWorkingSetService
 {
     private readonly RevitExecutionDispatcher _dispatcher;
     private readonly BridgeInstanceMetadata _metadata;
@@ -57,7 +58,16 @@ internal sealed class RevitUiInteractService : IRevitUiInteractService
         }
     }
 
-    private UiInteractResult Execute(UIApplication application, ValidatedUiInteractRequest request)
+    public Task<UiInteractResult> SelectWorkingSetAsync(SelectWorkingSetRequest request, CancellationToken cancellationToken)
+    {
+        return _dispatcher.EnqueueAsync(application =>
+        {
+            var selection = WorkingSetSelection.Admit(WorkingSetRegistry.Shared, request);
+            return Execute(application, selection, reportTargetIdentities: false);
+        }, cancellationToken);
+    }
+
+    private UiInteractResult Execute(UIApplication application, ValidatedUiInteractRequest request, bool reportTargetIdentities = true)
     {
         var uiDocument = application.ActiveUIDocument;
         if (uiDocument is null)
@@ -68,7 +78,7 @@ internal sealed class RevitUiInteractService : IRevitUiInteractService
         }
 
         var host = new RevitUiInteractHost(uiDocument, _identity.GetId(uiDocument.Document));
-        return UiInteractExecutor.Execute(host, request, _metadata.InstanceId);
+        return UiInteractExecutor.Execute(host, request, _metadata.InstanceId, reportTargetIdentities);
     }
 }
 

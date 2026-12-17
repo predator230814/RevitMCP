@@ -14,18 +14,18 @@ public sealed class UiInteractBridgeTests
     {
         Assert.Equal(31, BridgeProtocol.UiInteractVersion);
         Assert.Equal(32, BridgeProtocol.LinkedSelectionVersion);
-        Assert.Equal(35, BridgeProtocol.CurrentVersion);
+        Assert.Equal(36, BridgeProtocol.CurrentVersion);
         Assert.Equal(new[] { 31 }.Concat(BridgeProtocol.GeneratedCSharpWriteContextVersions), BridgeProtocol.UiInteractVersions);
         Assert.Equal(new[] { 32 }.Concat(BridgeProtocol.UiInteractVersions), BridgeProtocol.LinkedSelectionVersions);
         Assert.Equal(new[] { 33 }.Concat(BridgeProtocol.LinkedSelectionVersions), BridgeProtocol.LinkedExecutionContextVersions);
-        Assert.Equal(new[] { 35 }.Concat(BridgeProtocol.WorkingSetsVersions), BridgeProtocol.SupportedVersions);
+        Assert.Equal(new[] { 36, 35 }.Concat(BridgeProtocol.WorkingSetsVersions), BridgeProtocol.SupportedVersions);
         Assert.Equal(new[] { 34 }.Concat(BridgeProtocol.LinkedExecutionContextVersions), BridgeProtocol.WorkingSetsVersions);
         for (var version = 0; version <= 40; version++)
         {
-            Assert.Equal(version is 31 or 32 or 33 or 34 or 35, BridgeProtocol.SupportsUiInteract(version));
-            Assert.Equal(version is 32 or 33 or 34 or 35, BridgeProtocol.SupportsLinkedSelection(version));
-            Assert.Equal(version is 33 or 34 or 35, BridgeProtocol.SupportsGeneratedCSharpWrite(version));
-            Assert.Equal(version is 34 or 35, BridgeProtocol.SupportsWorkingSets(version));
+            Assert.Equal(version is 31 or 32 or 33 or 34 or 35 or 36, BridgeProtocol.SupportsUiInteract(version));
+            Assert.Equal(version is 32 or 33 or 34 or 35 or 36, BridgeProtocol.SupportsLinkedSelection(version));
+            Assert.Equal(version is 33 or 34 or 35 or 36, BridgeProtocol.SupportsGeneratedCSharpWrite(version));
+            Assert.Equal(version is 34 or 35 or 36, BridgeProtocol.SupportsWorkingSets(version));
         }
 
         Assert.False(BridgeProtocol.SupportsGeneratedCSharpWrite(31));
@@ -34,7 +34,7 @@ public sealed class UiInteractBridgeTests
         Assert.True(BridgeProtocol.SupportsGetContext(31));
         Assert.True(BridgeProtocol.SupportsGetSelection(31));
         Assert.True(BridgeProtocol.SupportsReadOperations(31));
-        Assert.True(BridgeProtocol.SupportsGetContext(32)); Assert.True(BridgeProtocol.SupportsGetContext(33)); Assert.True(BridgeProtocol.SupportsGetContext(34)); Assert.False(BridgeProtocol.SupportsGetContext(36));
+        Assert.True(BridgeProtocol.SupportsGetContext(32)); Assert.True(BridgeProtocol.SupportsGetContext(33)); Assert.True(BridgeProtocol.SupportsGetContext(34)); Assert.False(BridgeProtocol.SupportsGetContext(37));
     }
 
     [Fact]
@@ -96,6 +96,7 @@ public sealed class UiInteractBridgeTests
     [InlineData(34)]
     [InlineData(35)]
     [InlineData(36)]
+    [InlineData(37)]
     public async Task Drop_requires_negotiated_protocol_35(int selected)
     {
         var service = new RecordingDrop();
@@ -104,7 +105,7 @@ public sealed class UiInteractBridgeTests
         var adapter = new StreamJsonRpcBridgeAdapter(new SelectedVersionHandshake(selected), new FakeCapabilityService(), captureWorkingSet: service);
         await adapter.HandshakeAsync(Handshake(selected), CancellationToken.None);
         var request = new DropWorkingSetRequest { DocumentId = "a", SetId = "set", SessionToken = "lease" };
-        if (selected == 35)
+        if (selected is 35 or 36)
         {
             Assert.True((await adapter.DropWorkingSetAsync(request, CancellationToken.None)).Dropped);
         }
@@ -119,7 +120,7 @@ public sealed class UiInteractBridgeTests
     [InlineData(30)]
     [InlineData(29)]
     [InlineData(25)]
-    [InlineData(36)]
+    [InlineData(37)]
     public async Task The_adapter_refuses_ui_interact_on_any_protocol_but_31_32_and_33(int selected)
     {
         var ui = new CountingUiInteract();
@@ -395,7 +396,38 @@ public sealed class UiInteractBridgeTests
         public ValueTask DisposeAsync() => Host.DisposeAsync();
     }
 
-    private sealed class CountingUiInteract : IRevitUiInteractService
+    private sealed class SelectingUiInteract : CountingUiInteract, IRevitSelectWorkingSetService
+    {
+        public Task<UiInteractResult> SelectWorkingSetAsync(SelectWorkingSetRequest request, CancellationToken cancellationToken)
+            => InteractAsync(new UiInteractRequest { Action = UiInteractActions.Select, DocumentId = request.DocumentId }, cancellationToken);
+    }
+
+    [Theory]
+    [InlineData(35)]
+    [InlineData(36)]
+    [InlineData(37)]
+    public async Task Select_requires_protocol_36(int selected)
+    {
+        var ui = new SelectingUiInteract();
+        var host = Advertise(TestSupport.CreateMetadata(), new Unused(), ui, captureWorkingSet: new RecordingDrop());
+        Assert.Equal(36, host.SupportedProtocolVersions[0]);
+        var adapter = new StreamJsonRpcBridgeAdapter(new SelectedVersionHandshake(selected), new FakeCapabilityService(), uiInteract: ui);
+        await adapter.HandshakeAsync(Handshake(selected), CancellationToken.None);
+        var request = new SelectWorkingSetRequest { DocumentId = "doc", SetId = "set", SessionToken = "lease" };
+        if (selected == 36)
+        {
+            await adapter.SelectWorkingSetAsync(request, CancellationToken.None);
+            Assert.Equal(1, ui.Calls);
+        }
+        else
+        {
+            var error = await Assert.ThrowsAsync<LocalRpcException>(() => adapter.SelectWorkingSetAsync(request, CancellationToken.None));
+            Assert.Equal(BridgeErrorCodes.ProtocolIncompatible, Assert.IsType<BridgeError>(error.ErrorData).Code);
+            Assert.Equal(0, ui.Calls);
+        }
+    }
+
+    private class CountingUiInteract : IRevitUiInteractService
     {
         public int Calls { get; private set; }
 

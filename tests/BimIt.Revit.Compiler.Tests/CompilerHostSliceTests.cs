@@ -582,9 +582,9 @@ public sealed class CompilerHostSliceTests
         Assert.DoesNotContain("AssemblyLoadContext", service, StringComparison.Ordinal);
         Assert.DoesNotContain("EnqueueAsync", service, StringComparison.Ordinal);
         Assert.DoesNotContain("Assembly.Load", service, StringComparison.Ordinal);
-        Assert.Equal(35, BridgeProtocol.CurrentVersion);
+        Assert.Equal(36, BridgeProtocol.CurrentVersion);
         var server = File.ReadAllText(Path.Combine(root, "src", "BimIt.Revit.Server", "ServerHost.cs"));
-        Assert.Equal(28, Regex.Matches(server, @"\.With\w+Tool\(\)").Count);
+        Assert.Equal(29, Regex.Matches(server, @"\.With\w+Tool\(\)").Count);
     }
 
     private static CompilerResponse CompileTest(string source)
