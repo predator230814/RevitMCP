@@ -2,6 +2,10 @@
 
 _Last updated: 2026-12-16_
 
+## Select by Working Set (D.1.0b.3)
+
+D.1.0b.2 completed Revit 2026.5 validation and merged in PR #159. Protocol 36 adds `revit_select_working_set` as the 29th production tool. Its [validation procedure](D1_0B3_WORKING_SET_SELECTION.md) awaits a disposable Revit 2026.5 session.
+
 ## Explicit working-set drop (D.1.0b.2)
 
 D.1.0b.1 capture and reuse merged in PR #158. D.1.0b.2 adds `revit_drop_working_set` on protocol 35. The server advertises 28 tools. The Addin deletes one owned set under the publication lock using its stored document ID. Capture and compiler policies remain as recorded below. See the [drop contract and live procedure](D1_0B2_WORKING_SET_DROP.md).

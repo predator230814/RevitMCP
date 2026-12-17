@@ -101,7 +101,9 @@ public static class BridgeProtocol
 
     public const int WorkingSetDropVersion = 35;
 
-    public const int CurrentVersion = WorkingSetDropVersion;
+    public const int WorkingSetSelectVersion = 36;
+
+    public const int CurrentVersion = WorkingSetSelectVersion;
 
     public static IReadOnlyList<int> HandshakeOnlyVersions { get; } = [HandshakeVersion];
 
@@ -359,8 +361,11 @@ public static class BridgeProtocol
     public static IReadOnlyList<int> WorkingSetsVersions { get; } =
         [WorkingSetsVersion, .. LinkedExecutionContextVersions];
 
-    public static IReadOnlyList<int> SupportedVersions { get; } =
+    public static IReadOnlyList<int> WorkingSetDropVersions { get; } =
         [WorkingSetDropVersion, .. WorkingSetsVersions];
+
+    public static IReadOnlyList<int> SupportedVersions { get; } =
+        [WorkingSetSelectVersion, .. WorkingSetDropVersions];
 
     public static bool SupportsGetContext(int version) =>
         version is GetContextVersion
@@ -395,7 +400,7 @@ public static class BridgeProtocol
             or UiInteractVersion
             or LinkedSelectionVersion
             or LinkedExecutionContextVersion
-            or WorkingSetsVersion or WorkingSetDropVersion;
+            or WorkingSetsVersion or WorkingSetDropVersion or WorkingSetSelectVersion;
 
     public static bool SupportsQueryElements(int version) =>
         version is QueryElementsVersion
@@ -429,7 +434,7 @@ public static class BridgeProtocol
             or UiInteractVersion
             or LinkedSelectionVersion
             or LinkedExecutionContextVersion
-            or WorkingSetsVersion or WorkingSetDropVersion;
+            or WorkingSetsVersion or WorkingSetDropVersion or WorkingSetSelectVersion;
 
     public static bool SupportsGetElements(int version) =>
         version is GetElementsVersion
@@ -462,7 +467,7 @@ public static class BridgeProtocol
             or UiInteractVersion
             or LinkedSelectionVersion
             or LinkedExecutionContextVersion
-            or WorkingSetsVersion or WorkingSetDropVersion;
+            or WorkingSetsVersion or WorkingSetDropVersion or WorkingSetSelectVersion;
 
     public static bool SupportsDescribeParameters(int version) =>
         version is DescribeParametersVersion
@@ -494,7 +499,7 @@ public static class BridgeProtocol
             or UiInteractVersion
             or LinkedSelectionVersion
             or LinkedExecutionContextVersion
-            or WorkingSetsVersion or WorkingSetDropVersion;
+            or WorkingSetsVersion or WorkingSetDropVersion or WorkingSetSelectVersion;
 
     public static bool SupportsGetParameterValues(int version) =>
         version is GetParameterValuesVersion
@@ -525,7 +530,7 @@ public static class BridgeProtocol
             or UiInteractVersion
             or LinkedSelectionVersion
             or LinkedExecutionContextVersion
-            or WorkingSetsVersion or WorkingSetDropVersion;
+            or WorkingSetsVersion or WorkingSetDropVersion or WorkingSetSelectVersion;
 
     public static bool SupportsGetMepTopology(int version) =>
         version is GetMepTopologyVersion
@@ -555,7 +560,7 @@ public static class BridgeProtocol
             or UiInteractVersion
             or LinkedSelectionVersion
             or LinkedExecutionContextVersion
-            or WorkingSetsVersion or WorkingSetDropVersion;
+            or WorkingSetsVersion or WorkingSetDropVersion or WorkingSetSelectVersion;
 
     public static bool SupportsPreviewParameterUpdates(int version) =>
         version is PreviewParameterUpdatesVersion
@@ -584,7 +589,7 @@ public static class BridgeProtocol
             or UiInteractVersion
             or LinkedSelectionVersion
             or LinkedExecutionContextVersion
-            or WorkingSetsVersion or WorkingSetDropVersion;
+            or WorkingSetsVersion or WorkingSetDropVersion or WorkingSetSelectVersion;
 
     public static bool SupportsRequestParameterUpdateReview(int version) =>
         version is RequestParameterUpdateReviewVersion
@@ -612,7 +617,7 @@ public static class BridgeProtocol
             or UiInteractVersion
             or LinkedSelectionVersion
             or LinkedExecutionContextVersion
-            or WorkingSetsVersion or WorkingSetDropVersion;
+            or WorkingSetsVersion or WorkingSetDropVersion or WorkingSetSelectVersion;
 
     public static bool SupportsApplyParameterUpdates(int version) =>
         version is ApplyParameterUpdatesVersion
@@ -639,7 +644,7 @@ public static class BridgeProtocol
             or UiInteractVersion
             or LinkedSelectionVersion
             or LinkedExecutionContextVersion
-            or WorkingSetsVersion or WorkingSetDropVersion;
+            or WorkingSetsVersion or WorkingSetDropVersion or WorkingSetSelectVersion;
 
     public static bool SupportsGetWarnings(int version) =>
         version is GetWarningsVersion
@@ -665,7 +670,7 @@ public static class BridgeProtocol
             or UiInteractVersion
             or LinkedSelectionVersion
             or LinkedExecutionContextVersion
-            or WorkingSetsVersion or WorkingSetDropVersion;
+            or WorkingSetsVersion or WorkingSetDropVersion or WorkingSetSelectVersion;
 
     public static bool SupportsContextDocumentId(int version) =>
         version is ContextDocumentIdentityVersion
@@ -690,7 +695,7 @@ public static class BridgeProtocol
             or UiInteractVersion
             or LinkedSelectionVersion
             or LinkedExecutionContextVersion
-            or WorkingSetsVersion or WorkingSetDropVersion;
+            or WorkingSetsVersion or WorkingSetDropVersion or WorkingSetSelectVersion;
 
     public static bool SupportsActiveViewUnfilteredQuery(int version) =>
         version is ContextDocumentIdentityVersion
@@ -715,7 +720,7 @@ public static class BridgeProtocol
             or UiInteractVersion
             or LinkedSelectionVersion
             or LinkedExecutionContextVersion
-            or WorkingSetsVersion or WorkingSetDropVersion;
+            or WorkingSetsVersion or WorkingSetDropVersion or WorkingSetSelectVersion;
 
     public static bool SupportsGetSelection(int version) =>
         version is GetSelectionVersion
@@ -739,7 +744,7 @@ public static class BridgeProtocol
             or UiInteractVersion
             or LinkedSelectionVersion
             or LinkedExecutionContextVersion
-            or WorkingSetsVersion or WorkingSetDropVersion;
+            or WorkingSetsVersion or WorkingSetDropVersion or WorkingSetSelectVersion;
 
     public static bool SupportsPreviewMepDevicePlacements(int version) =>
         version is PreviewMepDevicePlacementsVersion
@@ -762,7 +767,7 @@ public static class BridgeProtocol
             or UiInteractVersion
             or LinkedSelectionVersion
             or LinkedExecutionContextVersion
-            or WorkingSetsVersion or WorkingSetDropVersion;
+            or WorkingSetsVersion or WorkingSetDropVersion or WorkingSetSelectVersion;
 
     public static bool SupportsRequestMepDevicePlacementReview(int version) =>
         version is RequestMepDevicePlacementReviewVersion
@@ -784,7 +789,7 @@ public static class BridgeProtocol
             or UiInteractVersion
             or LinkedSelectionVersion
             or LinkedExecutionContextVersion
-            or WorkingSetsVersion or WorkingSetDropVersion;
+            or WorkingSetsVersion or WorkingSetDropVersion or WorkingSetSelectVersion;
 
     public static bool SupportsApplyMepDevicePlacements(int version) =>
         version is ApplyMepDevicePlacementsVersion
@@ -805,7 +810,7 @@ public static class BridgeProtocol
             or UiInteractVersion
             or LinkedSelectionVersion
             or LinkedExecutionContextVersion
-            or WorkingSetsVersion or WorkingSetDropVersion;
+            or WorkingSetsVersion or WorkingSetDropVersion or WorkingSetSelectVersion;
 
     public static bool SupportsGetRoomLayouts(int version) =>
         version is GetRoomLayoutsVersion
@@ -825,7 +830,7 @@ public static class BridgeProtocol
             or UiInteractVersion
             or LinkedSelectionVersion
             or LinkedExecutionContextVersion
-            or WorkingSetsVersion or WorkingSetDropVersion;
+            or WorkingSetsVersion or WorkingSetDropVersion or WorkingSetSelectVersion;
 
     public static bool SupportsGetMepDeviceTypes(int version) =>
         version is GetMepDeviceTypesVersion
@@ -844,7 +849,7 @@ public static class BridgeProtocol
             or UiInteractVersion
             or LinkedSelectionVersion
             or LinkedExecutionContextVersion
-            or WorkingSetsVersion or WorkingSetDropVersion;
+            or WorkingSetsVersion or WorkingSetDropVersion or WorkingSetSelectVersion;
 
     public static bool SupportsPreviewRoomPatternPlacements(int version) =>
         version is PreviewRoomPatternPlacementsVersion
@@ -862,7 +867,7 @@ public static class BridgeProtocol
             or UiInteractVersion
             or LinkedSelectionVersion
             or LinkedExecutionContextVersion
-            or WorkingSetsVersion or WorkingSetDropVersion;
+            or WorkingSetsVersion or WorkingSetDropVersion or WorkingSetSelectVersion;
 
     public static bool SupportsReadSpatialRooms(int version) =>
         version is ReadSpatialRoomsVersion
@@ -879,7 +884,7 @@ public static class BridgeProtocol
             or UiInteractVersion
             or LinkedSelectionVersion
             or LinkedExecutionContextVersion
-            or WorkingSetsVersion or WorkingSetDropVersion;
+            or WorkingSetsVersion or WorkingSetDropVersion or WorkingSetSelectVersion;
 
     public static bool SupportsLinkedRoomPatternPreview(int version) =>
         version is LinkedRoomPatternPreviewVersion
@@ -895,7 +900,7 @@ public static class BridgeProtocol
             or UiInteractVersion
             or LinkedSelectionVersion
             or LinkedExecutionContextVersion
-            or WorkingSetsVersion or WorkingSetDropVersion;
+            or WorkingSetsVersion or WorkingSetDropVersion or WorkingSetSelectVersion;
 
     public static bool SupportsQueryFamilyTypes(int version) =>
         version is QueryFamilyTypesVersion
@@ -910,7 +915,7 @@ public static class BridgeProtocol
             or UiInteractVersion
             or LinkedSelectionVersion
             or LinkedExecutionContextVersion
-            or WorkingSetsVersion or WorkingSetDropVersion;
+            or WorkingSetsVersion or WorkingSetDropVersion or WorkingSetSelectVersion;
 
     public static bool SupportsQueryParameterBindings(int version) =>
         version is QueryParameterBindingsVersion
@@ -924,7 +929,7 @@ public static class BridgeProtocol
             or UiInteractVersion
             or LinkedSelectionVersion
             or LinkedExecutionContextVersion
-            or WorkingSetsVersion or WorkingSetDropVersion;
+            or WorkingSetsVersion or WorkingSetDropVersion or WorkingSetSelectVersion;
 
     public static bool SupportsReadOperations(int version) =>
         version is ReadOperationsVersion
@@ -937,7 +942,7 @@ public static class BridgeProtocol
             or UiInteractVersion
             or LinkedSelectionVersion
             or LinkedExecutionContextVersion
-            or WorkingSetsVersion or WorkingSetDropVersion;
+            or WorkingSetsVersion or WorkingSetDropVersion or WorkingSetSelectVersion;
 
     public static bool SupportsQueryElementPredicates(int version) =>
         version is QueryElementPredicatesVersion
@@ -949,7 +954,7 @@ public static class BridgeProtocol
             or UiInteractVersion
             or LinkedSelectionVersion
             or LinkedExecutionContextVersion
-            or WorkingSetsVersion or WorkingSetDropVersion;
+            or WorkingSetsVersion or WorkingSetDropVersion or WorkingSetSelectVersion;
 
     /// <summary>
     /// 29 to 34 carry CAP-0020: read policy 3 on 29 to 31, read policy 6 on 32, 33 and 34. Protocols 27 and 28 promised
@@ -961,7 +966,7 @@ public static class BridgeProtocol
             or UiInteractVersion
             or LinkedSelectionVersion
             or LinkedExecutionContextVersion
-            or WorkingSetsVersion or WorkingSetDropVersion;
+            or WorkingSetsVersion or WorkingSetDropVersion or WorkingSetSelectVersion;
 
     /// <summary>
     /// True for 33 and 34, which carry write policy 7 with the linked execution context (ADR-0033). 30, 31 and 32 promised
@@ -969,12 +974,12 @@ public static class BridgeProtocol
     /// refused on those connections before any execution. Protocol 34 keeps this predicate by explicit membership.
     /// </summary>
     public static bool SupportsGeneratedCSharpWrite(int version) =>
-        version is LinkedExecutionContextVersion or WorkingSetsVersion or WorkingSetDropVersion;
+        version is LinkedExecutionContextVersion or WorkingSetsVersion or WorkingSetDropVersion or WorkingSetSelectVersion;
 
     /// <summary>True for 31, 32, 33 and 34. CAP-0022 transient UI interaction is never offered under an older number.</summary>
     public static bool SupportsUiInteract(int version) =>
         version is UiInteractVersion or LinkedSelectionVersion or LinkedExecutionContextVersion
-            or WorkingSetsVersion or WorkingSetDropVersion;
+            or WorkingSetsVersion or WorkingSetDropVersion or WorkingSetSelectVersion;
 
     /// <summary>
     /// True for 32, 33 and 34. The optional linked selection fields of <c>revit.get_selection</c> and <c>revit.ui_interact</c>,
@@ -982,13 +987,15 @@ public static class BridgeProtocol
     /// </summary>
     public static bool SupportsLinkedSelection(int version) =>
         version is LinkedSelectionVersion or LinkedExecutionContextVersion
-            or WorkingSetsVersion or WorkingSetDropVersion;
+            or WorkingSetsVersion or WorkingSetDropVersion or WorkingSetSelectVersion;
 
     /// <summary>True for 34 and 35. Working-set capture and release are never offered under an older number.</summary>
     public static bool SupportsWorkingSets(int version) =>
-        version is WorkingSetsVersion or WorkingSetDropVersion;
+        version is WorkingSetsVersion or WorkingSetDropVersion or WorkingSetSelectVersion;
 
-    public static bool SupportsWorkingSetDrop(int version) => version == WorkingSetDropVersion;
+    public static bool SupportsWorkingSetDrop(int version) => version is WorkingSetDropVersion or WorkingSetSelectVersion;
+
+    public static bool SupportsWorkingSetSelect(int version) => version == WorkingSetSelectVersion;
 
     /// <summary>CAP-0020 read policy of connections negotiated at 29 to 31 (and the default).</summary>
     public const int ReadPolicyVersion = 3;

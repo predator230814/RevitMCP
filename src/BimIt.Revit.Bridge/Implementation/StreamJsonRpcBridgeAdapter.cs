@@ -1238,6 +1238,42 @@ internal sealed class StreamJsonRpcBridgeAdapter
         }
     }
 
+    [JsonRpcMethod("revit.select_working_set")]
+    public async Task<UiInteractResult> SelectWorkingSetAsync(SelectWorkingSetRequest request, CancellationToken cancellationToken)
+    {
+        EnsureCapabilityAllowed(
+            BridgeProtocol.SupportsWorkingSetSelect,
+            "revit.select_working_set requires bridge protocol 36.");
+        if (_uiInteract is not IRevitSelectWorkingSetService selectService)
+        {
+            throw StreamJsonRpcExceptionMapper.ToLocalRpc(
+                new BridgeException(
+                    BridgeErrorCodes.ProtocolIncompatible,
+                    "revit.select_working_set requires bridge protocol 36."));
+        }
+
+        try
+        {
+            ArgumentNullException.ThrowIfNull(request);
+            return await selectService.SelectWorkingSetAsync(request, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (BridgeException exception)
+        {
+            throw StreamJsonRpcExceptionMapper.ToLocalRpc(exception);
+        }
+        catch (Exception)
+        {
+            throw StreamJsonRpcExceptionMapper.ToLocalRpc(
+                new BridgeException(
+                    CapabilityErrorCodes.ExecutionFailed,
+                    "The working set could not be selected."));
+        }
+    }
+
     [JsonRpcMethod("revit.release_working_sets")]
     public async Task<bool> ReleaseWorkingSetsAsync(ReleaseWorkingSetsRequest request, CancellationToken cancellationToken)
     {

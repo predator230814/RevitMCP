@@ -184,6 +184,21 @@ public sealed class DropWorkingSetRequest
     public IDictionary<string, JsonElement>? ExtensionData { get; init; }
 }
 
+public sealed class SelectWorkingSetRequest
+{
+    [JsonPropertyName("document_id")]
+    public required string DocumentId { get; init; }
+
+    [JsonPropertyName("set_id")]
+    public required string SetId { get; init; }
+
+    [JsonPropertyName("session_token")]
+    public required string SessionToken { get; init; }
+
+    [JsonExtensionData]
+    public IDictionary<string, JsonElement>? ExtensionData { get; init; }
+}
+
 public sealed class DropWorkingSetResult
 {
     [JsonPropertyName("dropped")]

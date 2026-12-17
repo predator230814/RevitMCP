@@ -374,3 +374,7 @@ Revit worksets, `project.user_worksets`, persistent sets across Revit restarts, 
 - [EXEC-0001](../execution/EXEC-0001-revit-execution-queue.md), [LIFECYCLE-0002](../lifecycle/LIFECYCLE-0002-ephemeral-write-intent-store.md)
 - [BRIDGE-0029](../bridge/BRIDGE-0029-generated-csharp-write-linked-context-protocol.md)
 - MCP ToolAnnotations, specification 2025-06-18: https://modelcontextprotocol.io/specification/2025-06-18/schema
+
+## D.1.0b.3 selection by working set
+
+Protocol 36 admits an existing lease and its document-bound set inside the dispatched interaction. The registry supplies a detached membership snapshot without renewal. CAP-0022 selects 1–2,000 combined host and linked members using its existing exact read-back and restoration rules. The result reports counts and omits member identities, including on resolution errors. See the [MCP contract and live procedure](../D1_0B3_WORKING_SET_SELECTION.md).

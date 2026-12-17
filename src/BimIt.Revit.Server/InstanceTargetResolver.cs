@@ -157,6 +157,13 @@ internal static class InstanceTargetResolver
             : ResolveExplicit(discovered, instanceId, instance => IsEligible(instance, BridgeProtocol.SupportsGetContext));
     }
 
+    public static TargetResolution ResolveForSelectWorkingSet(IReadOnlyList<DiscoveredInstance> discovered, string? instanceId)
+    {
+        return instanceId is null
+            ? ResolveUnspecified(discovered, instance => IsEligible(instance, BridgeProtocol.SupportsWorkingSetSelect))
+            : ResolveExplicit(discovered, instanceId, instance => IsEligible(instance, BridgeProtocol.SupportsGetContext));
+    }
+
     public static TargetResolution ResolveForUiInteract(IReadOnlyList<DiscoveredInstance> discovered, string? instanceId)
     {
         ArgumentNullException.ThrowIfNull(discovered);

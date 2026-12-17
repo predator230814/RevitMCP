@@ -126,6 +126,7 @@ internal static class ServerHost
             .WithRunCSharpQueryTool()
             .WithCaptureWorkingSetTool()
             .WithDropWorkingSetTool()
+            .WithSelectWorkingSetTool()
             .WithPreviewGeneratedCSharpWriteTool()
             .WithApplyGeneratedCSharpWriteTool()
             .WithUiInteractTool();

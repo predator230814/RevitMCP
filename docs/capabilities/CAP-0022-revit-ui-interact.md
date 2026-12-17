@@ -162,3 +162,7 @@ The Assistant admits this tool through a dedicated policy (ADR-0031), not the re
 ## Deferred
 
 Linked faces and edges, nested links, temporary hide/isolate, focus that opens another view, selection of element types.
+
+## D.1.0b.3 selection by working set
+
+Protocol 36 admits an existing lease and its document-bound set inside the dispatched interaction. The registry supplies a detached membership snapshot without renewal. CAP-0022 selects 1–2,000 combined host and linked members using its existing exact read-back and restoration rules. The result reports counts and omits member identities, including on resolution errors. See the [MCP contract and live procedure](../D1_0B3_WORKING_SET_SELECTION.md).

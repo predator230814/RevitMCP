@@ -113,7 +113,7 @@ internal static class UiInteractRequestValidator
         targets.Sort(StringComparer.Ordinal);
         var linkedTargets = uniqueLinked.ToList();
         linkedTargets.Sort(StringComparer.Ordinal);
-        return new ValidatedUiInteractRequest(request.DocumentId, action!, targets, refs.Count, linkedTargets, linkedRefs.Count);
+        return new ValidatedUiInteractRequest(request.DocumentId, action!, targets.AsReadOnly(), refs.Count, linkedTargets.AsReadOnly(), linkedRefs.Count);
     }
 
     private static BridgeException Invalid(string message)
