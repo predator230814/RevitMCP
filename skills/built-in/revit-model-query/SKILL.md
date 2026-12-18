@@ -73,6 +73,15 @@ Matching parameter strings across elements is a correlation. State the values an
 
 Say there are N only when a tool returns an exact complete count, or when every page has been consumed. If the result is truncated, incompletely paginated, or taken from a subset, say that you found N, at least N, or name the incompleteness. Do not turn a bounded sample into a complete population.
 
+### Recovering a bounded C# inventory
+
+Use the error code from `revit_run_csharp_query` to adapt the next read:
+
+- `CSHARP_QUERY_BUDGET_EXCEEDED`: reduce the work per call. Apply selective native Revit filters to the collector before enumerating elements. If the filtered population is still too large, split it into disjoint subsets, such as one workset per call when workset membership covers the requested scope.
+- `CSHARP_QUERY_RESULT_TOO_LARGE`: reduce the returned payload. For a category inventory, return counts grouped by category. Use a Working Set only when a later step needs to retain or reuse the matching identities.
+
+Track which subsets finished. When subdividing or retrying, count each completed subset once. Claim a total only when those subsets cover the requested population in the same model state. If recovery stalls, report the verified subtotal, the remaining scope and the failure that prevented completion.
+
 ## A value is not an identity
 
 A name, number, or display value is not automatically a unique Revit identity. When several elements carry the same value, keep the elements distinct. Do not conclude uniqueness from that value alone. Use `element_ref` and structured relations when the exact identity is required.
