@@ -1,6 +1,10 @@
+using BimIt.Revit.Assistant.Ipc;
+
 namespace BimIt.Revit.Addin.Assistant;
 
-internal sealed record AssistantTranscriptEntry(string Role, string Title, string Body, string? Used = null);
+internal sealed record ActivityNote(string Key, string Label, string State, SkillReadTrace? SkillRead);
+
+internal sealed record AssistantTranscriptEntry(string Role, string Title, string Body, string? Used = null, ActivityNote[]? Activities = null);
 
 internal sealed class AssistantConversation
 {
@@ -15,9 +19,9 @@ internal sealed class AssistantConversation
 
     public IReadOnlyList<AssistantTranscriptEntry> Entries => _entries;
 
-    public void Add(string role, string title, string body, string? used = null)
+    public void Add(string role, string title, string body, string? used = null, ActivityNote[]? activities = null)
     {
-        _entries.Add(new AssistantTranscriptEntry(role, title, body, used));
+        _entries.Add(new AssistantTranscriptEntry(role, title, body, used, activities));
     }
 
     public void Reset()

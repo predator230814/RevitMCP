@@ -379,7 +379,11 @@ internal sealed class BimItSkillTool
             : registry.ReadForModel(name, request?.File);
         if (read.Ok)
         {
-            Note(AssistantActivityLabels.ReadingSkill(AssistantActivityState.Completed));
+            var completed = AssistantActivityLabels.ReadingSkill(AssistantActivityState.Completed);
+            var trace = new SkillReadTrace(read.Name!, read.File!, SkillWire.Source(read.Source!.Value), read.Sha256!, read.Truncated);
+            Note(AssistantIpc.IsSafeActivity(completed.Kind, completed.State, completed.Label, completed.Tool, trace)
+                ? completed with { SkillRead = trace }
+                : completed);
         }
 
         _calls?.Record(

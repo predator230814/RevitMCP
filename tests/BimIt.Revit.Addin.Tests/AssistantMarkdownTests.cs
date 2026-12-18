@@ -189,6 +189,31 @@ public sealed class AssistantMarkdownTests
         }
     }
 
+    [Fact]
+    public void Recorded_events_render_in_order_with_collapsed_skill_details()
+    {
+        var script = File.ReadAllText(Path.Combine(RepoRoot(), "src", "BimIt.Revit.Addin", "Assistant", "Ui", "app.js"));
+        var engine = new Engine();
+        var start = script.IndexOf("function activityLabel(", StringComparison.Ordinal);
+        var end = script.IndexOf("function activityCard(", StringComparison.Ordinal);
+        engine.Execute(script[start..end]);
+        var escape = script.IndexOf("function escapeHtml(", StringComparison.Ordinal);
+        engine.Execute(script[escape..(script.IndexOf("\n}", escape, StringComparison.Ordinal) + 2)]);
+        var html = engine.Evaluate("""
+            activityHistory({activityLimitReached:true, activities:[
+              {state:"started",label:"Reading a Skill"},
+              {state:"completed",skill:{name:"demo", file:"references/a.md", source:"external", sha256:"abc", truncated:true}},
+              {state:"started",label:"Reading a Skill"}
+            ]})
+            """).AsString();
+        Assert.Equal(2, Regex.Matches(html, "Reading a Skill").Count);
+        Assert.Contains("<summary>Activities</summary>", html, StringComparison.Ordinal);
+        Assert.Contains("references/a.md", html, StringComparison.Ordinal);
+        Assert.Contains("Truncated: Yes", html, StringComparison.Ordinal);
+        Assert.Contains("Recording limit reached", html, StringComparison.Ordinal);
+        Assert.DoesNotContain(" open", html, StringComparison.Ordinal);
+    }
+
     private static string Render(string source)
     {
         var engine = new Engine(options => options.LimitRecursion(64).MaxStatements(100_000));

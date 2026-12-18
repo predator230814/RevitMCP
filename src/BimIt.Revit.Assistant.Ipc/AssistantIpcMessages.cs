@@ -3,6 +3,19 @@ using System.Text.Json.Serialization;
 
 namespace BimIt.Revit.Assistant.Ipc;
 
+public sealed record SkillReadTrace(string Name, string File, string Source, string Sha256, [property: JsonRequired] bool Truncated)
+{
+    internal bool IsSafe() =>
+        Name is { Length: > 0 and <= 64 } && Name.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-')
+        && !Name.StartsWith('-') && !Name.EndsWith('-') && !Name.Contains("--", StringComparison.Ordinal)
+        && Source is "built_in" or "custom" or "external"
+        && Sha256 is { Length: 64 } && Sha256.All(char.IsAsciiHexDigit)
+        && File is { Length: > 0 and <= 200 } && File.Split('/').All(segment =>
+            segment.Length > 0 && !segment.StartsWith('.') && segment.All(c =>
+                char.IsLetterOrDigit(c) || c is '-' or '_' or '.' or ' ' or '(' or ')'))
+        && Path.GetExtension(File).ToLowerInvariant() is ".md" or ".txt" or ".yaml" or ".yml" or ".json" or ".csv";
+}
+
 public enum AssistantWorkflowName
 {
     Context,
@@ -78,7 +91,8 @@ public sealed record AssistantIpcMessage(
     string? ActivityState = null,
     string? ActivityLabel = null,
     string? ActivityTool = null,
-    string? PlacementProposal = null);
+    string? PlacementProposal = null,
+    SkillReadTrace? SkillRead = null);
 
 public readonly record struct AssistantIpcParse(bool Accepted, AssistantIpcMessage? Message, string Reason)
 {
@@ -90,6 +104,8 @@ public readonly record struct AssistantIpcParse(bool Accepted, AssistantIpcMessa
 public static class AssistantIpc
 {
     public const int MaxMessageBytes = 262_144;
+
+    public const int MaxActivityEvents = 32;
 
     public const int MaxToolNameCount = 64;
 
@@ -245,6 +261,7 @@ public static class AssistantIpc
                 ActivityState = message.ActivityState,
                 ActivityLabel = message.ActivityLabel,
                 ActivityTool = message.ActivityTool,
+                SkillRead = message.SkillRead,
             },
             AssistantIpcKind.ChatResult => new Envelope
             {
@@ -509,7 +526,7 @@ public static class AssistantIpc
             || body.PatternReview is not null
             || HasDocument(body)
             || HasProvider(body)
-            || !IsSafeActivity(body.ActivityKind, body.ActivityState, body.ActivityLabel, body.ActivityTool))
+            || !IsSafeActivity(body.ActivityKind, body.ActivityState, body.ActivityLabel, body.ActivityTool, body.SkillRead))
         {
             return AssistantIpcParse.Reject("activity");
         }
@@ -533,13 +550,14 @@ public static class AssistantIpc
             ActivityKind: body.ActivityKind,
             ActivityState: body.ActivityState,
             ActivityLabel: body.ActivityLabel,
-            ActivityTool: body.ActivityTool));
+            ActivityTool: body.ActivityTool,
+            SkillRead: body.SkillRead));
     }
 
     /// <summary>
     /// A chat activity is safe to show: a known phase, a BIM-IT label, and at most a trusted tool name.
     /// </summary>
-    public static bool IsSafeActivity(string? kind, string? state, string? label, string? tool)
+    public static bool IsSafeActivity(string? kind, string? state, string? label, string? tool, SkillReadTrace? skillRead = null)
     {
         if (kind is not ("preparing" or "reading_skill" or "mcp_read" or "preparing_response"))
         {
@@ -547,6 +565,11 @@ public static class AssistantIpc
         }
 
         if (state is not ("started" or "completed"))
+        {
+            return false;
+        }
+
+        if (skillRead is not null && (kind != "reading_skill" || tool != "bimit_read_skill" || state != "completed" || !skillRead.IsSafe()))
         {
             return false;
         }
@@ -1182,7 +1205,7 @@ public static class AssistantIpc
         return body.ActivityKind is not null
             || body.ActivityState is not null
             || body.ActivityLabel is not null
-            || body.ActivityTool is not null;
+            || body.ActivityTool is not null || body.SkillRead is not null;
     }
 
     private static bool HasProvider(Envelope body)
@@ -1282,6 +1305,8 @@ public static class AssistantIpc
         public string? ActivityLabel { get; set; }
 
         public string? ActivityTool { get; set; }
+
+        public SkillReadTrace? SkillRead { get; set; }
 
         public string? PlacementProposal { get; set; }
     }

@@ -966,12 +966,18 @@ public sealed class AssistantShellTests
         var finished = shell.SerializeSnapshot();
         Assert.Contains("\"busy\":false", finished, StringComparison.Ordinal);
         Assert.Contains("Used: revit_get_context", finished, StringComparison.Ordinal);
-        Assert.DoesNotContain("Reading Revit data", finished, StringComparison.Ordinal);
+        using var history = JsonDocument.Parse(finished);
+        var firstTrace = history.RootElement.GetProperty("messages")[1].GetProperty("activities");
+        Assert.Equal(4, firstTrace.GetArrayLength());
+        Assert.Equal("Reading Revit data", firstTrace[3].GetProperty("label").GetString());
         Assert.DoesNotContain("placementProposal", finished, StringComparison.Ordinal);
 
         link.ChatResult = ChatReply("The provider failed.", [], isError: true);
         link.Activities.Clear();
-        link.Activities.Add(ActivityFrame("preparing", "started", "Preparing", null));
+        for (var i = 0; i <= AssistantIpc.MaxActivityEvents; i++)
+        {
+            link.Activities.Add(ActivityFrame("mcp_read", "completed", "Read model context", "revit_get_context"));
+        }
         shell.ReceivePageMessage("""{"type":"sendCommand","text":"Try again."}""");
         await WaitFor(() =>
         {
@@ -980,7 +986,12 @@ public sealed class AssistantShellTests
         });
         var failed = shell.SerializeSnapshot();
         Assert.Contains("\"busy\":false", failed, StringComparison.Ordinal);
-        Assert.DoesNotContain("\"label\":\"Preparing\"", failed, StringComparison.Ordinal);
+        using var failedJson = JsonDocument.Parse(failed);
+        var turns = failedJson.RootElement.GetProperty("messages");
+        Assert.Equal(4, turns[1].GetProperty("activities").GetArrayLength());
+        Assert.Equal(AssistantIpc.MaxActivityEvents, turns[3].GetProperty("activities").GetArrayLength());
+        Assert.True(turns[3].GetProperty("activityLimitReached").GetBoolean());
+        Assert.False(turns[1].GetProperty("activityLimitReached").GetBoolean());
 
         link.ChatResult = ChatReply("Stored a proposal in state needs_calibration.", ["bimit_propose_mep_device_placements"]);
         link.Activities.Clear();

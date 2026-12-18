@@ -96,11 +96,30 @@ function compactStatus(status) {
   return "Connected";
 }
 
+function activityLabel(item) {
+  if (!item.skill) return escapeHtml(item.label);
+  const skill = item.skill;
+  const action = skill.file === "SKILL.md" ? "Read Skill" : "Read reference";
+  return `<details><summary>${action} · ${escapeHtml(skill.name)} · ${escapeHtml(skill.file)}</summary>
+    <div>Source: ${escapeHtml(skill.source)}<br>Package SHA-256: <code>${escapeHtml(skill.sha256)}</code><br>Truncated: ${skill.truncated ? "Yes" : "No"}</div></details>`;
+}
+
+function activityHistory(message) {
+  if (!Array.isArray(message.activities)) return "";
+  const rows = message.activities.map(item => {
+    const phase = item.state === "started" ? "Started" : "Completion observed";
+    return `<li><small>${phase}</small> ${activityLabel(item)}</li>`;
+  }).join("");
+  const limit = message.activityLimitReached ? "<p>Recording limit reached. Later events may be missing.</p>" : "";
+  return `<details class="activity-history"><summary>Activities</summary>
+    ${rows ? `<ol>${rows}</ol><small>A start alone does not confirm success.</small>` : "<p>No activity events recorded.</p>"}${limit}</details>`;
+}
+
 function activityCard(activities) {
   const items = (Array.isArray(activities) ? activities : []).filter((item) => item && typeof item.label === "string" && item.label);
   const current = items.length && items[items.length - 1].state === "started" ? items[items.length - 1] : null;
   const done = (current ? items.slice(0, -1) : items).filter((item) => item.state === "completed");
-  const rows = done.map((item) => `<li class="done">${escapeHtml(item.label)}</li>`).join("")
+  const rows = done.map((item) => `<li class="done">${activityLabel(item)}</li>`).join("")
     + (current ? `<li class="current">${escapeHtml(current.label)}</li>` : "");
   const list = rows ? `<ul class="activity-list">${rows}</ul>` : "";
   return `<li class="msg activity" aria-live="polite"><div class="activity-head"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><strong>Working</strong></div>${list}</li>`;
@@ -173,7 +192,7 @@ function render(snapshot) {
     const body = role === "user"
       ? `<p class="plain">${escapeHtml(message.body || "")}</p>`
       : `<div class="rich">${renderAssistantMarkdown(message.body || "")}</div>`;
-    return `<li class="msg ${role}"><h3>${escapeHtml(message.title || "")}</h3>${body}${used}</li>`;
+    return `<li class="msg ${role}"><h3>${escapeHtml(message.title || "")}</h3>${body}${used}${activityHistory(message)}</li>`;
   }).join("");
   if (status.diagnostics) {
     const names = (status.toolNames || []).join("\n");
