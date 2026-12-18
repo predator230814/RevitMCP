@@ -383,7 +383,7 @@ internal sealed class BimItSkillTool
             var trace = new SkillReadTrace(read.Name!, read.File!, SkillWire.Source(read.Source!.Value), read.Sha256!, read.Truncated);
             Note(AssistantIpc.IsSafeActivity(completed.Kind, completed.State, completed.Label, completed.Tool, trace)
                 ? completed with { SkillRead = trace }
-                : completed);
+                : completed with { Label = "Read a Skill (trace details unavailable)" });
         }
 
         _calls?.Record(

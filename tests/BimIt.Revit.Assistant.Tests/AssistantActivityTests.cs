@@ -78,6 +78,8 @@ public sealed class AssistantActivityTests
 
     [Theory]
     [InlineData("references/rules.md", "external", true)]
+    [InlineData("references/règles & détails + v2!.md", "custom", true)]
+    [InlineData("references/bad\nname.md", "custom", false)]
     [InlineData("../rules.md", "external", false)]
     [InlineData("C:/private/rules.md", "external", false)]
     [InlineData("/private/rules.md", "external", false)]

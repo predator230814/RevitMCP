@@ -745,7 +745,7 @@ internal sealed class AssistantShell : IApprovalPresentationTarget, IApprovalDel
                 return;
             }
 
-            _activities.Add(new ActivityNote(activity.ActivityTool ?? activity.ActivityKind, activity.ActivityLabel, activity.ActivityState!, activity.SkillRead));
+            _activities.Add(new ActivityNote(_activities.Count, activity.ActivityTool ?? activity.ActivityKind, activity.ActivityLabel, activity.ActivityState!, activity.SkillRead));
         }
 
         PostSnapshot();
@@ -762,6 +762,7 @@ internal sealed class AssistantShell : IApprovalPresentationTarget, IApprovalDel
 
     private static object ActivityView(ActivityNote note) => new
     {
+        sequence = note.Sequence,
         label = note.Label,
         state = note.State,
         skill = note.SkillRead is { } read ? new
@@ -1403,6 +1404,7 @@ internal sealed class AssistantShell : IApprovalPresentationTarget, IApprovalDel
             ["status"] = status,
             ["messages"] = messages,
             ["empty"] = messages.Length == 0,
+            ["conversationId"] = _conversation.ConversationId,
         };
         if (_placementProposal is not null)
         {

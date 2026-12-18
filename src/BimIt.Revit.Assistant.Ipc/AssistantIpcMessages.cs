@@ -10,9 +10,11 @@ public sealed record SkillReadTrace(string Name, string File, string Source, str
         && !Name.StartsWith('-') && !Name.EndsWith('-') && !Name.Contains("--", StringComparison.Ordinal)
         && Source is "built_in" or "custom" or "external"
         && Sha256 is { Length: 64 } && Sha256.All(char.IsAsciiHexDigit)
-        && File is { Length: > 0 and <= 200 } && File.Split('/').All(segment =>
-            segment.Length > 0 && !segment.StartsWith('.') && segment.All(c =>
-                char.IsLetterOrDigit(c) || c is '-' or '_' or '.' or ' ' or '(' or ')'))
+        && File is { Length: > 0 and <= 200 }
+        && File.Split('/') is { Length: <= 5 } segments
+        && segments.All(segment => segment.Length > 0 && !segment.StartsWith('.')
+            && !segment.Any(c => char.IsControl(c) || char.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.Format
+                || c is ':' or '\\' or '<' or '>' or '"' or '|' or '?' or '*'))
         && Path.GetExtension(File).ToLowerInvariant() is ".md" or ".txt" or ".yaml" or ".yml" or ".json" or ".csv";
 }
 

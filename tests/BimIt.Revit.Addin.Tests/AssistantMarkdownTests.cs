@@ -144,7 +144,7 @@ public sealed class AssistantMarkdownTests
         Assert.Contains("public const bool HostObjectsAllowed = false;", policy, StringComparison.Ordinal);
         Assert.Contains("public const bool DevToolsEnabled = false;", policy, StringComparison.Ordinal);
         Assert.Contains("public static bool BlockNewWindow => true;", policy, StringComparison.Ordinal);
-        Assert.Contains("timeline.insertAdjacentHTML(\"beforeend\", activityCard(status.activities));", script, StringComparison.Ordinal);
+        Assert.Contains("timeline.insertAdjacentHTML(\"beforeend\", activityCard(status.activities, messages.length));", script, StringComparison.Ordinal);
         Assert.Contains("<strong>Working</strong>", script, StringComparison.Ordinal);
         Assert.Contains("<p class=\"used\">${escapeHtml(message.used)}</p>", script, StringComparison.Ordinal);
         Assert.Contains("renderAssistantMarkdown(message.body || \"\")", script, StringComparison.Ordinal);
@@ -202,16 +202,36 @@ public sealed class AssistantMarkdownTests
         var html = engine.Evaluate("""
             activityHistory({activityLimitReached:true, activities:[
               {state:"started",label:"Reading a Skill"},
-              {state:"completed",skill:{name:"demo", file:"references/a.md", source:"external", sha256:"abc", truncated:true}},
+              {state:"completed",skill:{name:"demo", file:"references/a & b.md", source:"external", sha256:"abc", truncated:true}},
               {state:"started",label:"Reading a Skill"}
             ]})
             """).AsString();
         Assert.Equal(2, Regex.Matches(html, "Reading a Skill").Count);
         Assert.Contains("<summary>Activities</summary>", html, StringComparison.Ordinal);
-        Assert.Contains("references/a.md", html, StringComparison.Ordinal);
+        Assert.Contains("references/a &amp; b.md", html, StringComparison.Ordinal);
         Assert.Contains("Truncated: Yes", html, StringComparison.Ordinal);
         Assert.Contains("Recording limit reached", html, StringComparison.Ordinal);
         Assert.DoesNotContain(" open", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Snapshot_expansion_tracks_only_open_details_in_the_same_conversation()
+    {
+        var script = File.ReadAllText(Path.Combine(RepoRoot(), "src", "BimIt.Revit.Addin", "Assistant", "Ui", "app.js"));
+        var engine = new Engine();
+        var start = script.IndexOf("function expandedActivities(", StringComparison.Ordinal);
+        engine.Execute(script[start..script.IndexOf("function render(snapshot)", start, StringComparison.Ordinal)]);
+        engine.Execute("""
+            const timeline = {dataset:{conversation:"one"}, querySelectorAll(selector) {
+                if (selector !== "details[data-activity-key][open]") throw Error("unexpected selector");
+                return ["turn-1","file-1-3"].map(activityKey => ({dataset:{activityKey}}));
+            }};
+            const saved = expandedActivities(timeline, "one");
+            """);
+        Assert.True(engine.Evaluate("saved.has('turn-1') && saved.has('file-1-3')").AsBoolean());
+        Assert.False(engine.Evaluate("saved.has('file-1-1') || saved.has('turn-3')").AsBoolean());
+        Assert.True(engine.Evaluate("expandedActivities(timeline, 'two').size === 0").AsBoolean());
+        Assert.Contains("node.open = expanded.has(node.dataset.activityKey)", script, StringComparison.Ordinal);
     }
 
     private static string Render(string source)

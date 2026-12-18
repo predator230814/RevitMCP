@@ -152,9 +152,20 @@ public sealed class AssistantSkillTests : IDisposable
 
         await tool.InvokeRequestAsync(new SkillReadRequest { Name = "other-skill" }, CancellationToken.None);
         Assert.Equal("other-skill", tool.ConsumeActivities().Last().SkillRead!.Name);
-        File.WriteAllText(Path.Combine(folder, "references", "rules.md"), new string('a', 65000));
-        await tool.InvokeRequestAsync(new SkillReadRequest { Name = "wanted-skill", File = "references/rules.md" }, CancellationToken.None);
-        Assert.True(tool.ConsumeActivities().Last().SkillRead!.Truncated);
+        const string accentedFile = "règles & détails + v2!.md";
+        File.WriteAllText(Path.Combine(folder, "references", accentedFile), new string('a', 65000));
+        await tool.InvokeRequestAsync(new SkillReadRequest { Name = "wanted-skill", File = "references/" + accentedFile }, CancellationToken.None);
+        var truncated = tool.ConsumeActivities().Last().SkillRead!;
+        Assert.Equal("references/" + accentedFile, truncated.File);
+        Assert.True(truncated.Truncated);
+
+        const string unsafeFile = "notes\u202E.md";
+        File.WriteAllText(Path.Combine(folder, "references", unsafeFile), "example");
+        var result = await tool.InvokeRequestAsync(new SkillReadRequest { Name = "wanted-skill", File = "references/" + unsafeFile }, CancellationToken.None);
+        Assert.Equal("ok", result.GetProperty("status").GetString());
+        var unavailable = tool.ConsumeActivities().Last();
+        Assert.Null(unavailable.SkillRead);
+        Assert.Contains("trace details unavailable", unavailable.Label, StringComparison.Ordinal);
     }
 
     [Theory]
