@@ -140,3 +140,13 @@ Load the add-in built from this change. Automated tests do not open Revit.
 7. AI Providers shows GitHub Copilot with the live runtime state. OpenAI and Anthropic say Coming soon and have no Connect button.
 8. MCP Clients explains local STDIO and the ChatGPT Desktop steps. It does not say ChatGPT is connected.
 9. Approval still appears only on the existing review path. This slice does not approve or apply a change.
+
+## Per-turn activities — live Revit validation procedure
+
+Pending live validation. Use a disposable project and synthetic Skills with distinct names and reference files. Record the Revit build and Assistant revision.
+
+1. Send a normal read-only chat request. Watch the compact Working card during execution. After the reply, expand Activities and compare the event order with what was visible live. Each response starts collapsed. A start alone establishes only that the operation began.
+2. Ask for specific information from two references of the first Skill and one from the second. Check the exact validated names and relative files for the reads that occurred. Expand each successful read and compare its source and package SHA-256 with Settings. Repeat a read and check that both occurrences remain visible.
+3. Read a synthetic reference longer than 64,000 characters and compare its truncation indicator with a short reference. Request a missing reference. If the agent attempts it, check that no successful file read or raw arguments appear for that attempt. Record any scenario the agent did not exercise as unverified.
+4. Inspect a turn that reaches the 32-event ceiling. Verify the limit notice and chronological prefix. Send a second question, inspect both histories, then start New Chat and verify both disappear. Interrupt a running request and check that its live activity clears and stays out of the following turn.
+5. In the disposable project, request a controlled-write preview. Expand the history and confirm that doing so leaves the proposal pending. Reject it using the existing Revit approval controls and verify normal feedback. Record the actual checks separately from this procedure.

@@ -76,6 +76,32 @@ public sealed class AssistantActivityTests
         }
     }
 
+    [Theory]
+    [InlineData("references/rules.md", "external", true)]
+    [InlineData("references/règles & détails + v2!.md", "custom", true)]
+    [InlineData("references/bad\nname.md", "custom", false)]
+    [InlineData("../rules.md", "external", false)]
+    [InlineData("C:/private/rules.md", "external", false)]
+    [InlineData("/private/rules.md", "external", false)]
+    [InlineData("references/<tag>.md", "external", false)]
+    [InlineData("rules.md", "/private/source", false)]
+    public void Skill_metadata_is_checked_at_the_frame_boundary(string file, string source, bool accepted)
+    {
+        var json = JsonSerializer.Serialize(new
+        {
+            type = "chatActivity", requestId = "req-a", activityKind = "reading_skill", activityState = "completed",
+            activityLabel = "Read a Skill", activityTool = "bimit_read_skill",
+            skillRead = new { name = "demo", file, source, sha256 = new string('a', 64), truncated = true },
+        });
+        var parsed = AssistantIpc.Parse(json);
+        Assert.Equal(accepted, parsed.Accepted);
+        if (accepted)
+        {
+            Assert.True(parsed.Message!.SkillRead!.Truncated);
+            Assert.Equal(file, parsed.Message.SkillRead.File);
+        }
+    }
+
     [Fact]
     public void Activity_round_trip_keeps_one_request_and_is_not_a_chat_result()
     {
