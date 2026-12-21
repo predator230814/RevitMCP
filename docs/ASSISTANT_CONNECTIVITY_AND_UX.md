@@ -143,7 +143,7 @@ Load the add-in built from this change. Automated tests do not open Revit.
 
 ## Per-turn activities — live Revit validation procedure
 
-Pending live validation. Use a disposable project and synthetic Skills with distinct names and reference files. Record the Revit build and Assistant revision.
+Use a disposable project and synthetic Skills with distinct names and reference files. Record the Revit build and Assistant revision. The live record below identifies the checks completed so far.
 
 1. Send a normal read-only chat request. Watch the compact Working card during execution. After the reply, expand Activities and compare the event order with what was visible live. Each response starts collapsed. A start alone establishes only that the operation began.
 2. Ask for specific information from two references of the first Skill and one from the second. Check the exact validated names and relative files for the reads that occurred. Expand each successful read and compare its source and package SHA-256 with Settings. Repeat a read and check that both occurrences remain visible.
@@ -151,4 +151,14 @@ Pending live validation. Use a disposable project and synthetic Skills with dist
 4. Inspect a turn that reaches the 32-event ceiling. Verify the limit notice and chronological prefix. Send a second question, inspect both histories, then start New Chat and verify both disappear. Interrupt a running request and check that its live activity clears and stays out of the following turn.
 5. In the disposable project, request a controlled-write preview. Expand the history and confirm that doing so leaves the proposal pending. Reject it using the existing Revit approval controls. Verify that the card disappears and the conversation shows “Proposition rejetée.” once. Refresh the panel and check that the confirmation persists, then start New Chat and check that it clears. Record the actual checks separately from this procedure.
 
-The rejection confirmation is emitted from the trusted Revit outcome after it is recorded. An invalid or dismissed outcome produces no rejection confirmation. Repeated rejection notices for the same retained intent are ignored. The confirmation uses fixed text and includes no intent identifier or model summary. Automated tests cover these cases. Live validation of this confirmation remains pending.
+The rejection confirmation is emitted from the trusted Revit outcome after it is recorded. An invalid or dismissed outcome produces no rejection confirmation. Repeated rejection notices for the same retained intent are ignored. The confirmation uses fixed text and includes no intent identifier or model summary. Automated tests cover these cases.
+
+### Live record — 2026-12-21
+
+Dave exercised the natural-language workflow in a test model in Revit 2026. Loaded module paths and local file hashes were checked against the prepared builds. Revit reported product version `20261015_1515(x64)`. The Assistant displayed Ready. Private model and Skill details remain in the local record outside this repository.
+
+On `c86a9d4`, Assistant asset revision `2026-12-18.2`, Dave confirmed visible live activities, exact names for three Skills, four distinct reference files, source and package hashes, and `Truncated: No`. The first response recorded 26 events and the next recorded eight. He confirmed that the previous history and expanded details survived snapshot refreshes, the new response started collapsed, and New Chat cleared the conversation. Traces supplied after each response support these observations.
+
+The first rejection removed the approval card without a visible confirmation. After the correction and a verified restart on `fc080c1`, Dave supplied a new pending preview, then rejected it. His screenshot shows one “Proposition rejetée.” message and the approval card absent. He checked the selected element's parameter in Revit and confirmed it retained its initial empty value. Closing and reopening the Assistant pane preserved the single confirmation. New Chat then cleared the response, confirmation and activities, with the approval card still absent.
+
+The preview response's trace contained the safe-write Skill read and preparation phases. It did not expose a distinct preview operation. The live exercise validates the observed preview/rejection path. Approved application, actual reference truncation, unsafe metadata rejection, the 32-event ceiling and in-flight cancellation remain untested live. Automated suites previously passed 417 Assistant tests and 1,244 add-in tests; the rejection correction passed all 1,246 add-in tests. This record is for Tech Lead review and does not constitute merge approval.
