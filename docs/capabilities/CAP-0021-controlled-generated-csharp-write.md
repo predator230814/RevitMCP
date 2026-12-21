@@ -186,8 +186,9 @@ TransactionGroup
   -> generated source
   -> inner Commit
   -> DocumentChanged / impact capture
-  -> authoritative human preview
-  -> TransactionGroup.RollBack()
+  -> retain raw impact and bounded committed property copies
+  -> TransactionGroup.RollBack() and existing rollback checks
+  -> on Ready, compare restored values and project the human preview
 ```
 
 `Document.IsModified` is telemetry only. Rollback gates use Revit transaction outcomes and observed impact, including fail-closed non-host `DocumentChanged` via reliable document identity.
@@ -195,6 +196,8 @@ TransactionGroup
 Apply revalidates intent and freshness, owns one apply-attempt record and controlled-write audit events, consumes approval once, re-executes the exact approved assembly/source in one transaction `BIM-IT Generated C# Action`, verifies host `DocumentChanged` impact against the preview intent (script result is not proof), returns one result, and forbids replay after a terminal outcome including uncertain responses. When the apply observes a created, deleted, or modified element, the result says Undo is available through the Revit Undo menu. When the created, deleted, and modified totals are all zero, the result says Revit may not offer Undo: an empty committed transaction does not become an Undo item.
 
 ## Approval
+
+The [bounded evidence model](../adr/ADR-0039-bounded-write-impact-evidence.md) separates measured property differences, matching checked fields and unknown coverage. Both approval surfaces show host-measured before/after values locally. The existing preview lines carry property summaries. Raw impact remains accessible. Unchecked properties and failed comparisons cannot establish absence of change. See [live acceptance](../CAP_0021_IMPACT_ACCEPTANCE.md).
 
 Authority remains Revit-local Addin-owned ([ADR-0010](../adr/ADR-0010-revit-local-trusted-approval-authority.md)). For this capability only, Approve means apply the exact approved intent immediately inside that authority. Other controlled writes keep their existing Approve-then-separate-apply behavior unless a later ADR says otherwise.
 

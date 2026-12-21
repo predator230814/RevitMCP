@@ -220,6 +220,15 @@ internal static class ApprovalReviewJson
                 ["title"] = preview.Title,
                 ["summary"] = preview.Summary,
                 ["primaryLines"] = preview.PrimaryLines,
+                ["measuredHeadlineCount"] = preview.MeasuredHeadlineCount,
+                ["measuredRows"] = preview.MeasuredRows.Select(row => new
+                {
+                    label = row.Label,
+                    before = row.Before,
+                    after = row.After,
+                    technical = row.Technical,
+                }),
+                ["coverage"] = preview.Coverage,
                 ["impactLines"] = preview.ImpactLines,
                 ["proposedRows"] = Rows(preview.ProposedRows),
                 ["verifiedRows"] = Rows(preview.VerifiedRows),

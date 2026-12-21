@@ -1,0 +1,41 @@
+.impact-change {
+  margin: 8px 0 12px;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.impact-values {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 112px), 1fr));
+  margin-top: 6px;
+}
+.impact-cell {
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  min-width: 0;
+}
+.impact-cell span, .impact-scope {
+  font-size: 12px;
+  color: var(--muted, #53565c);
+}
+.impact-cell bdi {
+  display: block;
+  margin-top: 3px;
+  white-space: pre-wrap;
+  font-weight: 600;
+}
+.impact-alert {
+  padding: 6px 9px;
+  border-left: 3px solid #d79a39;
+  overflow-wrap: anywhere;
+}
+.impact-status {
+  padding: 8px 0;
+}
+.approval, #items {
+  overflow-wrap: anywhere;
+}
+.actions, .approval-actions {
+  flex-wrap: wrap;
+}

@@ -18,6 +18,7 @@ internal sealed class RevitGeneratedWritePreviewHost : IGeneratedWritePreviewHos
 
     private readonly Document _document;
     private readonly PreviewChangeUpdater _updater;
+    private readonly WriteImpactEvidence _evidence = new(canRecover: RevitImpactReader.CanRecover);
     private TransactionGroup? _group;
     private Transaction? _inner;
     private HashSet<string> _before = new(StringComparer.Ordinal);
@@ -102,7 +103,14 @@ internal sealed class RevitGeneratedWritePreviewHost : IGeneratedWritePreviewHos
         Created.AddRange(Describe(scope.Added.Ids));
         Modified.AddRange(Describe(scope.Modified.Ids));
         Deleted.AddRange(Describe(scope.Deleted.Ids));
+        _evidence.Capture(scope.Modified.Ids, ReadImpact);
     }
+
+    private ImpactSnapshot? ReadImpact(string id, ImpactBudget budget) =>
+        TryId(id, out var elementId) ? RevitImpactReader.Read(_document, elementId, budget) : null;
+
+    // Called only on the Ready path, after the group and both transaction wrappers are closed.
+    public IReadOnlyList<ElementEvidence> CompareRestored() => _evidence.CompareRestored(ReadImpact);
 
     public string RollBackGroup()
     {
@@ -338,6 +346,7 @@ internal sealed class RevitGeneratedWritePreviewHost : IGeneratedWritePreviewHos
             Kind = kind,
             Name = name,
             Category = category,
+            IsTag = element is IndependentTag,
         };
     }
 

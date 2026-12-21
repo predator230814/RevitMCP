@@ -312,6 +312,7 @@ function renderApproval(approval) {
   const preview = document.getElementById("approval-preview");
   if (preview) {
     fillCSharpPreview(preview, approval);
+    document.getElementById("approval-details-toggle").textContent = "Détails techniques Revit";
   }
   fillApprovalDetails(details, approval);
   document.getElementById("approval-details-toggle").addEventListener("click", () => {
@@ -401,28 +402,28 @@ function approvalContext(approval) {
 
 function fillCSharpPreview(parent, approval) {
   parent.textContent = "";
-  if (Array.isArray(approval.primaryLines) && approval.primaryLines.length > 0) {
-    addPreviewBullets(parent, approval.primaryLines);
-    return;
+  if (!approval.primaryLines?.length && approval.summary) {
+    addPreviewBlock(parent, approval.summary);
   }
-
-  addPreviewBullets(parent, approval.impactLines);
+  renderWriteImpact(parent, approval, false, addPreviewBullets);
 }
 
 function fillApprovalDetails(details, approval) {
   details.textContent = "";
   if (approval.reviewKind === "csharp_write") {
-    addPreviewRows(details, approval.proposedRows);
+    renderWriteImpact(details, approval, true);
     addPreviewRows(details, approval.verifiedRows);
     if (Array.isArray(approval.impactLines) && approval.impactLines.length) {
-      addPreviewHeading(details, "Impact observé");
+      addPreviewHeading(details, "Impact observé · notifications techniques Revit");
       addPreviewLines(details, approval.impactLines);
     }
     addTargetList(details, approval);
-    addPreviewLines(details, approval.warnings);
+    if (approval.proposedRows && approval.proposedRows.length) {
+      addPreviewHeading(details, "Détails proposés par le script · non vérifiés");
+      addPreviewRows(details, approval.proposedRows);
+    }
     addPreviewBlock(details, approval.linkedLine);
     addPreviewBlock(details, approval.contextLine);
-    addPreviewBlock(details, approval.rollbackLine);
     return;
   }
   if (approval.reviewKind === "mep_device_placements") {
