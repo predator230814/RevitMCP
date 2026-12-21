@@ -141,11 +141,26 @@ Load the add-in built from this change. Automated tests do not open Revit.
 8. MCP Clients explains local STDIO and the ChatGPT Desktop steps. It does not say ChatGPT is connected.
 9. Approval still appears only on the existing review path. This slice does not approve or apply a change.
 
-## Per-turn activities — live Revit validation procedure
+## Normal presentation and Diagnostics
+
+The Assistant starts with Diagnostics off. During a turn it shows the current step. Afterward it counts distinct Skill names from completed runtime reads with validated details. Repeated files from one Skill count once. A start alone or a completion without details cannot increase the count. The summary flags unconfirmed reads, truncated text and incomplete recording at the 32-event limit. A read establishes no conclusion about model correctness.
+
+Enable **Diagnostics** to see Used Tools and expand **Activities** on earlier responses in the same conversation. The toggle changes presentation only. New Chat clears the transcript and disclosure state. Errors, warnings, the trusted review card and rejection feedback remain independent of the toggle.
+
+### Live Revit check for this change (pending)
+
+Use a disposable project, matching Release binaries and Assistant assets `2026-12-21.1`. Record the Revit build. Use synthetic Skills only.
+
+1. At 320 and 480 px, add two external folders with the native picker, import a Skill and open the custom folder. Collapse one source, search by description and filter by status. Toggle a duplicate to resolve a conflict. Check that Reload preserves filters, group state and selection without horizontal scrolling.
+2. Inspect `SKILL.md`, two references and a file longer than 64,000 characters. Check the truncation notice. Change or remove a reference outside the pane before selecting it again. Check that stale text clears. Disconnect a test source, reload, then remove the unavailable folder.
+3. With Diagnostics off, ask a question requiring multiple references. Check compact progress, the distinct Skill count and absence of technical activity details. Turn Diagnostics on after the reply and compare the count with recorded completions. Expand a file, toggle twice, then send another question. Verify the earlier disclosures and separate histories. Check the limit notice in both modes if a turn reaches the ceiling.
+4. In each mode request a controlled preview, check warnings and toggle Diagnostics while review is pending. Reject in the original mode. Expect one “Proposition rejetée.”, no pending card and no model change. Check persistence after reopening the pane and clearing after New Chat. Record any unexercised cases as pending.
+
+## Per-turn activities — original trace validation procedure
 
 Use a disposable project and synthetic Skills with distinct names and reference files. Record the Revit build and Assistant revision. The live record below identifies the checks completed so far.
 
-1. Send a normal read-only chat request. Watch the compact Working card during execution. After the reply, expand Activities and compare the event order with what was visible live. Each response starts collapsed. A start alone establishes only that the operation began.
+1. Enable Diagnostics and send a read-only chat request. Watch the Working card during execution. After the reply, expand Activities and compare the event order with what was visible live. Each response starts collapsed. A start alone establishes only that the operation began.
 2. Ask for specific information from two references of the first Skill and one from the second. Check the exact validated names and relative files for the reads that occurred. Expand each successful read and compare its source and package SHA-256 with Settings. Repeat a read and check that both occurrences remain visible.
 3. Read a synthetic reference longer than 64,000 characters and compare its truncation indicator with a short reference. Request a missing reference. If the agent attempts it, check that no successful file read or raw arguments appear for that attempt. Record any scenario the agent did not exercise as unverified.
 4. Inspect a turn that reaches the 32-event ceiling. Verify the limit notice and chronological prefix. Send a second question, inspect both histories, then start New Chat and verify both disappear. Interrupt a running request and check that its live activity clears and stays out of the following turn.

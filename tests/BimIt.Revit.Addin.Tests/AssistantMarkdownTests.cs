@@ -144,8 +144,7 @@ public sealed class AssistantMarkdownTests
         Assert.Contains("public const bool HostObjectsAllowed = false;", policy, StringComparison.Ordinal);
         Assert.Contains("public const bool DevToolsEnabled = false;", policy, StringComparison.Ordinal);
         Assert.Contains("public static bool BlockNewWindow => true;", policy, StringComparison.Ordinal);
-        Assert.Contains("timeline.insertAdjacentHTML(\"beforeend\", activityCard(status.activities, messages.length));", script, StringComparison.Ordinal);
-        Assert.Contains("<strong>Working</strong>", script, StringComparison.Ordinal);
+        Assert.Contains("activityCard(status.activities, messages.length, diagnostic)", script, StringComparison.Ordinal);
         Assert.Contains("<p class=\"used\">${escapeHtml(message.used)}</p>", script, StringComparison.Ordinal);
         Assert.Contains("renderAssistantMarkdown(message.body || \"\")", script, StringComparison.Ordinal);
         Assert.Single(Regex.Matches(script, "renderAssistantMarkdown\\("));
@@ -215,18 +214,137 @@ public sealed class AssistantMarkdownTests
     }
 
     [Fact]
+    public void Normal_activity_counts_only_confirmed_distinct_skills_and_preserves_errors_and_outcomes()
+    {
+        var engine = Page();
+        engine.Execute("""
+            const start = {kind:"reading_skill",state:"started",label:"Reading a Skill"};
+            const read = {kind:"reading_skill",state:"completed",label:"Read a Skill",skill:{name:"guide",file:"SKILL.md",source:"custom",sha256:"hash"}};
+            const reference = {...read,skill:{...read.skill,file:"reference.md",truncated:true}};
+            const model = {kind:"mcp_read",state:"completed",label:"Read Revit data"};
+            const reply = {role:"error",body:"Warning",used:"Used: revit_read",activities:[start,read,start,reference,model]};
+            """);
+        var normal = engine.Evaluate("transcriptRow(reply, 1)").AsString();
+        Assert.Contains("1 Skill consulted", normal);
+        Assert.Contains("truncated", normal);
+        Assert.Contains("Warning", normal);
+        Assert.DoesNotContain("verified", normal);
+        Assert.DoesNotContain("revit_read", normal);
+        Assert.DoesNotContain("hash", normal);
+        Assert.DoesNotContain("<details", normal);
+        var history = engine.Evaluate("transcriptRow(reply, 1, true)").AsString();
+        Assert.Contains("reference.md", history);
+        Assert.Contains("hash", history);
+        Assert.Contains("revit_read", history);
+        Assert.Contains("Warning", history);
+        Assert.Contains("turn-1", history);
+        Assert.Equal("", engine.Evaluate("skillSummary({body:'I read a Skill',used:'Read skill',activities:[model]})").AsString());
+        Assert.Contains("No Skill read confirmed", engine.Evaluate("skillSummary({activities:[start]})").AsString());
+        Assert.Contains("unconfirmed", engine.Evaluate("skillSummary({activities:[start,read,start,{...read,skill:null}]})").AsString());
+        Assert.Contains("incomplete", engine.Evaluate("skillSummary({...reply,activityLimitReached:true})").AsString());
+        Assert.Contains("2 Skills consulted", engine.Evaluate("skillSummary({activities:[read,{...read,skill:{name:'other'}}]})").AsString());
+        Assert.DoesNotContain("hash", engine.Evaluate("activityCard([read,start], 1, false)").AsString());
+        Assert.Contains("<strong>Reading a Skill</strong>", engine.Evaluate("activityCard([read,start], 1, false)").AsString());
+        Assert.Contains("<strong>Working</strong>", engine.Evaluate("activityCard([], 1, false)").AsString());
+        Assert.DoesNotContain("<ul", engine.Evaluate("activityCard([read,start], 1, false)").AsString());
+        Assert.Contains("hash", engine.Evaluate("activityCard([read,start], 1, true)").AsString());
+        foreach (var mode in new[] { "true", "false" })
+        {
+            Assert.Contains("Proposition rejetée.", engine.Evaluate("transcriptRow({body:'Proposition rejetée.'},2," + mode + ")").AsString());
+        }
+    }
+
+    [Fact]
+    public void Skills_keep_source_identity_filters_and_selection_across_refresh_and_drop_stale_previews()
+    {
+        var engine = Page();
+        engine.Execute("""
+            const first = {id:"one",kind:"external",label:"Library",status:"ready",skillCount:1};
+            const second = {...first,id:"two"};
+            const offline = {...first,id:"three",status:"unavailable",skillCount:0,diagnostic:"Folder offline"};
+            const item = {key:"one/guide",name:"guide",source:"external",sourceLabel:"Library",sourceId:"one",
+              description:"Check levels",status:"conflict",enabled:true,sha256:"v1",files:["SKILL.md","notes.md"]};
+            const other = {...item,key:"two/guide",sourceId:"two",status:"disabled",enabled:false};
+            const view = {sources:[first,second,offline],skills:[item,other]};
+            const list = document.getElementById("skills-sources");
+            const pane = document.getElementById("skill-detail");
+            collapsedSources.add("one");
+            renderSkills({view});
+            """);
+        var groups = engine.Evaluate("list.innerHTML").AsString();
+        Assert.Contains("data-source=\"one\">", groups);
+        Assert.Contains("data-source=\"two\" open", groups);
+        Assert.Contains("Folder offline", groups);
+        Assert.Contains("aria-checked=\"true\"", groups);
+        Assert.Contains("aria-checked=\"false\"", groups);
+        Assert.Equal("three", engine.Evaluate("skillGroups(view,'','unavailable')[0].source.id").AsString());
+        Assert.True(engine.Evaluate("skillGroups(view,'missing','').length === 0").AsBoolean());
+        engine.Execute("""
+            document.getElementById("skills-search").value = " LEVELS ";
+            document.getElementById("skills-status").value = "conflict";
+            selectedSkill = item.key;
+            selectedFile = {index:1,sha256:"v1"};
+            const detail = {key:item.key,selector:selectedFile,sha256:"v1",truncated:true,content:"<script>sample</script>"};
+            renderSkills({view:{...view,detail}});
+            renderSkills({view:{...view,message:"Reloaded"}});
+            """);
+        var filtered = engine.Evaluate("list.innerHTML").AsString();
+        Assert.Contains("data-source=\"one\">", filtered);
+        Assert.DoesNotContain("two/guide", filtered);
+        var content = engine.Evaluate("pane.innerHTML").AsString();
+        Assert.Contains("data-file=\"1\" aria-pressed=\"true\"", content);
+        Assert.Contains("Truncated", content);
+        Assert.Contains("&lt;script&gt;sample", content);
+        engine.Execute("renderSkills({view:{...view,detail},error:'Disconnected'})");
+        Assert.DoesNotContain("sample", engine.Evaluate("pane.innerHTML").AsString());
+        Assert.Contains("unavailable", engine.Evaluate("pane.innerHTML").AsString());
+        engine.Execute("""
+            selectedFile = {index:0,sha256:"v1"};
+            selectedDetail = null;
+            renderSkills({view:{...view,detail}});
+            """);
+        Assert.DoesNotContain("sample", engine.Evaluate("pane.innerHTML").AsString());
+        engine.Execute("renderSkills({view:{...view,skills:[{...item,sha256:'v2'}],detail}})");
+        Assert.Contains("package changed", engine.Evaluate("pane.innerHTML").AsString());
+        engine.Execute("renderSkills({view:{...view,skills:[other]}})");
+        Assert.Contains("unavailable", engine.Evaluate("pane.innerHTML").AsString());
+    }
+
+    private static Engine Page()
+    {
+        var engine = new Engine();
+        engine.Execute("""
+            const window = {};
+            const nodes = {};
+            const document = {
+              addEventListener(){}, querySelectorAll(){return []},
+              getElementById(id) {
+                return nodes[id] ??= {value:"",addEventListener(){},querySelector(){return null},querySelectorAll(){return []}};
+              }
+            };
+            """);
+        var ui = Path.Combine(RepoRoot(), "src", "BimIt.Revit.Addin", "Assistant", "Ui");
+        engine.Execute(File.ReadAllText(Path.Combine(ui, "assistant-markdown.js")));
+        engine.Execute(File.ReadAllText(Path.Combine(ui, "app.js")));
+        return engine;
+    }
+
+    [Fact]
     public void Snapshot_expansion_tracks_only_open_details_in_the_same_conversation()
     {
         var script = File.ReadAllText(Path.Combine(RepoRoot(), "src", "BimIt.Revit.Addin", "Assistant", "Ui", "app.js"));
         var engine = new Engine();
-        var start = script.IndexOf("function expandedActivities(", StringComparison.Ordinal);
+        var start = script.IndexOf("const openActivities =", StringComparison.Ordinal);
         engine.Execute(script[start..script.IndexOf("function render(snapshot)", start, StringComparison.Ordinal)]);
         engine.Execute("""
-            const timeline = {dataset:{conversation:"one"}, querySelectorAll(selector) {
+            const timeline = {dataset:{conversation:"one", diagnostic:"true"}, querySelectorAll(selector) {
                 if (selector !== "details[data-activity-key][open]") throw Error("unexpected selector");
                 return ["turn-1","file-1-3"].map(activityKey => ({dataset:{activityKey}}));
             }};
-            const saved = expandedActivities(timeline, "one");
+            const saved = expandedActivities(timeline, "one", false);
+            timeline.querySelectorAll = () => [];
+            expandedActivities(timeline, "one", false);
+            expandedActivities(timeline, "one", true);
             """);
         Assert.True(engine.Evaluate("saved.has('turn-1') && saved.has('file-1-3')").AsBoolean());
         Assert.False(engine.Evaluate("saved.has('file-1-1') || saved.has('turn-3')").AsBoolean());

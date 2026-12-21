@@ -2,7 +2,7 @@ using BimIt.Revit.Assistant.Ipc;
 
 namespace BimIt.Revit.Addin.Assistant;
 
-internal sealed record ActivityNote(int Sequence, string Key, string Label, string State, SkillReadTrace? SkillRead);
+internal sealed record ActivityNote(int Sequence, string Key, string Kind, string Label, string State, SkillReadTrace? SkillRead);
 
 internal sealed record AssistantTranscriptEntry(string Role, string Title, string Body, string? Used = null, ActivityNote[]? Activities = null);
 

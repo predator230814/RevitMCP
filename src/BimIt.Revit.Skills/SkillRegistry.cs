@@ -244,8 +244,8 @@ public sealed class SkillRegistry
         }
     }
 
-    /// <summary>The full SKILL.md text and file list for Settings. Built-in content is shown read-only.</summary>
-    public SkillReadResult Detail(string key)
+    /// <summary>Settings may inspect disabled and conflicting packages. Ordinals only apply to the listed version.</summary>
+    public SkillReadResult Detail(string key, int? fileIndex = null, string? expectedSha256 = null)
     {
         SkillEntry? entry;
         lock (_gate)
@@ -258,13 +258,32 @@ public sealed class SkillRegistry
             return new SkillReadResult(SkillReadCodes.UnknownSkill, "That Skill is no longer available.");
         }
 
-        if (entry.Status == SkillStatus.Invalid)
+        if (entry.Status is SkillStatus.Invalid or SkillStatus.Unavailable)
         {
             return new SkillReadResult(SkillReadCodes.NotReady, entry.Diagnostic ?? "The Skill is invalid.", entry.Name, entry.Source);
         }
 
-        return ReadFile(entry, SkillLimits.SkillFileName, requireReady: false);
+        if (fileIndex.HasValue != (expectedSha256 is not null))
+        {
+            return new SkillReadResult(SkillReadCodes.InvalidFile, "Choose a file from the current list.");
+        }
+
+        if (fileIndex is int index && (index < 0 || index >= entry.Files.Count))
+        {
+            return new SkillReadResult(SkillReadCodes.FileNotFound, "That file is no longer listed. Reload Skills.");
+        }
+
+        if (expectedSha256 is not null && entry.Sha256 != expectedSha256)
+        {
+            return ChangedPackage();
+        }
+
+        var relative = fileIndex.HasValue ? entry.Files[fileIndex.Value] : SkillLimits.SkillFileName;
+        return ReadFile(entry, relative, requireReady: false);
     }
+
+    private static SkillReadResult ChangedPackage() =>
+        new(SkillReadCodes.Unavailable, "This Skill changed. Reload Skills and choose the file again.");
 
     /// <summary>
     /// The model-facing read. Only a ready Skill is readable, and only one of its own validated files. The Skill is
@@ -345,6 +364,12 @@ public sealed class SkillRegistry
         if (read.Package is null)
         {
             return new SkillReadResult(SkillReadCodes.Unavailable, "The Skill " + entry.Name + " changed and is no longer valid. Reload Skills.", entry.Name, entry.Source);
+        }
+
+        // A package may change between the Settings scan and this second, bounded read.
+        if (!requireReady && read.Package.Sha256 != entry.Sha256)
+        {
+            return ChangedPackage();
         }
 
         if (requireReady && entry.Status != SkillStatus.Ready)

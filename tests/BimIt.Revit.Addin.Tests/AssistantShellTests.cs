@@ -380,7 +380,9 @@ public sealed class AssistantShellTests
         var html = File.ReadAllText(Path.Combine(RepoRoot(), "src", "BimIt.Revit.Addin", "Assistant", "Ui", "index.html"));
         Assert.Contains("post({ type: \"attachDocument\" })", page, StringComparison.Ordinal);
         Assert.Contains("post({ type: \"removeDocument\" })", page, StringComparison.Ordinal);
-        Assert.DoesNotContain("input", html, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("<input id=\"skills-search\" type=\"search\"", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("<input", html.Replace("<input id=\"skills-search\" type=\"search\"", "", StringComparison.Ordinal), StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("type=\"file\"", html, StringComparison.OrdinalIgnoreCase);
         Assert.Contains(AssistantOpenFilePicker.Filter, File.ReadAllText(Path.Combine(RepoRoot(), "src", "BimIt.Revit.Addin", "Assistant", "AssistantDocumentPicker.cs")), StringComparison.Ordinal);
         Assert.DoesNotContain("*.doc;", AssistantOpenFilePicker.Filter, StringComparison.Ordinal);
         Assert.DoesNotContain("*.xls;", AssistantOpenFilePicker.Filter, StringComparison.Ordinal);
@@ -846,7 +848,8 @@ public sealed class AssistantShellTests
         var css = File.ReadAllText(Path.Combine(RepoRoot(), "src", "BimIt.Revit.Addin", "Assistant", "Ui", "app.css"));
 
         Assert.Contains("default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self' data:", html, StringComparison.Ordinal);
-        Assert.DoesNotContain("<select", html, StringComparison.Ordinal);
+        Assert.Contains("<select id=\"skills-status\"", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("<select", html.Replace("<select id=\"skills-status\"", "", StringComparison.Ordinal), StringComparison.OrdinalIgnoreCase);
         Assert.Equal(1, html.Split("data-provider=", StringSplitOptions.None).Length - 1);
         Assert.Contains("data-provider=\"github-copilot\"", html, StringComparison.Ordinal);
         Assert.Contains("id=\"provider\"", html, StringComparison.Ordinal);
@@ -992,6 +995,12 @@ public sealed class AssistantShellTests
         Assert.Equal(AssistantIpc.MaxActivityEvents, turns[3].GetProperty("activities").GetArrayLength());
         Assert.True(turns[3].GetProperty("activityLimitReached").GetBoolean());
         Assert.False(turns[1].GetProperty("activityLimitReached").GetBoolean());
+        Assert.False(failedJson.RootElement.GetProperty("status").GetProperty("diagnostics").GetBoolean());
+        shell.ReceivePageMessage("""{"type":"openDiagnostics"}""");
+        using var diagnostic = JsonDocument.Parse(shell.SerializeSnapshot());
+        Assert.True(diagnostic.RootElement.GetProperty("status").GetProperty("diagnostics").GetBoolean());
+        Assert.Equal(turns.GetRawText(), diagnostic.RootElement.GetProperty("messages").GetRawText());
+        shell.ReceivePageMessage("""{"type":"openDiagnostics"}""");
 
         link.ChatResult = ChatReply("Stored a proposal in state needs_calibration.", ["bimit_propose_mep_device_placements"]);
         link.Activities.Clear();
@@ -1039,6 +1048,14 @@ public sealed class AssistantShellTests
         Assert.False(JsonDocument.Parse(shell.SerializeSnapshot()).RootElement.TryGetProperty("approval", out _));
 
         ((IApprovalPresentationTarget)shell).Publish("""{"type":"renderReview","sessionRef":"session-1","items":[]}""");
+        foreach (var enabled in new[] { true, false })
+        {
+            shell.ReceivePageMessage("""{"type":"openDiagnostics"}""");
+            using var pending = JsonDocument.Parse(shell.SerializeSnapshot());
+            Assert.Equal(enabled, pending.RootElement.GetProperty("status").GetProperty("diagnostics").GetBoolean());
+            Assert.Equal("session-1", pending.RootElement.GetProperty("approval").GetProperty("sessionRef").GetString());
+        }
+
         shell.ReceivePageMessage("""{"type":"newConversation"}""");
         using var kept = JsonDocument.Parse(shell.SerializeSnapshot());
         Assert.Equal("session-1", kept.RootElement.GetProperty("approval").GetProperty("sessionRef").GetString());
@@ -1082,11 +1099,18 @@ public sealed class AssistantShellTests
         Assert.Equal("session-keep", kept.RootElement.GetProperty("approval").GetProperty("sessionRef").GetString());
     }
 
-    [Fact]
-    public async Task Confirmed_rejection_adds_one_fixed_confirmation_and_new_chat_clears_it()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Confirmed_rejection_adds_one_fixed_confirmation_and_new_chat_clears_it(bool diagnostics)
     {
         var shell = CreateShell("instance-rejection", new RecordingProcessFactory(),
             new ScriptedLink { Status = ReadyStatus() }, FastTimeouts());
+        if (diagnostics)
+        {
+            shell.ReceivePageMessage("""{"type":"openDiagnostics"}""");
+        }
+
         shell.Publish("awaiting_approval", "intent-a", "doc-a", "private-summary");
         shell.Publish("dismissed", "intent-b", "doc-a", null);
         shell.Publish("rejected", null, "doc-a", null);
@@ -1100,6 +1124,7 @@ public sealed class AssistantShellTests
         using (var after = JsonDocument.Parse(shell.SerializeSnapshot()))
         {
             var confirmation = Assert.Single(after.RootElement.GetProperty("messages").EnumerateArray());
+            Assert.Equal(diagnostics, after.RootElement.GetProperty("status").GetProperty("diagnostics").GetBoolean());
             Assert.Equal("Proposition rejetée.", confirmation.GetProperty("body").GetString());
             Assert.DoesNotContain("private-summary", confirmation.GetRawText(), StringComparison.Ordinal);
             Assert.DoesNotContain("intent-a", confirmation.GetRawText(), StringComparison.Ordinal);
@@ -1292,6 +1317,26 @@ public sealed class AssistantShellTests
     }
 
     [Fact]
+    public async Task Detail_only_relays_a_versioned_ordinal_and_never_a_page_path()
+    {
+        const string hash = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        var selector = $$"""{"sha256":"{{hash}}","index":1}""";
+        var link = new ScriptedLink { Status = ReadyStatus(), SkillsResult = SkillsView("OK") };
+        var shell = CreateShell("instance-selector", new RecordingProcessFactory(), link);
+        await shell.OpenSessionAsync();
+        shell.ReceivePageMessage($$"""{"type":"skills","action":"detail","text":"custom/guide","selector":{{selector}}}""");
+        await WaitFor(() => link.SkillRequests.Count == 1);
+        var request = Assert.Single(link.SkillRequests);
+        Assert.Equal("custom/guide", request.Key);
+        Assert.Equal(new AssistantSkillsIpc.FileSelector(hash, 1), request.Selector);
+        Assert.Null(request.Path);
+        Assert.False(AssistantPageMessages.Parse($$"""{"type":"skills","action":"disable","text":"custom/guide","selector":{{selector}}}""").Accepted);
+        Assert.False(AssistantPageMessages.Parse($$"""{"type":"sendCommand","text":"hello","selector":{{selector}}}""").Accepted);
+        Assert.False(AssistantPageMessages.Parse("""{"type":"skills","action":"detail","text":"custom/guide","selector":"../file.md"}""").Accepted);
+        Assert.False(AssistantPageMessages.Parse("""{"type":"skills","action":"detail","text":"custom/../file.md"}""").Accepted);
+    }
+
+    [Fact]
     public async Task Add_skills_folder_uses_the_native_picker_and_keeps_the_path_out_of_the_page()
     {
         const string secret = @"C:\Users\someone\OneDrive - Firm\BIM-IT Skills";
@@ -1368,7 +1413,7 @@ public sealed class AssistantShellTests
 
         Assert.Contains("id=\"settings-open\"", html, StringComparison.Ordinal);
         Assert.Contains(">Skills</button>", html, StringComparison.Ordinal);
-        foreach (var id in new[] { "skills-reload", "skills-import", "skills-add-source", "skills-open-custom", "skills-list", "skill-detail", "skills-sources" })
+        foreach (var id in new[] { "skills-reload", "skills-import", "skills-add-source", "skills-open-custom", "skills-search", "skills-status", "skill-detail", "skills-sources" })
         {
             Assert.Contains("id=\"" + id + "\"", html, StringComparison.Ordinal);
         }

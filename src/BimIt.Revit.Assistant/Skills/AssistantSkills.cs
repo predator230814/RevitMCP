@@ -68,11 +68,12 @@ internal sealed class AssistantSkills
                 case "detail":
                     {
                         var catalog = _registry.Reload();
-                        var read = _registry.Detail(request.Key!);
+                        var read = _registry.Detail(request.Key!, request.Selector?.Index, request.Selector?.Sha256);
                         var entry = catalog.Entries.FirstOrDefault(candidate => candidate.Key == request.Key);
                         var detail = new AssistantSkillsIpc.DetailView
                         {
                             Key = request.Key,
+                            Selector = request.Selector,
                             Name = SafeLine(entry?.Name ?? read.Name ?? "Skill", 80),
                             Source = entry is null ? null : SkillWire.Source(entry.Source),
                             Sha256 = read.Sha256 ?? entry?.Sha256,
@@ -158,35 +159,43 @@ internal sealed class AssistantSkills
             IsError = isError,
             Diagnostic = catalog.Diagnostic is null ? null : SafeLine(catalog.Diagnostic, AssistantSkillsIpc.MaxDiagnosticCharacters),
         };
-        var json = AssistantSkillsIpc.SerializeView(view);
-        if (json is null && detail is not null)
+        // The view is JSON inside a pipe message. Escaping can exhaust either bound before the text limit.
+        var result = TryFrame(view);
+        while (result is null && detail?.Content is { Length: > 1024 } text)
         {
-            view.Detail = new AssistantSkillsIpc.DetailView
-            {
-                Key = detail.Key,
-                Name = detail.Name,
-                Source = detail.Source,
-                Sha256 = detail.Sha256,
-                Message = "This SKILL.md is too large to show here.",
-                Files = detail.Files,
-            };
-            json = AssistantSkillsIpc.SerializeView(view);
+            detail.Content = text[..(text.Length / 2)];
+            detail.Truncated = true;
+            result = TryFrame(view);
         }
 
+        if (result is null && detail is not null)
+        {
+            detail.Content = null;
+            detail.Message = "This file is too large to show here.";
+            view.IsError = true;
+            result = TryFrame(view);
+        }
+
+        return result ?? TryFrame(new AssistantSkillsIpc.View
+        {
+            Skills = [],
+            Sources = [],
+            Message = "The Skills list could not be shown.",
+            IsError = true,
+        })!;
+    }
+
+    private static AssistantIpcMessage? TryFrame(AssistantSkillsIpc.View view)
+    {
+        var json = AssistantSkillsIpc.SerializeView(view);
         if (json is null)
         {
-            json = AssistantSkillsIpc.SerializeView(new AssistantSkillsIpc.View
-            {
-                Skills = [],
-                Sources = [],
-                Message = "The Skills list could not be shown.",
-                IsError = true,
-            })!;
-            isError = true;
+            return null;
         }
 
-        return new AssistantIpcMessage(
-            AssistantIpcKind.SkillsResult, null, null, null, false, null, null, null, null, null, null, null, null, null, isError, Text: json);
+        var message = new AssistantIpcMessage(
+            AssistantIpcKind.SkillsResult, null, null, null, false, null, null, null, null, null, null, null, null, null, view.IsError, Text: json);
+        return Encoding.UTF8.GetByteCount(AssistantIpc.Serialize(message)) <= AssistantIpc.MaxMessageBytes ? message : null;
     }
 
     /// <summary>One display line. Drive and UNC path markers are neutralised so they cannot read as a path.</summary>

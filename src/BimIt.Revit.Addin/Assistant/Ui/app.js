@@ -115,14 +115,44 @@ function activityHistory(message, turn) {
     ${rows ? `<ol>${rows}</ol><small>A start alone does not confirm success.</small>` : "<p>No activity events recorded.</p>"}${limit}</details>`;
 }
 
-function activityCard(activities, turn) {
+function skillSummary(message) {
+  if (!Array.isArray(message.activities)) return "";
+  const events = message.activities.filter(item => item.kind === "reading_skill");
+  const reads = events.filter(item => item.state === "completed" && item.skill);
+  const count = new Set(reads.map(item => item.skill.name)).size;
+  const notes = [];
+  if (count) notes.push(`${message.activityLimitReached ? "At least " : ""}${count} Skill${count === 1 ? "" : "s"} consulted`);
+  if (reads.some(item => item.skill.truncated)) notes.push("Some text was truncated");
+  if (message.activityLimitReached) notes.push("Activity record incomplete");
+  else if (events.some(item => item.state === "completed" && !item.skill)
+      || events.filter(item => item.state === "started").length > reads.length) {
+    notes.push(count ? "Some Skill reads unconfirmed" : "No Skill read confirmed");
+  }
+  return notes.length ? `<p class="used">${notes.join(" · ")}</p>` : "";
+}
+
+function transcriptRow(message, turn, diagnostic) {
+  const role = message.role === "error" ? "error" : message.role === "user" ? "user" : "assistant";
+  const used = diagnostic && message.used ? `<p class="used">${escapeHtml(message.used)}</p>` : "";
+  const body = role === "user"
+    ? `<p class="plain">${escapeHtml(message.body || "")}</p>`
+    : `<div class="rich">${renderAssistantMarkdown(message.body || "")}</div>`;
+  const activity = diagnostic ? activityHistory(message, turn) : skillSummary(message);
+  return `<li class="msg ${role}"><h3>${escapeHtml(message.title || "")}</h3>${body}${used}${activity}</li>`;
+}
+
+function activityCard(activities, turn, diagnostic) {
   const items = (Array.isArray(activities) ? activities : []).filter((item) => item && typeof item.label === "string" && item.label);
   const current = items.length && items[items.length - 1].state === "started" ? items[items.length - 1] : null;
-  const done = (current ? items.slice(0, -1) : items).filter((item) => item.state === "completed");
-  const rows = done.map((item) => `<li class="done">${activityLabel(item, turn)}</li>`).join("")
-    + (current ? `<li class="current">${escapeHtml(current.label)}</li>` : "");
-  const list = rows ? `<ul class="activity-list">${rows}</ul>` : "";
-  return `<li class="msg activity" aria-live="polite"><div class="activity-head"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><strong>Working</strong></div>${list}</li>`;
+  const heading = !diagnostic && current ? current.label : "Working";
+  let list = "";
+  if (diagnostic) {
+    const rows = items.filter(item => item.state === "completed")
+      .map(item => `<li class="done">${activityLabel(item, turn)}</li>`).join("")
+      + (current ? `<li class="current">${escapeHtml(current.label)}</li>` : "");
+    if (rows) list = `<ul class="activity-list">${rows}</ul>`;
+  }
+  return `<li class="msg activity" aria-live="polite"><div class="activity-head"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><strong>${escapeHtml(heading)}</strong></div>${list}</li>`;
 }
 
 function providerStateLabel(state) {
@@ -179,15 +209,20 @@ function renderProvider(status) {
   }
 }
 
-function expandedActivities(timeline, conversationId) {
-  const expanded = new Set();
-  if (timeline.dataset.conversation === conversationId) {
+const openActivities = new Set();
+function expandedActivities(timeline, conversationId, diagnostic) {
+  if (timeline.dataset.conversation !== conversationId) {
+    openActivities.clear();
+  } else if (timeline.dataset.diagnostic === "true") {
+    // A normal-mode snapshot has no disclosures in the DOM. Keep the last diagnostic selection.
+    openActivities.clear();
     for (const node of timeline.querySelectorAll("details[data-activity-key][open]")) {
-      expanded.add(node.dataset.activityKey);
+      openActivities.add(node.dataset.activityKey);
     }
   }
   timeline.dataset.conversation = conversationId;
-  return expanded;
+  timeline.dataset.diagnostic = String(diagnostic);
+  return openActivities;
 }
 
 function render(snapshot) {
@@ -197,16 +232,14 @@ function render(snapshot) {
   retry.hidden = !unavailable;
   const messages = snapshot.messages || [];
   welcome.hidden = messages.length > 0;
-  const expanded = expandedActivities(timeline, snapshot.conversationId);
-  timeline.innerHTML = messages.map((message, turn) => {
-    const role = message.role === "error" ? "error" : message.role === "user" ? "user" : "assistant";
-    const used = message.used ? `<p class="used">${escapeHtml(message.used)}</p>` : "";
-    const body = role === "user"
-      ? `<p class="plain">${escapeHtml(message.body || "")}</p>`
-      : `<div class="rich">${renderAssistantMarkdown(message.body || "")}</div>`;
-    return `<li class="msg ${role}"><h3>${escapeHtml(message.title || "")}</h3>${body}${used}${activityHistory(message, turn)}</li>`;
-  }).join("");
-  if (status.diagnostics) {
+  const diagnostic = status.diagnostics === true;
+  document.getElementById("diagnostics").setAttribute("aria-pressed", String(diagnostic));
+  const expanded = expandedActivities(timeline, snapshot.conversationId, diagnostic);
+  timeline.innerHTML = messages.map((message, turn) => transcriptRow(message, turn, diagnostic)).join("");
+  const errors = document.getElementById("connection-errors");
+  errors.textContent = [status.error, status.providerError].filter(Boolean).join(" · ");
+  errors.hidden = !errors.textContent;
+  if (diagnostic) {
     const names = (status.toolNames || []).join("\n");
     diagnostics.hidden = false;
     diagnostics.innerHTML = `<div class="status-detail">${[
@@ -215,13 +248,13 @@ function render(snapshot) {
       chip("MCP", status.mcp || "unavailable"),
       chip("AI Provider", status.aiProvider || "Not configured", status.aiProviderState)
     ].join("")}</div><pre class="diagnostics-text"></pre>`;
-    diagnostics.querySelector(".diagnostics-text").textContent = `Tools: ${status.toolCount ?? 0}\n${names}${status.error ? "\n" + status.error : ""}${status.providerError ? "\n" + status.providerError : ""}`;
+    diagnostics.querySelector(".diagnostics-text").textContent = `Tools: ${status.toolCount ?? 0}\n${names}`;
   } else {
     diagnostics.hidden = true;
     diagnostics.innerHTML = "";
   }
   if (status.busy) {
-    timeline.insertAdjacentHTML("beforeend", activityCard(status.activities, messages.length));
+    timeline.insertAdjacentHTML("beforeend", activityCard(status.activities, messages.length, diagnostic));
   }
   for (const node of timeline.querySelectorAll("details[data-activity-key]")) {
     node.open = expanded.has(node.dataset.activityKey);
@@ -857,65 +890,168 @@ function skillBadge(source) {
   return `<span class="badge badge-${escapeHtml(source || "unknown")}">${label}</span>`;
 }
 
-function renderSkills(state) {
-  const list = document.getElementById("skills-list");
-  const sourcesNode = document.getElementById("skills-sources");
-  const messageNode = document.getElementById("skills-message");
-  const detailNode = document.getElementById("skill-detail");
-  const view = state && state.view && typeof state.view === "object" ? state.view : null;
-  const skills = view && Array.isArray(view.skills) ? view.skills : [];
-  const sources = view && Array.isArray(view.sources) ? view.sources : [];
-  const notes = [];
-  if (state && state.busy) {
-    notes.push("Working…");
+let skillsState;
+let selectedFile;
+let selectedDetail;
+const collapsedSources = new Set();
+
+function skillGroups(view, search, status) {
+  const query = search.trim().toLowerCase();
+  return view.sources.map(source => {
+    const sourceMatch = source.label.toLowerCase().includes(query);
+    const matches = view.skills.filter(skill => skill.sourceId === source.id
+      && (!status || skill.status === status)
+      && (sourceMatch || skill.name.toLowerCase().includes(query) || skill.description.toLowerCase().includes(query)));
+    return { source, matches };
+  }).filter(({ source, matches }) => matches.length || (!query && !status)
+    || (source.status === "unavailable" && (!status || status === source.status) && source.label.toLowerCase().includes(query)));
+}
+
+function skillRow(skill) {
+  const key = escapeHtml(skill.key);
+  const toggle = ["ready", "disabled", "conflict"].includes(skill.status)
+    ? `<button class="switch" type="button" role="switch" aria-label="Enable ${escapeHtml(skill.name)}" aria-checked="${skill.enabled}"
+        data-toggle-skill="${key}" data-enabled="${skill.enabled}">
+        <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+        <span class="switch-text">${skill.enabled ? "On" : "Off"}</span></button>` : "";
+  return `<li class="skill-row status-${escapeHtml(skill.status)}">
+    <button class="skill-open" type="button" aria-pressed="${skill.key === selectedSkill}" data-skill="${key}">
+      <strong>${escapeHtml(skill.name)}</strong><span class="sub">${escapeHtml(skill.description)}</span>
+      <span class="skill-status">${escapeHtml(skill.status)}</span>
+    </button>${toggle}
+    ${skill.diagnostic ? `<p class="skill-diagnostic">${escapeHtml(skill.diagnostic)}</p>` : ""}
+  </li>`;
+}
+
+function sourceGroup({ source, matches }) {
+  const count = matches.length === source.skillCount ? matches.length : `${matches.length} of ${source.skillCount}`;
+  const summary = source.status === "unavailable" ? "Unavailable" : `${count} ${source.skillCount === 1 ? "Skill" : "Skills"}`;
+  const label = source.kind === "external" ? `${skillBadge(source.kind)} ` : "";
+  return `<details class="skill-source" data-source="${escapeHtml(source.id)}"${collapsedSources.has(source.id) ? "" : " open"}>
+    <summary>${label}<strong>${escapeHtml(source.label)}</strong> <span class="sub">· ${summary}</span></summary>
+    ${source.diagnostic || source.status === "unavailable" ? `<p class="skill-diagnostic">${escapeHtml(source.diagnostic || "Folder unavailable.")}</p>` : ""}
+    <ul class="skills-list">${matches.map(skillRow).join("")}</ul>
+    ${source.removable ? `<button type="button" class="text-button" data-remove-source="${escapeHtml(source.id)}">Remove folder</button>` : ""}
+  </details>`;
+}
+
+function renderSkillGroups() {
+  const node = document.getElementById("skills-sources");
+  const view = skillsState?.view;
+  if (!view) {
+    node.innerHTML = "";
+    return;
   }
-  if (state && state.error) {
-    notes.push(state.error);
-  }
-  if (view && view.message) {
-    notes.push(view.message);
-  }
-  if (view && view.diagnostic) {
-    notes.push(view.diagnostic);
-  }
-  messageNode.hidden = notes.length === 0;
-  messageNode.className = `skills-message${(state && state.error) || (view && view.isError) ? " search-error" : ""}`;
-  messageNode.textContent = notes.join(" · ");
-  sourcesNode.innerHTML = sources.map((source) => {
-    const remove = source.removable ? `<button type="button" data-remove-source="${escapeHtml(source.id || "")}">Remove</button>` : "";
-    const diagnostic = source.diagnostic ? ` · ${escapeHtml(source.diagnostic)}` : "";
-    return `<div class="skill-source">${skillBadge(source.kind)}<strong>${escapeHtml(source.label || "")}</strong><span class="sub">${escapeHtml(String(source.skillCount ?? 0))} skills · ${escapeHtml(source.status || "")}${diagnostic}</span>${remove}</div>`;
-  }).join("");
-  list.innerHTML = skills.length ? skills.map((skill) => {
-    const selected = skill.key === selectedSkill ? " selected" : "";
-    const toggle = skill.status === "invalid" ? "" : `<button type="button" data-toggle-skill="${escapeHtml(skill.key || "")}" data-enabled="${skill.enabled ? "true" : "false"}">${skill.enabled ? "Disable" : "Enable"}</button>`;
-    const diagnostic = skill.diagnostic ? `<p class="skill-diagnostic">${escapeHtml(skill.diagnostic)}</p>` : "";
-    return `<li class="skill-row status-${escapeHtml(skill.status || "")}${selected}"><button type="button" class="skill-open" data-skill="${escapeHtml(skill.key || "")}"><span class="skill-title"><strong>${escapeHtml(skill.name || "")}</strong>${skillBadge(skill.source)}<span class="skill-status">${escapeHtml(skill.status || "")}</span></span><span class="sub">${escapeHtml(skill.description || "")}</span></button>${diagnostic}${toggle}</li>`;
-  }).join("") : `<li class="sub">No Skills found. Import one, or add a skills folder.</li>`;
-  const detail = view && view.detail && view.detail.key === selectedSkill ? view.detail : null;
-  const entry = skills.find((skill) => skill.key === selectedSkill);
-  if (!entry) {
-    detailNode.hidden = true;
-    detailNode.innerHTML = "";
-  } else {
-    detailNode.hidden = false;
-    const files = (detail && Array.isArray(detail.files) ? detail.files : entry.files || []).filter((file) => file !== "SKILL.md");
-    const content = detail && typeof detail.content === "string" ? `<pre class="skill-markdown">${escapeHtml(detail.content)}</pre>${detail.truncated ? "<p class=\"sub\">Truncated.</p>" : ""}` : `<p class="sub">${escapeHtml(detail && detail.message ? detail.message : "Loading SKILL.md…")}</p>`;
-    const readOnly = entry.source === "built_in" ? "<p class=\"sub\">Built-in Skills are read-only and update with BIM-IT releases.</p>" : "";
-    detailNode.innerHTML = `<h3>${escapeHtml(entry.name || "")} ${skillBadge(entry.source)}</h3><p>${escapeHtml(entry.description || "")}</p><dl class="skill-meta"><dt>Source</dt><dd>${escapeHtml(entry.sourceLabel || "")}</dd><dt>Status</dt><dd>${escapeHtml(entry.status || "")}</dd><dt>SHA-256</dt><dd class="hash">${escapeHtml(entry.sha256 || "not available")}</dd><dt>Reference files</dt><dd>${files.length ? files.map((file) => escapeHtml(file)).join("<br />") : "None"}</dd></dl>${readOnly}${content}`;
-  }
-  list.querySelectorAll("[data-skill]").forEach((button) => {
-    button.addEventListener("click", () => {
-      selectedSkill = button.dataset.skill;
-      post({ type: "skills", action: "detail", text: selectedSkill });
+  const groups = skillGroups(view, document.getElementById("skills-search").value, document.getElementById("skills-status").value);
+  node.innerHTML = groups.map(sourceGroup).join("") || '<p class="sub">No matching Skills or sources.</p>';
+  node.querySelectorAll("[data-source]").forEach(group => {
+    group.addEventListener("toggle", () => {
+      if (!group.isConnected) return;
+      if (group.open) collapsedSources.delete(group.dataset.source);
+      else collapsedSources.add(group.dataset.source);
     });
   });
-  list.querySelectorAll("[data-toggle-skill]").forEach((button) => {
+  node.querySelectorAll("[data-skill]").forEach(button => {
+    button.addEventListener("click", () => {
+      selectedSkill = button.dataset.skill;
+      selectedFile = null;
+      selectedDetail = null;
+      renderSkillGroups();
+      renderSkillDetail();
+      document.getElementById("skill-detail").focus();
+    });
+  });
+  node.querySelectorAll("[data-toggle-skill]").forEach(button => {
     button.addEventListener("click", () => post({ type: "skills", action: button.dataset.enabled === "true" ? "disable" : "enable", text: button.dataset.toggleSkill }));
   });
-  sourcesNode.querySelectorAll("[data-remove-source]").forEach((button) => {
+  node.querySelectorAll("[data-remove-source]").forEach(button => {
     button.addEventListener("click", () => post({ type: "skills", action: "removeSource", text: button.dataset.removeSource }));
   });
+}
+
+// Keep one bounded preview only while the selected key, package version and ordinal still match.
+function reconcileSkillDetail(state, entry) {
+  if (!entry || !selectedFile || entry.sha256 !== selectedFile.sha256 || !entry.files[selectedFile.index]
+      || state.error || entry.status === "invalid" || entry.status === "unavailable") {
+    selectedDetail = null;
+    return;
+  }
+  const detail = state.view.detail;
+  if (state.view.isError) selectedDetail = null;
+  if (!state.busy && detail?.key === selectedSkill && detail.selector?.index === selectedFile.index
+      && detail.selector.sha256 === selectedFile.sha256) {
+    selectedDetail = detail.sha256 === entry.sha256 && (!state.view.isError || detail.content == null) ? detail : null;
+  }
+}
+
+function skillPreview(entry, detail, state) {
+  if (!selectedFile) return '<p class="sub">Choose a file to read it here.</p>';
+  if (state.error) return '<p class="skill-diagnostic">Preview unavailable. Reload Skills.</p>';
+  if (entry.sha256 !== selectedFile.sha256 || !entry.files[selectedFile.index]) {
+    return '<p class="skill-diagnostic">The package changed or the file is missing. Choose a file again.</p>';
+  }
+  if (state.busy) return '<p class="sub">Checking files…</p>';
+  if (typeof detail?.content !== "string") {
+    return `<p class="skill-diagnostic">${escapeHtml(detail?.message || "Preview unavailable. Select the file again.")}</p>`;
+  }
+  return `<p class="sub">Read-only · ${escapeHtml(entry.files[selectedFile.index])}</p>
+    ${detail.truncated ? '<p class="skill-diagnostic">Truncated. Only the beginning of this file is shown.</p>' : ""}
+    <pre class="skill-markdown" tabindex="0">${escapeHtml(detail.content)}</pre>`;
+}
+
+function renderSkillDetail() {
+  const node = document.getElementById("skill-detail");
+  const scroll = node.querySelector(".skill-files")?.scrollTop || 0;
+  const entry = skillsState?.view?.skills.find(skill => skill.key === selectedSkill);
+  node.hidden = !selectedSkill;
+  if (!entry) {
+    node.innerHTML = selectedSkill ? '<p class="skill-diagnostic">Selected Skill unavailable. Reload or choose another Skill.</p>' : "";
+    return;
+  }
+  const files = entry.files.map((label, index) => {
+    const active = selectedFile?.sha256 === entry.sha256 && selectedFile.index === index;
+    const duplicate = entry.files.indexOf(label) !== entry.files.lastIndexOf(label);
+    return `<button type="button" data-file="${index}" aria-pressed="${active}">${escapeHtml(label)}${duplicate ? ` (file ${index + 1})` : ""}</button>`;
+  }).join("");
+  const readOnly = entry.source === "built_in" ? '<p class="sub">Built-in Skills are read-only and update with BIM-IT releases.</p>' : "";
+  node.innerHTML = `<h3>${escapeHtml(entry.name)} ${skillBadge(entry.source)}</h3>
+    <p class="sub">${escapeHtml(entry.sourceLabel)} · ${escapeHtml(entry.status)}</p>
+    ${entry.diagnostic ? `<p class="skill-diagnostic">${escapeHtml(entry.diagnostic)}</p>` : ""}
+    <details class="skill-meta"${node.querySelector(".skill-meta")?.open ? " open" : ""}><summary>Details</summary>
+      <p>${escapeHtml(entry.description)}</p>${readOnly}
+      <p class="sub">Package SHA-256<br><code>${escapeHtml(entry.sha256 || "Unavailable")}</code></p>
+    </details>
+    ${files ? `<h4>Files</h4><div class="skill-files">${files}</div>${skillPreview(entry, selectedDetail, skillsState)}`
+      : '<p class="sub">No validated files available.</p>'}`;
+  const fileList = node.querySelector(".skill-files");
+  if (fileList && selectedFile) fileList.scrollTop = scroll;
+  node.querySelectorAll("[data-file]").forEach(button => {
+    button.addEventListener("click", () => {
+      selectedFile = { sha256: entry.sha256, index: Number(button.dataset.file) };
+      selectedDetail = null;
+      skillsState = { ...skillsState, busy: true, error: null };
+      renderSkillDetail();
+      post({ type: "skills", action: "detail", text: selectedSkill, selector: selectedFile });
+    });
+  });
+}
+
+function renderSkills(state) {
+  if (!state || JSON.stringify(state) === JSON.stringify(skillsState)) return;
+  skillsState = state;
+  const view = state.view;
+  const notes = [state.busy ? "Working…" : "", state.error, view?.message, view?.diagnostic].filter(Boolean);
+  const messageNode = document.getElementById("skills-message");
+  messageNode.hidden = notes.length === 0;
+  messageNode.className = `skills-message${state.error || view?.isError ? " search-error" : ""}`;
+  messageNode.textContent = notes.join(" · ");
+  for (const id of collapsedSources) {
+    if (!view?.sources.some(source => source.id === id)) collapsedSources.delete(id);
+  }
+  const entry = view?.skills.find(skill => skill.key === selectedSkill);
+  reconcileSkillDetail(state, entry);
+  renderSkillGroups();
+  renderSkillDetail();
 }
 
 let selectedRoom = 0;
@@ -1298,6 +1434,8 @@ document.getElementById("claude-action").addEventListener("click", () => {
   }
 });
 document.getElementById("generated-write-toggle").addEventListener("click", toggleGeneratedWrite);
+document.getElementById("skills-search").addEventListener("input", renderSkillGroups);
+document.getElementById("skills-status").addEventListener("change", renderSkillGroups);
 document.getElementById("skills-reload").addEventListener("click", () => post({ type: "skills", action: "reload" }));
 document.getElementById("skills-import").addEventListener("click", () => post({ type: "skills", action: "import" }));
 document.getElementById("skills-add-source").addEventListener("click", () => post({ type: "skills", action: "addSource" }));
