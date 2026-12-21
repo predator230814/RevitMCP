@@ -7,6 +7,15 @@ namespace BimIt.Revit.Addin.Tests;
 public sealed class ControlledWriteOutcomeDeliveryTests
 {
     [Fact]
+    public void Repeated_rejection_is_ignored_but_a_different_proposal_is_recorded()
+    {
+        var log = new ControlledWriteOutcomeLog();
+        Assert.True(log.Record("rejected", "intent-a", "doc-a", null));
+        Assert.False(log.Record("rejected", "intent-a", "doc-a", null));
+        Assert.True(log.Record("rejected", "intent-b", "doc-a", null));
+    }
+
+    [Fact]
     public void A_delayed_presentation_notice_does_not_replace_a_terminal_outcome()
     {
         var log = new ControlledWriteOutcomeLog();

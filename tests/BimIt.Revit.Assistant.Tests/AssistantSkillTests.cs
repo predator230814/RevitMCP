@@ -142,6 +142,30 @@ public sealed class AssistantSkillTests : IDisposable
         });
         Assert.Equal("Reading a Skill", activities[0].Label);
         Assert.Equal("Read a Skill", activities[1].Label);
+        Assert.Equal("SKILL.md", activities[1].SkillRead!.File);
+        var trace = activities[3].SkillRead!;
+        Assert.Equal("references/rules.md", trace.File);
+        Assert.Equal("wanted-skill", trace.Name);
+        Assert.Equal("custom", trace.Source);
+        Assert.Equal(reference.GetProperty("sha256").GetString(), trace.Sha256);
+        Assert.False(trace.Truncated);
+
+        await tool.InvokeRequestAsync(new SkillReadRequest { Name = "other-skill" }, CancellationToken.None);
+        Assert.Equal("other-skill", tool.ConsumeActivities().Last().SkillRead!.Name);
+        const string accentedFile = "règles & détails + v2!.md";
+        File.WriteAllText(Path.Combine(folder, "references", accentedFile), new string('a', 65000));
+        await tool.InvokeRequestAsync(new SkillReadRequest { Name = "wanted-skill", File = "references/" + accentedFile }, CancellationToken.None);
+        var truncated = tool.ConsumeActivities().Last().SkillRead!;
+        Assert.Equal("references/" + accentedFile, truncated.File);
+        Assert.True(truncated.Truncated);
+
+        const string unsafeFile = "notes\u202E.md";
+        File.WriteAllText(Path.Combine(folder, "references", unsafeFile), "example");
+        var result = await tool.InvokeRequestAsync(new SkillReadRequest { Name = "wanted-skill", File = "references/" + unsafeFile }, CancellationToken.None);
+        Assert.Equal("ok", result.GetProperty("status").GetString());
+        var unavailable = tool.ConsumeActivities().Last();
+        Assert.Null(unavailable.SkillRead);
+        Assert.Contains("trace details unavailable", unavailable.Label, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -198,6 +222,7 @@ public sealed class AssistantSkillTests : IDisposable
 
         var activities = tool.ConsumeActivities().Concat(missingRegistry.ConsumeActivities()).ToArray();
         Assert.Equal(3, activities.Length);
+        Assert.All(activities, activity => Assert.Null(activity.SkillRead));
         Assert.All(activities, activity =>
         {
             Assert.Equal(AssistantActivityState.Started, activity.State);

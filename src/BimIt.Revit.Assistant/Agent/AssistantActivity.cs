@@ -1,10 +1,12 @@
+using BimIt.Revit.Assistant.Ipc;
+
 namespace BimIt.Revit.Assistant;
 
 /// <summary>
 /// One observable Assistant action. The label is BIM-IT text. <see cref="Tool"/> is a trusted name when the
 /// action is a real tool call. Arguments, model values, and private reasoning never belong here.
 /// </summary>
-public sealed record AssistantActivity(string Kind, string State, string Label, string? Tool = null);
+public sealed record AssistantActivity(string Kind, string State, string Label, string? Tool = null, SkillReadTrace? SkillRead = null);
 
 public static class AssistantActivityKind
 {
@@ -35,7 +37,7 @@ public interface IAssistantActivitySink
 /// </summary>
 internal sealed class AssistantActivityBus
 {
-    public const int MaxPerTurn = 32;
+    public const int MaxPerTurn = AssistantIpc.MaxActivityEvents;
 
     private readonly object _gate = new();
     private IAssistantActivitySink? _sink;

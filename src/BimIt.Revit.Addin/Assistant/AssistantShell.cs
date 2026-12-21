@@ -114,6 +114,16 @@ internal sealed class AssistantShell : IApprovalPresentationTarget, IApprovalDel
             return;
         }
 
+        if (outcome == "rejected")
+        {
+            lock (_gate)
+            {
+                _conversation.Add("assistant", "BIM-IT Assistant", "Proposition rejetée.");
+            }
+
+            PostSnapshot();
+        }
+
         _ = _outcomeSender.Notify(snapshot: false);
     }
 
@@ -301,14 +311,17 @@ internal sealed class AssistantShell : IApprovalPresentationTarget, IApprovalDel
                 break;
             case AssistantPageIntent.NewConversation:
                 DismissTerminalGeneratedWriteCard();
-                _conversation.Reset();
+                lock (_gate)
+                {
+                    ClearChatActivity();
+                    _conversation.Reset();
+                }
                 // Chat reset does not approve, reject, or dismiss the Addin-owned review.
                 _attachment = null;
                 _patternReview = null;
                 _patternTypes.Clear();
                 _patternPrepared = false;
                 _placementProposal = null;
-                ClearChatActivity();
                 PostSnapshot();
                 Sequence(ResetProviderAsync);
                 break;
@@ -689,11 +702,18 @@ internal sealed class AssistantShell : IApprovalPresentationTarget, IApprovalDel
                 _patternPrepared = false;
             }
 
-            _conversation.Add(
-                result.IsError ? "error" : "assistant",
-                result.Title ?? "BIM-IT Assistant",
-                result.Body ?? "",
-                UsedLabel(result.UsedTools));
+            lock (_gate)
+            {
+                if (_chatRequestId == requestId)
+                {
+                    _conversation.Add(
+                        result.IsError ? "error" : "assistant",
+                        result.Title ?? "BIM-IT Assistant",
+                        result.Body ?? "",
+                        UsedLabel(result.UsedTools),
+                        _activities.ToArray());
+                }
+            }
         }
         catch (Exception exception)
         {
@@ -723,19 +743,19 @@ internal sealed class AssistantShell : IApprovalPresentationTarget, IApprovalDel
             || !string.Equals(activity.RequestId, requestId, StringComparison.Ordinal)
             || string.IsNullOrWhiteSpace(activity.ActivityLabel)
             || string.IsNullOrWhiteSpace(activity.ActivityKind)
-            || activity.ActivityState is not ("started" or "completed"))
+            || !AssistantIpc.IsSafeActivity(activity.ActivityKind, activity.ActivityState, activity.ActivityLabel, activity.ActivityTool, activity.SkillRead))
         {
             return;
         }
 
         lock (_gate)
         {
-            if (!string.Equals(_chatRequestId, requestId, StringComparison.Ordinal) || _activities.Count >= 32)
+            if (!string.Equals(_chatRequestId, requestId, StringComparison.Ordinal) || _activities.Count >= AssistantIpc.MaxActivityEvents)
             {
                 return;
             }
 
-            _activities.Add(new ActivityNote(activity.ActivityTool ?? activity.ActivityKind, activity.ActivityLabel, activity.ActivityState));
+            _activities.Add(new ActivityNote(_activities.Count, activity.ActivityTool ?? activity.ActivityKind, activity.ActivityLabel, activity.ActivityState!, activity.SkillRead));
         }
 
         PostSnapshot();
@@ -749,6 +769,21 @@ internal sealed class AssistantShell : IApprovalPresentationTarget, IApprovalDel
             _chatRequestId = null;
         }
     }
+
+    private static object ActivityView(ActivityNote note) => new
+    {
+        sequence = note.Sequence,
+        label = note.Label,
+        state = note.State,
+        skill = note.SkillRead is { } read ? new
+        {
+            name = read.Name,
+            file = read.File,
+            source = read.Source,
+            sha256 = read.Sha256,
+            truncated = read.Truncated,
+        } : null,
+    };
 
     private IReadOnlyList<ActivityNote> DisplayActivities()
     {
@@ -1321,7 +1356,7 @@ internal sealed class AssistantShell : IApprovalPresentationTarget, IApprovalDel
     {
         var messages = _conversation.Entries.Select(entry =>
         {
-            var message = new Dictionary<string, string>
+            var message = new Dictionary<string, object?>
             {
                 ["role"] = entry.Role,
                 ["title"] = entry.Title,
@@ -1330,6 +1365,12 @@ internal sealed class AssistantShell : IApprovalPresentationTarget, IApprovalDel
             if (!string.IsNullOrWhiteSpace(entry.Used))
             {
                 message["used"] = entry.Used;
+            }
+
+            if (entry.Activities is { } events)
+            {
+                message["activities"] = events.Select(ActivityView).ToArray();
+                message["activityLimitReached"] = events.Length >= AssistantIpc.MaxActivityEvents;
             }
 
             return message;
@@ -1360,13 +1401,7 @@ internal sealed class AssistantShell : IApprovalPresentationTarget, IApprovalDel
         };
         if (_busy)
         {
-            var activities = DisplayActivities()
-                .Select(item => new Dictionary<string, string>
-                {
-                    ["label"] = item.Label,
-                    ["state"] = item.State,
-                })
-                .ToArray();
+            var activities = DisplayActivities().Select(ActivityView).ToArray();
             if (activities.Length > 0)
             {
                 status["activities"] = activities;
@@ -1379,6 +1414,7 @@ internal sealed class AssistantShell : IApprovalPresentationTarget, IApprovalDel
             ["status"] = status,
             ["messages"] = messages,
             ["empty"] = messages.Length == 0,
+            ["conversationId"] = _conversation.ConversationId,
         };
         if (_placementProposal is not null)
         {
@@ -1678,7 +1714,6 @@ internal sealed class AssistantShell : IApprovalPresentationTarget, IApprovalDel
 
     private sealed record AssistantAttachmentChip(string DisplayName, string Summary);
 
-    private sealed record ActivityNote(string Key, string Label, string State);
 
     private static string DisplayCommand(string action)
     {

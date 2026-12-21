@@ -1043,7 +1043,7 @@ internal static class AssistantHost
         {
             if (activity is null
                 || string.IsNullOrWhiteSpace(requestId)
-                || !AssistantIpc.IsSafeActivity(activity.Kind, activity.State, activity.Label, activity.Tool))
+                || !AssistantIpc.IsSafeActivity(activity.Kind, activity.State, activity.Label, activity.Tool, activity.SkillRead))
             {
                 return;
             }
@@ -1067,7 +1067,8 @@ internal static class AssistantHost
                 ActivityKind: activity.Kind,
                 ActivityState: activity.State,
                 ActivityLabel: activity.Label,
-                ActivityTool: activity.Tool);
+                ActivityTool: activity.Tool,
+                SkillRead: activity.SkillRead);
             gate.Wait(cancellationToken);
             try
             {
