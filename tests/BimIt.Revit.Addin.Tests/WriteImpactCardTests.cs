@@ -23,8 +23,106 @@ public sealed class WriteImpactCardTests
         var item = new ObservedWriteObject { Category = "Objects", IsTag = true };
         var preview = GeneratedWritePreviewBuilder.Build([item], [item, item], [item],
             """{"title":"Script claim","warnings":["Warning A"]}""", true, evidence: [delta, ElementEvidence.Unknown]);
+        var (visible, all) = Render(surface, preview);
+        foreach (var text in new[] { "Commentaires", "Avant", "Before C", "Après", "After C", "indéterminé",
+                     "incomplète", "Créer", "Supprimer", "Warning A", "Occurrence", preview.RollbackLine })
+        {
+            Assert.Contains(text, visible);
+        }
+
+        Assert.DoesNotContain("Script claim", visible);
+        Assert.Contains("A\n<em>B</em>", visible);
+        Assert.Contains("C\r\nD", visible);
+        Assert.Contains("100 mm vers le haut", visible);
+        Assert.Contains("Extra\nB", visible);
+        Assert.DoesNotContain("références", visible);
+        Assert.Contains("références", all);
+        Assert.Contains("Extra\nB", all);
+        Assert.DoesNotContain("100 mm vers le haut", string.Join("\n", preview.ToLines().Concat(preview.AppliedSummaryLines())));
+        Assert.DoesNotContain("profondeur", visible);
+        Assert.Contains("profondeur", all);
+        Assert.DoesNotContain("7 pi", visible);
+        Assert.Contains("7 pi", all);
+        Assert.Contains("2 Objects modifiés", all);
+        Assert.Contains("non vérifiés", all);
+        Assert.Contains("Script claim", all);
+    }
+
+    [Theory]
+    [InlineData("Approval", false)]
+    [InlineData("Assistant", false)]
+    [InlineData("Approval", true)]
+    [InlineData("Assistant", true)]
+    public void Type_proposal_is_distinct_from_grouped_measurements_and_unknowns(string surface, bool applied)
+    {
+        var tags = Enumerable.Range(1, 8).Select(i => new ElementEvidence(EvidenceState.Measured, false,
+            [new(ImpactField.TagText, new ImpactValue.Text($"Old\n{i}"), new ImpactValue.Text($"New\n{i}"))]));
+        var items = Enumerable.Repeat(new ObservedWriteObject { Category = "Tags", IsTag = true }, 8)
+            .Append(new ObservedWriteObject { Category = "Unclassified" }).ToArray();
+        var preview = GeneratedWritePreviewBuilder.Build([], items, [],
+            """{"details":{"Type":"Sample","Paramètre du type":"Code","Valeur":"A → B"},"warnings":["Check extent"]}""",
+            true, totalModified: 193, evidence: tags.Append(ElementEvidence.Unknown).ToArray());
+        var (visible, all) = Render(surface, preview, applied);
+        Assert.Contains("Proposition du script · non vérifiée", visible);
+        Assert.Contains("Paramètre du type · Code", visible);
+        Assert.Contains("A → B", visible);
+        Assert.Contains("Mesuré dans l’aperçu", visible);
+        Assert.Contains("Tags (×8)", visible);
+        Assert.Contains("Check extent", visible);
+        Assert.Contains("Comparaison incomplète", visible);
+        Assert.DoesNotContain("Unclassified", visible);
+        Assert.DoesNotContain("193", visible);
+        Assert.Contains("193", all);
+        Assert.Contains("Unclassified", all);
+        for (var i = 1; i <= 8; i++)
+        {
+            Assert.DoesNotContain($"Old\n{i}", visible);
+            Assert.Contains($"Old\n{i}", all);
+            Assert.Contains($"New\n{i}", all);
+        }
+
+        if (applied)
+        {
+            Assert.Contains("non revérifiées", visible);
+            Assert.DoesNotContain(preview.RollbackLine, all);
+        }
+    }
+
+    [Theory]
+    [InlineData("Approval")]
+    [InlineData("Assistant")]
+    public void Measured_type_parameter_uses_the_host_scope_and_keeps_coordinates_in_details(string surface)
+    {
+        var item = new ObservedWriteObject { Category = "Luminaires", Name = "Sample" };
+        var delta = new ElementEvidence(EvidenceState.Measured, false, [
+            new(ImpactField.TypeMark, new ImpactValue.Text("Original"), new ImpactValue.Text("Replacement")),
+            new(ImpactField.Position, new ImpactValue.Point(0, 0, 0), new ImpactValue.Point(11, 12, 13)),
+        ]);
+        var preview = GeneratedWritePreviewBuilder.Build([], [item], [],
+            """{"details":{"Paramètre de type":"Code","Nouvelle valeur":"Script only"}}""", true, evidence: [delta]);
+        var (visible, all) = Render(surface, preview);
+        Assert.Contains("Luminaire « Sample » · Type · Identifiant du type", visible);
+        Assert.Contains("Original", visible);
+        Assert.Contains("Replacement", visible);
+        Assert.Contains("déplacement mesuré", visible);
+        Assert.DoesNotContain("Script only", visible);
+        Assert.Contains("Script only", all);
+        Assert.DoesNotContain("(11, 12, 13)", visible);
+        Assert.Contains("(11, 12, 13)", all);
+    }
+
+    private static (string Visible, string All) Render(string surface, GeneratedWritePreview preview, bool applied = false)
+    {
         var engine = new Engine(options => options.MaxStatements(100_000));
-        engine.SetValue("payload", WriteImpactEvidenceTests.Render(preview));
+        var payload = applied
+            ? ApprovalReviewJson.SerializeDispatch(ApprovalUiDispatchResult.Applied("Applied", preview.AppliedSummaryLines()), preview)
+            : WriteImpactEvidenceTests.Render(preview);
+        if (applied)
+        {
+            Assert.DoesNotContain("sessionRef", payload);
+        }
+
+        engine.SetValue("payload", payload);
         engine.Execute("""
             const data = JSON.parse(payload);
             const cache = {};
@@ -65,6 +163,14 @@ public sealed class WriteImpactCardTests
             engine.Execute(app);
             engine.Execute("receive({data});");
         }
+        else if (applied)
+        {
+            engine.Execute(app[app.IndexOf("function renderGeneratedCSharpWritePhase(", StringComparison.Ordinal)..
+                app.IndexOf("function setApprovalActionsEnabled(", StringComparison.Ordinal)]);
+            engine.Execute(app[app.IndexOf("function addPreviewBullets(", StringComparison.Ordinal)..
+                app.IndexOf("function addPreviewBlock(", StringComparison.Ordinal)]);
+            engine.Execute("let approvalExpanded, approvalSession; renderGeneratedCSharpWritePhase(main, data);");
+        }
         else
         {
             engine.Execute(app[app.IndexOf("function fillCSharpPreview(", StringComparison.Ordinal)..
@@ -74,25 +180,6 @@ public sealed class WriteImpactCardTests
 
         var visible = engine.Evaluate("content(main, false)").AsString();
         var all = engine.Evaluate("content(main, true)").AsString();
-        foreach (var text in new[] { "Commentaires", "Avant", "Before C", "Après", "After C", "indéterminé",
-                     "incomplète", "Créer", "Supprimer", "Warning A", "références", preview.RollbackLine })
-        {
-            Assert.Contains(text, visible);
-        }
-
-        Assert.DoesNotContain("Script claim", visible);
-        Assert.Contains("A\n<em>B</em>", visible);
-        Assert.Contains("C\r\nD", visible);
-        Assert.Contains("100 mm vers le haut", visible);
-        Assert.DoesNotContain("Extra\nB", visible);
-        Assert.Contains("Extra\nB", all);
-        Assert.DoesNotContain("100 mm vers le haut", string.Join("\n", preview.ToLines().Concat(preview.AppliedSummaryLines())));
-        Assert.DoesNotContain("profondeur", visible);
-        Assert.Contains("profondeur", all);
-        Assert.DoesNotContain("7 pi", visible);
-        Assert.Contains("7 pi", all);
-        Assert.Contains("2 Objects modifiés", all);
-        Assert.Contains("non vérifiés", all);
-        Assert.Contains("Script claim", all);
+        return (visible, all);
     }
 }

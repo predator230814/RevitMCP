@@ -259,6 +259,8 @@ public sealed class GeneratedCSharpWriteApproveApplyTests
         Assert.Equal("Modification appliquée", result.Title);
         Assert.Contains("Annuler disponible via l'Undo Revit.", result.Lines!, StringComparer.Ordinal);
         Assert.Contains("\"phase\":\"applied\"", harness.Surface.LastJson!, StringComparison.Ordinal);
+        Assert.Contains("\"preview\":{", harness.Surface.LastJson!, StringComparison.Ordinal);
+        Assert.DoesNotContain("sessionRef", harness.Surface.LastJson!, StringComparison.Ordinal);
         Assert.DoesNotContain("Trusted Revit preview", File.ReadAllText(Path.Combine(RepoRoot(), "src", "BimIt.Revit.Addin", "Assistant", "Ui", "app.js")).Split("function renderGeneratedCSharpWritePhase")[1].Split("function setApprovalActionsEnabled")[0], StringComparison.Ordinal);
     }
 

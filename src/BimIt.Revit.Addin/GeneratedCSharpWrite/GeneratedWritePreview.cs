@@ -48,7 +48,10 @@ internal sealed class GeneratedWritePreview
     public int MeasuredHeadlineCount { get; init; }
 
     public int ComparisonLineCount { get; init; }
-    public int TechnicalStart { get; init; }
+    public IReadOnlyList<string> CardActions { get; init; } = [];
+    public int CreatedCount { get; init; }
+    public int DeletedCount { get; init; }
+    public bool Incomplete { get; init; }
 
     public IReadOnlyList<string> Coverage { get; init; } = [];
 
@@ -155,7 +158,7 @@ internal sealed class GeneratedWritePreview
 
         if (ImpactLines.Count > 0)
         {
-            lines.Add("Impact observé · notifications techniques Revit");
+            lines.Add("Impact observé · notifications Revit, effets non confirmés");
             lines.AddRange(ImpactLines);
         }
 
@@ -264,12 +267,26 @@ internal static class GeneratedWritePreviewBuilder
         var comparisonLineCount = primary.Count;
         primary.AddRange(createdGroups.Select(group => Capitalize(Clause("créer", group.Key, group.Value))));
         primary.AddRange(deletedGroups.Select(group => Capitalize(Clause("supprimer", group.Key, group.Value))));
+        var actions = new List<string>();
+        void AddActionCount(string verb, int count, List<KeyValuePair<string, int>> groups)
+        {
+            if (count > 0)
+            {
+                actions.Add(count == 1 && groups.Count == 1
+                    ? Clause(verb, groups[0].Key, count)
+                    : $"{verb} {count} {Plural("élément", count)}");
+            }
+        }
+
+        AddActionCount("Créer", totalCreated ?? created.Count, createdGroups);
+        AddActionCount("Supprimer", totalDeleted ?? deleted.Count, deletedGroups);
         AddTruncationNote(primary, "créés", created.Count, totalCreated);
         AddTruncationNote(primary, "modifiés", modified.Count, totalModified);
         AddTruncationNote(primary, "supprimés", deleted.Count, totalDeleted);
         if (primary.Count == 0)
         {
             primary.Add("Aucun élément créé, modifié ou supprimé.");
+            actions.Add(primary[0]);
         }
 
         return new GeneratedWritePreview
@@ -279,7 +296,12 @@ internal static class GeneratedWritePreviewBuilder
             MeasuredRows = presentation.Rows,
             MeasuredHeadlineCount = presentation.MeasuredHeadlineCount,
             ComparisonLineCount = comparisonLineCount,
-            TechnicalStart = presentation.TechnicalStart,
+            CardActions = actions,
+            CreatedCount = totalCreated ?? created.Count,
+            DeletedCount = totalDeleted ?? deleted.Count,
+            Incomplete = presentation.Incomplete ||
+                modifiedCount > modified.Count || modifiedCount > ImpactBudget.MaxElements ||
+                totalCreated > created.Count || totalDeleted > deleted.Count,
             Coverage = presentation.Coverage,
             PrimaryLines = primary,
             ImpactLines = impact,
@@ -479,7 +501,7 @@ internal static class GeneratedWritePreviewBuilder
         return "Modèle lié\nSource déclarée par le script · " + source + "\nAucune modification du modèle lié";
     }
 
-    private static bool TryHumanName(string? name, out string safe)
+    internal static bool TryHumanName(string? name, out string safe)
     {
         safe = "";
         if (!GeneratedWriteProposalParser.Accepts(name))

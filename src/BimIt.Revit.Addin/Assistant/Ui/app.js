@@ -353,8 +353,10 @@ function renderGeneratedCSharpWritePhase(node, approval) {
   }
 
   if (phase === "applied") {
-    const body = lines.map((line) => `<li>${escapeHtml(line)}</li>`).join("");
-    node.innerHTML = `<p class="approval-kicker">Résultat Revit</p><h2>Modification appliquée</h2>${body ? `<ul class="approval-bullets">${body}</ul>` : ""}`;
+    node.textContent = "";
+    impactLine(node, "p", "Résultat Revit", "approval-kicker");
+    impactLine(node, "h2", "Modification appliquée");
+    renderAppliedImpact(node, approval, addPreviewBullets);
     return;
   }
 
@@ -402,9 +404,6 @@ function approvalContext(approval) {
 
 function fillCSharpPreview(parent, approval) {
   parent.textContent = "";
-  if (!approval.primaryLines?.length && !approval.technicalLines?.length && approval.summary) {
-    addPreviewBlock(parent, approval.summary);
-  }
   renderWriteImpact(parent, approval, false, addPreviewBullets);
 }
 
@@ -414,7 +413,7 @@ function fillApprovalDetails(details, approval) {
     renderWriteImpact(details, approval, true);
     addPreviewRows(details, approval.verifiedRows);
     if (Array.isArray(approval.impactLines) && approval.impactLines.length) {
-      addPreviewHeading(details, "Impact observé · notifications techniques Revit");
+      addPreviewHeading(details, "Impact observé · notifications Revit, effets non confirmés");
       addPreviewLines(details, approval.impactLines);
     }
     addTargetList(details, approval);

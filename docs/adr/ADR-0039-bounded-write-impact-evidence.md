@@ -35,7 +35,9 @@ Use at most 32 modified IDs in probe order, 16 fields per ID, 160 UTF-16 code un
 
 ### Authority and disclosure
 
-Local WebViews receive bounded formatted before/after values as text. The first three nontechnical pairs appear immediately. Additional pairs, depth and all raw groups remain in details. Human summaries on the existing lines channel describe properties and uncertainty without forwarding new measured values. Generated claims and warnings retain their source label. A user can reject with the same local session controls.
+Both local WebViews group measurements by category and field. Show a shared pair only when the displayed values match across the group. Show counts for distinct pairs, with every pair in details. Built-in fields establish occurrence or type scope. A recognized script parameter description can provide a separately labelled proposal. Free-text claims never determine the scope of host evidence. Retain warnings, creation and deletion counts, additional measured effects and one coverage notice. Keep raw groups, coordinates, depth, uncertainties and detailed limits in the disclosure.
+
+Successful local results reuse presentation data from the approved preview without a session reference or decision controls. Only creation and deletion counts are compared at apply, along with the existing foreign-document check. Display preview values as historical measurements. Preserve the original result lines in details and keep the existing lines channel free of measured values. Failure and indeterminate outcomes retain their existing presentation.
 
 Preserve rollback checks, non-host vetoes, [frozen context](ADR-0030-trusted-revit-execution-context-for-generated-write.md), [linked context](ADR-0033-linked-execution-context-for-generated-write.md), generation and API freshness, intent fingerprint, exact-artifact one-use approval and apply verification. Apply still checks host addition and deletion counts and foreign-document events. Preview measurements cannot verify the applied state. No new MCP or Bridge contract.
 

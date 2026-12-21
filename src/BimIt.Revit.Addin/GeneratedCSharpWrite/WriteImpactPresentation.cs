@@ -4,7 +4,8 @@ using System.Text;
 namespace BimIt.Revit.Addin.GeneratedCSharpWrite;
 
 // Local approval values never enter the generated-write lines sent over the Bridge.
-internal sealed record MeasuredRow(string Label, string Before, string After, bool Technical, string? Movement);
+internal sealed record MeasuredRow(string Label, string Before, string After, bool Technical, string? Movement,
+    ImpactField Field, string Category, string Subject, string Property);
 
 internal sealed class WriteImpactPresentation
 {
@@ -12,7 +13,7 @@ internal sealed class WriteImpactPresentation
     public List<string> Primary { get; } = [];
     public List<string> Coverage { get; } = [];
     public int MeasuredHeadlineCount { get; private set; }
-    public int TechnicalStart { get; private set; }
+    public bool Incomplete { get; private set; }
 
     public static WriteImpactPresentation Build(
         IReadOnlyList<ObservedWriteObject> modified,
@@ -72,7 +73,16 @@ internal sealed class WriteImpactPresentation
                     property += " (références distinctes)";
                 }
 
-                result.Rows.Add(new MeasuredRow($"{subject}{ordinal} · {property}", before, after, delta.Technical, Movement(delta)));
+                var caption = subject;
+                if (delta.Field is ImpactField.Comments or ImpactField.Mark or ImpactField.TypeMark &&
+                    GeneratedWritePreviewBuilder.TryHumanName(modified[i].Name, out var name) &&
+                    name.Length <= ImpactBudget.MaxTextLength)
+                {
+                    caption += " " + LocalText(name);
+                }
+
+                result.Rows.Add(new MeasuredRow($"{subject}{ordinal} · {property}", before, after, delta.Technical,
+                    Movement(delta), delta.Field, subject, caption, property));
             }
         }
 
@@ -92,7 +102,7 @@ internal sealed class WriteImpactPresentation
             result.Primary.Add($"Comparaison incomplète malgré des différences mesurées · {partial}");
         }
 
-        result.TechnicalStart = result.Primary.Count;
+        result.Incomplete = unknown.Count > 0 || partial > 0;
         if (matches > 0)
         {
             result.Primary.Add($"Notifications sans différence sur les champs comparés · {matches}");

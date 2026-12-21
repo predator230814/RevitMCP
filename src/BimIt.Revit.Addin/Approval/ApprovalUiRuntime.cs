@@ -400,6 +400,7 @@ internal sealed class ApprovalUiRuntime
 
         try
         {
+            var preview = _current.GeneratedCSharpWrite?.Preview;
             var result = parsed.Kind switch
             {
                 ApprovalInboundKind.ApproveCurrent => Approve(revitApplication, parsed.SessionRef, activeDocumentId),
@@ -440,7 +441,7 @@ internal sealed class ApprovalUiRuntime
                 _current = null;
                 _showRequested = false;
                 _delivery = ApprovalPresentationDelivery.None;
-                PublishDispatch(presentedOn, result);
+                PublishDispatch(presentedOn, result, preview);
                 _presentedOn = ApprovalPresentationRole.None;
                 _presentedIntentRef = null;
                 _presentedIsGeneratedWrite = false;
@@ -596,9 +597,10 @@ internal sealed class ApprovalUiRuntime
     private ApprovalUiDispatchResult Post(ApprovalUiDispatchResult result)
         => PublishDispatch(_presentedOn, result);
 
-    private ApprovalUiDispatchResult PublishDispatch(ApprovalPresentationRole role, ApprovalUiDispatchResult result)
+    private ApprovalUiDispatchResult PublishDispatch(ApprovalPresentationRole role, ApprovalUiDispatchResult result,
+        GeneratedWritePreview? appliedPreview = null)
     {
-        var json = ApprovalReviewJson.SerializeDispatch(result);
+        var json = ApprovalReviewJson.SerializeDispatch(result, appliedPreview);
         switch (role)
         {
             case ApprovalPresentationRole.Primary:

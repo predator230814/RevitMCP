@@ -209,41 +209,16 @@ internal static class ApprovalReviewJson
 
         if (model.GeneratedCSharpWrite is { } write)
         {
-            var preview = write.Preview;
-            return JsonSerializer.Serialize(new Dictionary<string, object?>
-            {
-                ["type"] = "renderReview",
-                ["reviewKind"] = "csharp_write",
-                ["sessionRef"] = model.SessionRef,
-                ["createdAt"] = model.CreatedAt,
-                ["expiresAt"] = model.ExpiresAt,
-                ["title"] = preview.Title,
-                ["summary"] = preview.Summary,
-                ["primaryLines"] = preview.PrimaryLines.Take(preview.TechnicalStart)
-                    .Concat(preview.PrimaryLines.Skip(preview.ComparisonLineCount)),
-                ["technicalLines"] = preview.PrimaryLines.Skip(preview.TechnicalStart)
-                    .Take(preview.ComparisonLineCount - preview.TechnicalStart),
-                ["measuredHeadlineCount"] = preview.MeasuredHeadlineCount,
-                ["measuredRows"] = preview.MeasuredRows.Select(row => new
-                {
-                    label = row.Label,
-                    before = row.Before,
-                    after = row.After,
-                    technical = row.Technical,
-                    movement = row.Movement,
-                }),
-                ["coverage"] = preview.Coverage,
-                ["impactLines"] = preview.ImpactLines,
-                ["proposedRows"] = Rows(preview.ProposedRows),
-                ["verifiedRows"] = Rows(preview.VerifiedRows),
-                ["targets"] = preview.Targets,
-                ["targetsLabel"] = preview.TargetsLabel,
-                ["warnings"] = preview.Warnings,
-                ["linkedLine"] = preview.LinkedLine,
-                ["contextLine"] = preview.ContextLine,
-                ["rollbackLine"] = preview.RollbackLine,
-                ["rolledBack"] = preview.RolledBack,
-            }, Options);
+            var card = LocalImpact(write.Preview);
+            card["type"] = "renderReview";
+            card["reviewKind"] = "csharp_write";
+            card["sessionRef"] = model.SessionRef;
+            card["createdAt"] = model.CreatedAt;
+            card["expiresAt"] = model.ExpiresAt;
+            card["title"] = write.Preview.Title;
+            card["rollbackLine"] = write.Preview.RollbackLine;
+            card["rolledBack"] = write.Preview.RolledBack;
+            return JsonSerializer.Serialize(card, Options);
         }
 
         if (model.PatternPlacements is { } pattern)
@@ -311,15 +286,51 @@ internal static class ApprovalReviewJson
         return copy;
     }
 
+    // Local display data only. Never include a session or action in a terminal result.
+    private static Dictionary<string, object?> LocalImpact(GeneratedWritePreview preview)
+        => new()
+        {
+            ["createdCount"] = preview.CreatedCount,
+            ["deletedCount"] = preview.DeletedCount,
+            ["incomplete"] = preview.Incomplete,
+            ["summary"] = preview.Summary,
+            ["primaryLines"] = preview.CardActions,
+            ["technicalLines"] = preview.PrimaryLines.Skip(preview.MeasuredHeadlineCount)
+                .Take(preview.ComparisonLineCount - preview.MeasuredHeadlineCount),
+            ["measuredRows"] = preview.MeasuredRows.Select(row => new
+            {
+                label = row.Label,
+                before = row.Before,
+                after = row.After,
+                technical = row.Technical,
+                movement = row.Movement,
+                field = row.Field.ToString(),
+                category = row.Category,
+                subject = row.Subject,
+                property = row.Property,
+            }),
+            ["coverage"] = preview.Coverage,
+            ["impactLines"] = preview.ImpactLines,
+            ["proposedRows"] = Rows(preview.ProposedRows),
+            ["verifiedRows"] = Rows(preview.VerifiedRows),
+            ["targets"] = preview.Targets,
+            ["targetsLabel"] = preview.TargetsLabel,
+            ["warnings"] = preview.Warnings,
+            ["linkedLine"] = preview.LinkedLine,
+            ["contextLine"] = preview.ContextLine,
+        };
+
     public static string SerializeClear() => "{\"type\":\"clearReview\"}";
 
-    public static string SerializeDispatch(ApprovalUiDispatchResult result)
+    public static string SerializeDispatch(ApprovalUiDispatchResult result, GeneratedWritePreview? appliedPreview = null)
     {
         if (result.Kind is ApprovalUiDispatchKind.Applying or ApprovalUiDispatchKind.Applied or ApprovalUiDispatchKind.ApplyFailed)
         {
             return JsonSerializer.Serialize(new Dictionary<string, object?>
             {
                 ["type"] = "generatedCSharpWritePhase",
+                ["preview"] = result.Kind == ApprovalUiDispatchKind.Applied && appliedPreview != null
+                    ? LocalImpact(appliedPreview) : null,
                 ["phase"] = result.Kind switch
                 {
                     ApprovalUiDispatchKind.Applying => "applying",

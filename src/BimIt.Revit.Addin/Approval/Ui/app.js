@@ -107,12 +107,6 @@
     var heading = document.createElement("h2");
     heading.textContent = message.title || "Modification proposée";
     article.appendChild(heading);
-    if (!message.primaryLines?.length && !message.technicalLines?.length && message.summary) {
-      var summary = document.createElement("p");
-      summary.textContent = String(message.summary);
-      article.appendChild(summary);
-    }
-
     renderWriteImpact(article, message, false, addBulletLines);
     var details = document.createElement("details");
     var detailsSummary = document.createElement("summary");
@@ -121,7 +115,7 @@
     renderWriteImpact(details, message, true);
     addRows(details, message.verifiedRows);
     if (Array.isArray(message.impactLines) && message.impactLines.length) {
-      details.appendChild(textHeading("Impact observé · notifications techniques Revit"));
+      details.appendChild(textHeading("Impact observé · notifications Revit, effets non confirmés"));
       addPlainLines(details, message.impactLines);
     }
     addTargetList(details, message);
@@ -186,7 +180,7 @@
       heading.textContent = "Modification appliquée";
       article.appendChild(kicker);
       article.appendChild(heading);
-      addBulletLines(article, message.lines);
+      renderAppliedImpact(article, message, addBulletLines);
     } else {
       kicker.textContent = "Échec Revit";
       var failureTitle = typeof message.title === "string" && message.title
