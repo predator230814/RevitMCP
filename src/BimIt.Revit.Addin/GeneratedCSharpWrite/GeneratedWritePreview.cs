@@ -48,6 +48,7 @@ internal sealed class GeneratedWritePreview
     public int MeasuredHeadlineCount { get; init; }
 
     public int ComparisonLineCount { get; init; }
+    public int TechnicalStart { get; init; }
 
     public IReadOnlyList<string> Coverage { get; init; } = [];
 
@@ -253,6 +254,12 @@ internal static class GeneratedWritePreviewBuilder
             : null;
 
         var presentation = WriteImpactPresentation.Build(modified, evidence ?? []);
+        var modifiedCount = totalModified ?? modified.Count;
+        if (modifiedCount > ImpactBudget.MaxElements)
+        {
+            presentation.Coverage.Insert(0, $"Comparaison incomplète. Au plus {ImpactBudget.MaxElements} éléments examinés sur {modifiedCount}.");
+        }
+
         var primary = presentation.Primary;
         var comparisonLineCount = primary.Count;
         primary.AddRange(createdGroups.Select(group => Capitalize(Clause("créer", group.Key, group.Value))));
@@ -272,6 +279,7 @@ internal static class GeneratedWritePreviewBuilder
             MeasuredRows = presentation.Rows,
             MeasuredHeadlineCount = presentation.MeasuredHeadlineCount,
             ComparisonLineCount = comparisonLineCount,
+            TechnicalStart = presentation.TechnicalStart,
             Coverage = presentation.Coverage,
             PrimaryLines = primary,
             ImpactLines = impact,
@@ -393,6 +401,11 @@ internal static class GeneratedWritePreviewBuilder
 
     private static string Clause(string verb, string singular, int count)
     {
+        if (count == 1 && singular is "Etiquettes pour luminaires" or "Étiquettes pour luminaires")
+        {
+            return verb + " une étiquette de luminaire";
+        }
+
         return verb + " " + count.ToString(CultureInfo.InvariantCulture) + " " + Plural(singular, count);
     }
 

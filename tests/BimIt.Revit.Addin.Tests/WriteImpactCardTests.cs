@@ -15,6 +15,9 @@ public sealed class WriteImpactCardTests
     {
         var delta = new ElementEvidence(EvidenceState.Measured, true, [
             new FieldDifference(ImpactField.Comments, new ImpactValue.Text("Before C"), new ImpactValue.Text("After C")),
+            new FieldDifference(ImpactField.TagText, new ImpactValue.Text("A\n<em>B</em>"), new ImpactValue.Text("C\r\nD")),
+            new FieldDifference(ImpactField.TagHead, new ImpactValue.Point(0, 0, 0), new ImpactValue.Point(0, 100 / 304.8, 0)),
+            new FieldDifference(ImpactField.Mark, new ImpactValue.Text("Extra\nA"), new ImpactValue.Text("Extra\nB")),
             new FieldDifference(ImpactField.TagDepth, new ImpactValue.Point(0, 0, 0), new ImpactValue.Point(0, 0, 7)),
         ]);
         var item = new ObservedWriteObject { Category = "Objects", IsTag = true };
@@ -78,6 +81,14 @@ public sealed class WriteImpactCardTests
         }
 
         Assert.DoesNotContain("Script claim", visible);
+        Assert.Contains("A\n<em>B</em>", visible);
+        Assert.Contains("C\r\nD", visible);
+        Assert.Contains("100 mm vers le haut", visible);
+        Assert.DoesNotContain("Extra\nB", visible);
+        Assert.Contains("Extra\nB", all);
+        Assert.DoesNotContain("100 mm vers le haut", string.Join("\n", preview.ToLines().Concat(preview.AppliedSummaryLines())));
+        Assert.DoesNotContain("profondeur", visible);
+        Assert.Contains("profondeur", all);
         Assert.DoesNotContain("7 pi", visible);
         Assert.Contains("7 pi", all);
         Assert.Contains("2 Objects modifiés", all);

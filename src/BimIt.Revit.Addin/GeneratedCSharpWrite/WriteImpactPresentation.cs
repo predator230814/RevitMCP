@@ -1,9 +1,10 @@
 using System.Globalization;
+using System.Text;
 
 namespace BimIt.Revit.Addin.GeneratedCSharpWrite;
 
 // Local approval values never enter the generated-write lines sent over the Bridge.
-internal sealed record MeasuredRow(string Label, string Before, string After, bool Technical);
+internal sealed record MeasuredRow(string Label, string Before, string After, bool Technical, string? Movement);
 
 internal sealed class WriteImpactPresentation
 {
@@ -11,6 +12,7 @@ internal sealed class WriteImpactPresentation
     public List<string> Primary { get; } = [];
     public List<string> Coverage { get; } = [];
     public int MeasuredHeadlineCount { get; private set; }
+    public int TechnicalStart { get; private set; }
 
     public static WriteImpactPresentation Build(
         IReadOnlyList<ObservedWriteObject> modified,
@@ -56,15 +58,21 @@ internal sealed class WriteImpactPresentation
                     measured[label] = measured.GetValueOrDefault(label) + 1;
                 }
 
-                var prefix = modified.Count == 1 ? "" : $"Objet {i + 1} · ";
+                var subject = category switch
+                {
+                    "Luminaires" => "Luminaire",
+                    "Etiquettes pour luminaires" or "Étiquettes pour luminaires" => "Étiquette de luminaire",
+                    _ => category,
+                };
+                var ordinal = modified.Count == 1 ? "" : $" · n° {i + 1} de l’aperçu";
                 var before = Format(delta.Field, delta.Before);
                 var after = Format(delta.Field, delta.After);
                 if (delta.Before is ImpactValue.Reference && before == after)
                 {
-                    label += " (références distinctes)";
+                    property += " (références distinctes)";
                 }
 
-                result.Rows.Add(new MeasuredRow(prefix + label, before, after, delta.Technical));
+                result.Rows.Add(new MeasuredRow($"{subject}{ordinal} · {property}", before, after, delta.Technical, Movement(delta)));
             }
         }
 
@@ -84,6 +92,7 @@ internal sealed class WriteImpactPresentation
             result.Primary.Add($"Comparaison incomplète malgré des différences mesurées · {partial}");
         }
 
+        result.TechnicalStart = result.Primary.Count;
         if (matches > 0)
         {
             result.Primary.Add($"Notifications sans différence sur les champs comparés · {matches}");
@@ -132,29 +141,81 @@ internal sealed class WriteImpactPresentation
         _ => "Propriété",
     };
 
+    private static string? Movement(FieldDifference delta)
+    {
+        if (delta.Field != ImpactField.TagHead || delta.Before is not ImpactValue.Point a ||
+            delta.After is not ImpactValue.Point b)
+        {
+            return null;
+        }
+
+        var parts = new List<string>();
+        void Axis(double feet, string positive, string negative)
+        {
+            if (Math.Abs(feet) <= ImpactValue.Tolerance)
+            {
+                return;
+            }
+
+            var mm = Math.Abs(feet) * 304.8;
+            var distance = mm < 0.01 ? "moins de 0,01" : mm.ToString("0.##", CultureInfo.GetCultureInfo("fr-FR"));
+            parts.Add(distance + " mm vers " + (feet > 0 ? positive : negative));
+        }
+
+        Axis(b.X - a.X, "la droite", "la gauche");
+        Axis(b.Y - a.Y, "le haut", "le bas");
+        return string.Join(", ", parts);
+    }
+
+    // Local text nodes only. Script claims have a separate, stricter policy.
+    private static string LocalText(string? text)
+    {
+        if (text is null)
+        {
+            return "Sans valeur";
+        }
+
+        if (text.Length == 0)
+        {
+            return "Vide";
+        }
+
+        if (text.Length > ImpactBudget.MaxTextLength)
+        {
+            return "Valeur masquée (trop longue)";
+        }
+
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (!Rune.TryGetRuneAt(text, i, out var rune) ||
+                Rune.GetUnicodeCategory(rune) == UnicodeCategory.Format ||
+                (Rune.IsControl(rune) && rune.Value is not ('\r' or '\n' or '\t')))
+            {
+                return "Valeur masquée (caractère non autorisé)";
+            }
+
+            i += rune.Utf16SequenceLength - 1;
+        }
+
+        return "« " + text + " »";
+    }
+
     private static string Format(ImpactField field, ImpactValue value)
     {
         static string Scalar(double n) => n.ToString("R", CultureInfo.InvariantCulture);
-        static string SafeText(string? text) => text switch
-        {
-            null => "Sans valeur",
-            "" => "Vide",
-            _ when GeneratedWriteProposalParser.Accepts(text) &&
-                !text.Any(c => char.IsControl(c) || char.GetUnicodeCategory(c) == UnicodeCategory.Format) => "« " + text + " »",
-            _ => "Valeur non affichée",
-        };
 
         return value switch
         {
-            ImpactValue.Text text => SafeText(text.Value),
+            ImpactValue.Text { Value: null } when field == ImpactField.TagText => "Texte indisponible",
+            ImpactValue.Text text => LocalText(text.Value),
             ImpactValue.Number n => n.Value.ToString(CultureInfo.InvariantCulture),
             ImpactValue.Flag flag => flag.Value ? "Oui" : "Non",
             ImpactValue.Angle a => Scalar(a.Radians) + " rad",
-            ImpactValue.Reference r => r.Id == -1 ? "Aucun" : SafeText(r.Label),
+            ImpactValue.Reference r => r.Id == -1 ? "Aucun" : r.Label is null ? "Nom indisponible" : LocalText(r.Label),
             ImpactValue.Point p when field == ImpactField.TagDepth => Scalar(p.Z) + " pi",
             ImpactValue.Point p when field == ImpactField.TagHead => $"({Scalar(p.X)}, {Scalar(p.Y)}) pi",
             ImpactValue.Point p => $"({Scalar(p.X)}, {Scalar(p.Y)}, {Scalar(p.Z)}) pi",
-            _ => "Valeur non affichée",
+            _ => "Valeur indisponible",
         };
     }
 }

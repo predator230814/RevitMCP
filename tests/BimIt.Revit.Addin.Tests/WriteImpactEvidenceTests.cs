@@ -20,6 +20,49 @@ public sealed class WriteImpactEvidenceTests
     private static ElementEvidence Compare(ImpactField field, ImpactValue before, ImpactValue after) =>
         ElementEvidence.Compare(Snapshot((field, before)), Snapshot((field, after)));
 
+    [Theory]
+    [InlineData("A1/B2", true)]
+    [InlineData("A1\r\nB2", false)]
+    [InlineData("A1\nB2", false)]
+    [InlineData("A1\rB2", false)]
+    [InlineData("A1\tB2", false)]
+    [InlineData("SHAFT <2> {B}", false)]
+    public void Eight_annotation_pairs_survive_local_review_without_entering_summary_lines(string annotation, bool accepted)
+    {
+        Assert.Equal(accepted, GeneratedWriteProposalParser.Accepts(annotation));
+        var change = Compare(ImpactField.TagText, new Text(annotation), new Text(annotation + " Δ"));
+        var preview = GeneratedWritePreviewBuilder.Build([],
+            Enumerable.Repeat(new ObservedWriteObject { IsTag = true }, 8).ToArray(), [], null, true,
+            evidence: Enumerable.Repeat(change, 8).ToArray());
+        using var json = JsonDocument.Parse(Render(preview));
+        var rows = json.RootElement.GetProperty("measuredRows");
+        Assert.Equal(8, rows.GetArrayLength());
+        foreach (var row in rows.EnumerateArray())
+        {
+            Assert.Equal("« " + annotation + " »", row.GetProperty("before").GetString());
+            Assert.Equal("« " + annotation + " Δ »", row.GetProperty("after").GetString());
+        }
+
+        Assert.DoesNotContain(annotation, string.Join("\n", preview.ToLines().Concat(preview.AppliedSummaryLines())));
+    }
+
+    [Fact]
+    public void Withheld_values_missing_labels_and_unmeasured_objects_remain_distinct()
+    {
+        foreach (var unsafeText in new[] { "A\0B", "A\u202eB", "\uD800", new string('B', ImpactBudget.MaxTextLength + 1) })
+        {
+            var tag = Compare(ImpactField.TagText, new Text("💡"), new Text(unsafeText));
+            var type = Compare(ImpactField.Type, new Reference(1, null), new Reference(2, "Example"));
+            var preview = GeneratedWritePreviewBuilder.Build([], [new(), new(), new()], [], null, true,
+                evidence: [tag, type, ElementEvidence.Unknown]);
+            Assert.Equal(2, preview.MeasuredRows.Count);
+            Assert.Equal("« 💡 »", preview.MeasuredRows[0].Before);
+            Assert.StartsWith("Valeur masquée", preview.MeasuredRows[0].After);
+            Assert.Equal("Nom indisponible", preview.MeasuredRows[1].Before);
+            Assert.Contains("indéterminé", preview.Summary);
+        }
+    }
+
     [Fact]
     public void Comments_and_depth_only_notification_have_separate_relevance_and_local_values()
     {
@@ -180,6 +223,7 @@ public sealed class WriteImpactEvidenceTests
             [], null, true, totalModified: 5000, evidence: result);
         Assert.Contains("5000 éléments modifiés", preview.ImpactLines);
         Assert.Contains("4971", preview.Summary);
+        Assert.Contains(preview.Coverage, line => line.Contains("32 éléments examinés sur 5000"));
         Assert.Contains("indéterminé", preview.Summary);
     }
 

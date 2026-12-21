@@ -402,7 +402,7 @@ function approvalContext(approval) {
 
 function fillCSharpPreview(parent, approval) {
   parent.textContent = "";
-  if (!approval.primaryLines?.length && approval.summary) {
+  if (!approval.primaryLines?.length && !approval.technicalLines?.length && approval.summary) {
     addPreviewBlock(parent, approval.summary);
   }
   renderWriteImpact(parent, approval, false, addPreviewBullets);

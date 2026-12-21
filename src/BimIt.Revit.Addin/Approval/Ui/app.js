@@ -107,7 +107,7 @@
     var heading = document.createElement("h2");
     heading.textContent = message.title || "Modification proposée";
     article.appendChild(heading);
-    if ((!message.primaryLines || !message.primaryLines.length) && message.summary) {
+    if (!message.primaryLines?.length && !message.technicalLines?.length && message.summary) {
       var summary = document.createElement("p");
       summary.textContent = String(message.summary);
       article.appendChild(summary);

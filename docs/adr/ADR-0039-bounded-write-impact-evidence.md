@@ -39,6 +39,8 @@ Local WebViews receive bounded formatted before/after values as text. The first 
 
 Preserve rollback checks, non-host vetoes, [frozen context](ADR-0030-trusted-revit-execution-context-for-generated-write.md), [linked context](ADR-0033-linked-execution-context-for-generated-write.md), generation and API freshness, intent fingerprint, exact-artifact one-use approval and apply verification. Apply still checks host addition and deletion counts and foreign-document events. Preview measurements cannot verify the applied state. No new MCP or Bridge contract.
 
+Measured text uses a dedicated local formatter, independent of the generated proposal filter. Preserve CR, LF and tabs in isolated, wrapping text nodes. Withhold malformed UTF-16, other controls, Unicode format characters and oversized strings. An absent field contributes to incomplete or unknown evidence. A missing reference label is unavailable. Neither case is an empty measured string. For projected tag motion, show the signed direction and distance in millimetres on the card and keep both coordinate pairs in details. No local value or derived displacement enters the summary lines.
+
 ## Validation
 
 See the [live acceptance procedure](../CAP_0021_IMPACT_ACCEPTANCE.md). Automated tests cover both local renderers and comparison boundaries. The earlier disposable experiment did not exercise the production approval path.

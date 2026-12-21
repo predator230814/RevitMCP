@@ -219,7 +219,10 @@ internal static class ApprovalReviewJson
                 ["expiresAt"] = model.ExpiresAt,
                 ["title"] = preview.Title,
                 ["summary"] = preview.Summary,
-                ["primaryLines"] = preview.PrimaryLines,
+                ["primaryLines"] = preview.PrimaryLines.Take(preview.TechnicalStart)
+                    .Concat(preview.PrimaryLines.Skip(preview.ComparisonLineCount)),
+                ["technicalLines"] = preview.PrimaryLines.Skip(preview.TechnicalStart)
+                    .Take(preview.ComparisonLineCount - preview.TechnicalStart),
                 ["measuredHeadlineCount"] = preview.MeasuredHeadlineCount,
                 ["measuredRows"] = preview.MeasuredRows.Select(row => new
                 {
@@ -227,6 +230,7 @@ internal static class ApprovalReviewJson
                     before = row.Before,
                     after = row.After,
                     technical = row.Technical,
+                    movement = row.Movement,
                 }),
                 ["coverage"] = preview.Coverage,
                 ["impactLines"] = preview.ImpactLines,
