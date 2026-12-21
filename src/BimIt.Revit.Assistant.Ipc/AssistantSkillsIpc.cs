@@ -7,7 +7,7 @@ namespace BimIt.Revit.Assistant.Ipc;
 /// <summary>
 /// Settings → Skills over the Assistant pipe. The WebView never sends a path. Only the add-in adds one, from a native
 /// folder picker, for <c>addSource</c> and <c>import</c>. The view sent back carries Skill names, descriptions, source
-/// badges, hashes, status, and SKILL.md text, and never a filesystem path.
+/// badges, hashes, status, and bounded package text. Only a versioned ordinal selects a companion file.
 /// </summary>
 public static partial class AssistantSkillsIpc
 {
@@ -67,7 +67,8 @@ public static partial class AssistantSkillsIpc
             var needsPath = body.Action is "addSource" or "import";
             if (needsKey != (body.Key is not null)
                 || needsSource != (body.SourceId is not null)
-                || needsPath != (body.Path is not null))
+                || needsPath != (body.Path is not null)
+                || (body.Selector is not null && (body.Action != "detail" || !IsSelector(body.Selector))))
             {
                 return false;
             }
@@ -143,10 +144,7 @@ public static partial class AssistantSkillsIpc
 
     public static bool IsKey(string? key)
     {
-        return !string.IsNullOrWhiteSpace(key)
-            && key.Length <= MaxKeyLength
-            && !key.Any(char.IsControl)
-            && key.IndexOf('/') > 0;
+        return key is { Length: <= MaxKeyLength } && SkillKey().IsMatch(key);
     }
 
     /// <summary>A display line that cannot carry a drive or UNC path.</summary>
@@ -187,6 +185,8 @@ public static partial class AssistantSkillsIpc
     private static bool IsDetail(DetailView detail)
     {
         return IsKey(detail.Key)
+            && (detail.Selector is null || (IsSelector(detail.Selector)
+                && (detail.Content is null || (detail.Selector.Sha256 == detail.Sha256 && detail.Selector.Index < detail.Files?.Count))))
             && IsSafeLine(detail.Name, 80)
             && (detail.Source is null || Sources.Contains(detail.Source, StringComparer.Ordinal))
             && (detail.Sha256 is null || Sha256().IsMatch(detail.Sha256))
@@ -195,15 +195,25 @@ public static partial class AssistantSkillsIpc
             && detail.Files is not null && detail.Files.Count <= 32 && detail.Files.All(file => IsSafeLine(file, 200));
     }
 
+    private static bool IsSelector(FileSelector selector) =>
+        selector.Index is >= 0 and < 32 && selector.Sha256 is { Length: 64 } && Sha256().IsMatch(selector.Sha256);
+
+    [GeneratedRegex(@"^(?:built-in|custom|external-[0-9a-f]{12})/(?:[a-z0-9-]{1,64}|#[0-9a-f]{12})\z")]
+    private static partial Regex SkillKey();
+
     [GeneratedRegex("^external-[0-9a-f]{12}$")]
     private static partial Regex ExternalSourceId();
 
     [GeneratedRegex("^[0-9a-f]{64}$")]
     private static partial Regex Sha256();
 
+    public sealed record FileSelector([property: JsonRequired] string Sha256, [property: JsonRequired] int Index);
+
     public sealed class Request
     {
         public string? Action { get; set; }
+
+        public FileSelector? Selector { get; set; }
 
         public string? Key { get; set; }
 
@@ -271,6 +281,8 @@ public static partial class AssistantSkillsIpc
 
     public sealed class DetailView
     {
+        public FileSelector? Selector { get; set; }
+
         public string? Key { get; set; }
 
         public string? Name { get; set; }

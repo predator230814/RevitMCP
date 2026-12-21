@@ -301,6 +301,109 @@ public sealed class AssistantSkillTests : IDisposable
     }
 
     [Fact]
+    public void Settings_selects_the_exact_validated_file_even_for_disabled_and_conflicting_packages()
+    {
+        SkillRegistryTests.WriteSkill(BuiltIn, "guide");
+        var folder = SkillRegistryTests.WriteSkill(Custom, "guide");
+        var references = Directory.CreateDirectory(Path.Combine(folder, "references")).FullName;
+        File.WriteAllText(Path.Combine(references, "a  b.md"), "first");
+        File.WriteAllText(Path.Combine(references, "a b.md"), "second");
+        var skills = Skills();
+        var entry = skills.Registry.Reload().Entries.Single(item => item.Source == SkillSourceKind.Custom);
+        Assert.Equal(SkillStatus.Conflict, entry.Status);
+        var selector = new AssistantSkillsIpc.FileSelector(entry.Sha256!, entry.Files.ToList().IndexOf("references/a  b.md"));
+        var request = new AssistantSkillsIpc.Request { Action = "detail", Key = entry.Key, Selector = selector };
+
+        foreach (var status in new[] { "conflict", "disabled" })
+        {
+            var response = skills.Handle(AssistantSkillsIpc.SerializeRequest(request));
+            Assert.True(AssistantIpc.Parse(AssistantIpc.Serialize(response)).Accepted);
+            Assert.True(AssistantSkillsIpc.TryParseView(response.Text, out var view));
+            Assert.Equal(status, view.GetProperty("skills")[1].GetProperty("status").GetString());
+            var detail = view.GetProperty("detail");
+            Assert.Equal("first", detail.GetProperty("content").GetString());
+            Assert.Equal(selector.Index, detail.GetProperty("selector").GetProperty("index").GetInt32());
+            Assert.False(skills.Registry.ReadForModel("guide", "references/a  b.md").Ok);
+            skills.Registry.SetEnabled(entry.Key, false);
+        }
+
+        request.Key = "built-in/guide";
+        Assert.True(skills.Handle(AssistantSkillsIpc.SerializeRequest(request)).IsError);
+    }
+
+    [Fact]
+    public void Escaped_reference_text_fits_the_pipe_and_reports_a_shortened_preview()
+    {
+        var folder = SkillRegistryTests.WriteSkill(Custom, "guide");
+        File.WriteAllText(Path.Combine(folder, "notes.txt"), new string('é', 38_000));
+        var skills = Skills();
+        var entry = Assert.Single(skills.Registry.Reload().Entries);
+        var response = skills.Handle(AssistantSkillsIpc.SerializeRequest(new AssistantSkillsIpc.Request
+        {
+            Action = "detail", Key = entry.Key, Selector = new(entry.Sha256!, entry.Files.ToList().IndexOf("notes.txt")),
+        }));
+        Assert.True(AssistantIpc.Parse(AssistantIpc.Serialize(response)).Accepted);
+        Assert.True(AssistantSkillsIpc.TryParseView(response.Text, out var view));
+        var detail = view.GetProperty("detail");
+        Assert.True(detail.GetProperty("truncated").GetBoolean());
+        Assert.InRange(detail.GetProperty("content").GetString()!.Length, 1, 37_999);
+    }
+
+    [Fact]
+    public void Settings_reports_truncation_and_rejects_missing_reordered_changed_or_unavailable_files()
+    {
+        var folder = SkillRegistryTests.WriteSkill(Custom, "docs");
+        var file = Path.Combine(folder, "notes.txt");
+        File.WriteAllText(file, new string('x', SkillLimits.MaxModelContentCharacters + 10));
+        var skills = Skills();
+        var entry = Assert.Single(skills.Registry.Reload().Entries);
+        var index = entry.Files.ToList().IndexOf("notes.txt");
+        JsonElement Read(int ordinal, bool error)
+        {
+            var message = skills.Handle(AssistantSkillsIpc.SerializeRequest(new AssistantSkillsIpc.Request
+            {
+                Action = "detail", Key = entry.Key, Selector = new(entry.Sha256!, ordinal),
+            }));
+            Assert.Equal(error, message.IsError);
+            Assert.True(AssistantSkillsIpc.TryParseView(message.Text, out var view));
+            var detail = view.GetProperty("detail");
+            if (error)
+            {
+                Assert.False(detail.TryGetProperty("content", out _));
+                Assert.False(string.IsNullOrWhiteSpace(detail.GetProperty("message").GetString()));
+            }
+
+            return detail;
+        }
+
+        var original = Read(index, false);
+        Assert.True(original.GetProperty("truncated").GetBoolean());
+        Assert.Equal(SkillLimits.MaxModelContentCharacters, original.GetProperty("content").GetString()!.Length);
+        Read(31, true);
+        File.WriteAllText(file, "changed");
+        Assert.False(skills.Registry.Detail(entry.Key, index, entry.Sha256).Ok);
+        Read(index, true);
+        File.WriteAllText(Path.Combine(folder, "a.txt"), "another file at the old ordinal");
+        Read(index, true);
+        File.Delete(file);
+        Read(index, true);
+        File.Delete(Path.Combine(folder, "SKILL.md"));
+        Read(index, true);
+    }
+
+    [Theory]
+    [InlineData("detail", "custom/../file", 0)]
+    [InlineData("detail", "C:/file", 0)]
+    [InlineData("detail", "custom/guide", -1)]
+    [InlineData("detail", "custom/guide", 32)]
+    [InlineData("enable", "custom/guide", 0)]
+    public void Settings_rejects_invalid_file_selection(string action, string key, int index)
+    {
+        var request = new AssistantSkillsIpc.Request { Action = action, Key = key, Selector = new(new string('a', 64), index) };
+        Assert.False(AssistantSkillsIpc.TryParseRequest(AssistantSkillsIpc.SerializeRequest(request), out _));
+    }
+
+    [Fact]
     public void Settings_actions_enable_disable_and_open_custom_folder()
     {
         SkillRegistryTests.WriteSkill(Custom, "toggled");
@@ -325,6 +428,10 @@ public sealed class AssistantSkillTests : IDisposable
     [Theory]
     [InlineData("{\"action\":\"exec\"}")]
     [InlineData("{\"action\":\"detail\"}")]
+    [InlineData("""{"action":"detail","key":"custom/guide","selector":"references/rules.md"}""")]
+    [InlineData("""{"action":"detail","key":"custom/guide","selector":{"sha256":"../file","index":1}}""")]
+    [InlineData("""{"action":"detail","key":"custom/guide","selector":{"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}""")]
+    [InlineData("""{"action":"detail","key":"custom/guide","file":"../rules.md"}""")]
     [InlineData("{\"action\":\"addSource\"}")]
     [InlineData("{\"action\":\"addSource\",\"path\":\"relative\"}")]
     [InlineData("{\"action\":\"removeSource\",\"sourceId\":\"custom\"}")]

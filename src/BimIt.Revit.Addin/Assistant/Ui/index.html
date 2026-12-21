@@ -5,7 +5,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self' data:" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>BIM-IT Assistant</title>
-  <link rel="stylesheet" href="app.css?rev=2026-12-18.2" />
+  <link rel="stylesheet" href="app.css?rev=2026-12-21.1" />
 </head>
 <body>
   <header class="top">
@@ -22,8 +22,9 @@
     </div>
     <div class="status-row">
       <p class="status-line" id="status-line"><span class="status-dot" id="status-dot" aria-hidden="true"></span><span id="status-text"></span></p>
-      <button id="diagnostics" class="text-button" type="button" data-copy="chrome.diagnostics">Diagnostics</button>
+      <button id="diagnostics" class="text-button" type="button" aria-pressed="false" data-copy="chrome.diagnostics">Diagnostics</button>
     </div>
+    <p id="connection-errors" role="status" hidden></p>
   </header>
   <section class="settings" id="settings" hidden aria-label="Settings">
     <div class="settings-head">
@@ -50,18 +51,28 @@
       </article>
     </div>
     <div class="skills-page" id="settings-skills" hidden>
-      <p class="sub">Skills are reusable guidance folders with a SKILL.md. The Assistant sees only each Skill's name and description until it loads one. Skills never grant Revit write or approval authority.</p>
-      <div class="skills-actions">
-        <button id="skills-reload" type="button">Reload</button>
-        <button id="skills-import" type="button">Import Skill</button>
-        <button id="skills-add-source" type="button">Add skills folder</button>
-        <button id="skills-open-custom" type="button">Open custom skills folder</button>
+      <div class="skills-filters">
+        <input id="skills-search" type="search" placeholder="Search Skills…" maxlength="160" aria-label="Search Skills and sources" />
+        <select id="skills-status" aria-label="Filter by status">
+          <option value="">All statuses</option>
+          <option value="ready">Ready</option>
+          <option value="disabled">Disabled</option>
+          <option value="conflict">Conflict</option>
+          <option value="invalid">Invalid</option>
+          <option value="unavailable">Unavailable</option>
+        </select>
       </div>
-      <p class="skills-message" id="skills-message" hidden></p>
-      <div class="skills-sources" id="skills-sources"></div>
+      <div class="skills-actions">
+        <button id="skills-add-source" type="button">Add skills folder</button>
+        <button id="skills-import" type="button">Import Skill</button>
+        <button id="skills-open-custom" type="button">Open custom folder</button>
+        <button id="skills-reload" type="button">Reload</button>
+      </div>
+      <p class="sub">Skills provide guidance. They never grant write or approval authority.</p>
+      <p class="skills-message" id="skills-message" role="status" hidden></p>
       <div class="skills-grid">
-        <ul class="skills-list" id="skills-list"></ul>
-        <section class="skill-detail" id="skill-detail" hidden></section>
+        <div class="skills-sources" id="skills-sources"></div>
+        <section class="skill-detail" id="skill-detail" tabindex="-1" hidden></section>
       </div>
     </div>
     <div class="settings-page" id="settings-connections" hidden>
@@ -204,7 +215,7 @@
     </form>
     <p class="composer-note" data-copy="chrome.approvalNote">Model changes require approval in Revit.</p>
   </div>
-  <script src="assistant-markdown.js?rev=2026-12-18.2"></script>
-  <script src="app.js?rev=2026-12-18.2"></script>
+  <script src="assistant-markdown.js?rev=2026-12-21.1"></script>
+  <script src="app.js?rev=2026-12-21.1"></script>
 </body>
 </html>

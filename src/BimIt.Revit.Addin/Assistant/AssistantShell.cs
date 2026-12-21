@@ -367,7 +367,7 @@ internal sealed class AssistantShell : IApprovalPresentationTarget, IApprovalDel
                     prepared: false));
                 break;
             case AssistantPageIntent.Skills:
-                RequestSkills(parsed.Action!, parsed.Text);
+                RequestSkills(parsed.Action!, parsed.Text, parsed.Selector);
                 break;
             case AssistantPageIntent.SetGeneratedWriteEnabled:
                 ApplyGeneratedWritePreference(parsed.Text == "true");
@@ -755,7 +755,8 @@ internal sealed class AssistantShell : IApprovalPresentationTarget, IApprovalDel
                 return;
             }
 
-            _activities.Add(new ActivityNote(_activities.Count, activity.ActivityTool ?? activity.ActivityKind, activity.ActivityLabel, activity.ActivityState!, activity.SkillRead));
+            _activities.Add(new ActivityNote(_activities.Count, activity.ActivityTool ?? activity.ActivityKind,
+                activity.ActivityKind, activity.ActivityLabel, activity.ActivityState!, activity.SkillRead));
         }
 
         PostSnapshot();
@@ -773,6 +774,7 @@ internal sealed class AssistantShell : IApprovalPresentationTarget, IApprovalDel
     private static object ActivityView(ActivityNote note) => new
     {
         sequence = note.Sequence,
+        kind = note.Kind,
         label = note.Label,
         state = note.State,
         skill = note.SkillRead is { } read ? new
@@ -1637,9 +1639,9 @@ internal sealed class AssistantShell : IApprovalPresentationTarget, IApprovalDel
     /// Settings → Skills relay. Skill parsing and validation stay in the Assistant process. The add-in only opens the
     /// native folder picker and forwards the chosen path over the trusted pipe. The path never reaches the WebView.
     /// </summary>
-    private void RequestSkills(string action, string? text)
+    private void RequestSkills(string action, string? text, AssistantSkillsIpc.FileSelector? selector)
     {
-        var request = new AssistantSkillsIpc.Request { Action = action };
+        var request = new AssistantSkillsIpc.Request { Action = action, Selector = selector };
         switch (action)
         {
             case "detail":

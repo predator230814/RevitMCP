@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using BimIt.Revit.Assistant.Ipc;
 
 namespace BimIt.Revit.Addin.Assistant;
 
@@ -29,6 +30,8 @@ internal enum AssistantPageIntent
 
 internal readonly record struct AssistantPageParse(bool Accepted, AssistantPageIntent Intent, string? Action, string? Text, string Reason)
 {
+    public AssistantSkillsIpc.FileSelector? Selector { get; init; }
+
     public static AssistantPageParse Accept(AssistantPageIntent intent, string? action = null, string? text = null)
         => new(true, intent, action, text, "");
 
@@ -68,6 +71,11 @@ internal static class AssistantPageMessages
             if (message is null || string.IsNullOrWhiteSpace(message.Type))
             {
                 return AssistantPageParse.Reject("missing-type");
+            }
+
+            if (message.Selector is not null && (message.Type != "skills" || message.Action != "detail"))
+            {
+                return AssistantPageParse.Reject("selector");
             }
 
             if (message.Enabled is not null && message.Type != "setGeneratedWriteEnabled")
@@ -171,7 +179,7 @@ internal static class AssistantPageMessages
             return AssistantPageParse.Reject("skills");
         }
 
-        var request = new BimIt.Revit.Assistant.Ipc.AssistantSkillsIpc.Request { Action = action };
+        var request = new AssistantSkillsIpc.Request { Action = action, Selector = message.Selector };
         switch (action)
         {
             case "detail":
@@ -201,9 +209,9 @@ internal static class AssistantPageMessages
                 break;
         }
 
-        var json = BimIt.Revit.Assistant.Ipc.AssistantSkillsIpc.SerializeRequest(request);
-        return BimIt.Revit.Assistant.Ipc.AssistantSkillsIpc.TryParseRequest(json, out _)
-            ? AssistantPageParse.Accept(AssistantPageIntent.Skills, action, message.Text)
+        var json = AssistantSkillsIpc.SerializeRequest(request);
+        return AssistantSkillsIpc.TryParseRequest(json, out _)
+            ? AssistantPageParse.Accept(AssistantPageIntent.Skills, action, message.Text) with { Selector = message.Selector }
             : AssistantPageParse.Reject("skills");
     }
 
@@ -282,5 +290,7 @@ internal static class AssistantPageMessages
         public string? Text { get; set; }
 
         public bool? Enabled { get; set; }
+
+        public AssistantSkillsIpc.FileSelector? Selector { get; set; }
     }
 }

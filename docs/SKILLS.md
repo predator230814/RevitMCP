@@ -67,7 +67,13 @@ Built-in Skills:
 | conflict | Another enabled Skill has the same name. Neither is used until one is disabled or removed. No source wins automatically. |
 | unavailable | The Skill or its folder cannot be read right now. |
 
-Each Skill shows a SHA-256 over its files. It changes when any file content, file name, or file set changes.
+## Inspecting Skills in Settings
+
+Expand a source in **Settings → Skills**. Each external folder has its own group. Search by name, description or source label and combine the search with a status filter. The switch controls whether the Skill is enabled. Check its status to see whether the Assistant can use it. You can inspect disabled and conflicting Skills without enabling them.
+
+Select a Skill, then choose `SKILL.md` or a companion file under **Files**. The preview displays plain text and marks shortened content. **Details** shows the package SHA-256. Reload keeps the filters, group state and selection. If the package changed or a file disappeared, choose a file again from the refreshed list.
+
+Settings sends the Skill key, package SHA-256 and zero-based file position in the registry's ordinal list. Display names can be shortened or normalized. The registry checks the version again against the validated package before returning text. This read-only inspection does not count as a chat Skill read.
 
 ## Trust and limits
 
