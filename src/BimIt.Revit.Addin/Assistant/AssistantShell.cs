@@ -114,6 +114,16 @@ internal sealed class AssistantShell : IApprovalPresentationTarget, IApprovalDel
             return;
         }
 
+        if (outcome == "rejected")
+        {
+            lock (_gate)
+            {
+                _conversation.Add("assistant", "BIM-IT Assistant", "Proposition rejetée.");
+            }
+
+            PostSnapshot();
+        }
+
         _ = _outcomeSender.Notify(snapshot: false);
     }
 

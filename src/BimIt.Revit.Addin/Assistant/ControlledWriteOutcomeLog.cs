@@ -38,7 +38,8 @@ internal sealed class ControlledWriteOutcomeLog
         lock (_gate)
         {
             var existing = _notices.FindIndex(notice => string.Equals(notice.IntentRef, boundedIntent, StringComparison.Ordinal));
-            if (existing >= 0 && rank < ControlledWriteOutcomeWire.Rank(_notices[existing].Outcome))
+            if (existing >= 0 && (rank < ControlledWriteOutcomeWire.Rank(_notices[existing].Outcome)
+                || outcome == "rejected" && _notices[existing].Outcome == "rejected"))
             {
                 return false;
             }

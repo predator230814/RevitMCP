@@ -1083,6 +1083,37 @@ public sealed class AssistantShellTests
     }
 
     [Fact]
+    public async Task Confirmed_rejection_adds_one_fixed_confirmation_and_new_chat_clears_it()
+    {
+        var shell = CreateShell("instance-rejection", new RecordingProcessFactory(),
+            new ScriptedLink { Status = ReadyStatus() }, FastTimeouts());
+        shell.Publish("awaiting_approval", "intent-a", "doc-a", "private-summary");
+        shell.Publish("dismissed", "intent-b", "doc-a", null);
+        shell.Publish("rejected", null, "doc-a", null);
+        using (var before = JsonDocument.Parse(shell.SerializeSnapshot()))
+        {
+            Assert.Empty(before.RootElement.GetProperty("messages").EnumerateArray());
+        }
+
+        shell.Publish("rejected", "intent-a", "doc-a", "private-summary");
+        shell.Publish("rejected", "intent-a", "doc-a", "private-summary");
+        using (var after = JsonDocument.Parse(shell.SerializeSnapshot()))
+        {
+            var confirmation = Assert.Single(after.RootElement.GetProperty("messages").EnumerateArray());
+            Assert.Equal("Proposition rejetée.", confirmation.GetProperty("body").GetString());
+            Assert.DoesNotContain("private-summary", confirmation.GetRawText(), StringComparison.Ordinal);
+            Assert.DoesNotContain("intent-a", confirmation.GetRawText(), StringComparison.Ordinal);
+        }
+
+        shell.ReceivePageMessage("""{"type":"newConversation"}""");
+        await WaitFor(() =>
+        {
+            using var snapshot = JsonDocument.Parse(shell.SerializeSnapshot());
+            return snapshot.RootElement.GetProperty("messages").GetArrayLength() == 0;
+        });
+    }
+
+    [Fact]
     public async Task Placement_card_uses_store_state_and_ignores_prose_and_used_tools()
     {
         var link = new ScriptedLink
