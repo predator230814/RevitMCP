@@ -72,8 +72,8 @@ public sealed class GeneratedWriteImpactAccountingTests
             otherDocumentsUnchanged: true);
         var lines = preview.AppliedSummaryLines(10, observedAdded: 0, observedDeleted: 0);
         var text = string.Join("\n", lines);
-        var previewHeading = text.IndexOf("Impact observé au preview", StringComparison.Ordinal);
-        var luminaire = text.IndexOf("Luminaires", StringComparison.Ordinal);
+        var previewHeading = text.IndexOf("Notifications techniques Revit de l’aperçu", StringComparison.Ordinal);
+        var luminaire = text.IndexOf("1 Luminaires modifié", StringComparison.Ordinal);
         Assert.True(previewHeading >= 0 && luminaire > previewHeading);
         Assert.Contains("nombre d'éléments créés", text, StringComparison.Ordinal);
         Assert.Contains("ne sont pas une preuve", text, StringComparison.Ordinal);

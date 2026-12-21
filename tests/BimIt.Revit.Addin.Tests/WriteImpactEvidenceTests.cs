@@ -48,6 +48,29 @@ public sealed class WriteImpactEvidenceTests
     }
 
     [Fact]
+    public void Applied_summary_separates_verified_counts_from_preview_measurements_and_raw_notifications()
+    {
+        var lamp = Compare(ImpactField.Comments, new Text("Old value"), new Text("New value"));
+        var tag = Compare(ImpactField.TagHead, Plan, Plan with { Position = new(3, 2, 1) });
+        var preview = GeneratedWritePreviewBuilder.Build([],
+            [new() { Category = "Lampes" }, new() { Category = "Étiquettes", IsTag = true }, new()],
+            [], null, true, evidence: [lamp, tag, ElementEvidence.Unknown]);
+        var lines = preview.AppliedSummaryLines(observedAdded: 0, observedDeleted: 0, observedModified: 3).ToList();
+        var comparison = lines.IndexOf("Comparaison des propriétés dans l’aperçu uniquement");
+        var technical = lines.IndexOf("Notifications techniques Revit de l’aperçu");
+        Assert.True(comparison > 0 && technical > comparison);
+        Assert.Contains(lines.Take(comparison), line => line.Contains("Non vérifié après application"));
+        var measured = string.Join("\n", lines[comparison..technical]);
+        Assert.Contains("Commentaires", measured);
+        Assert.Contains("profondeur", measured);
+        Assert.Contains("indéterminé", measured);
+        Assert.DoesNotContain("Position dans la vue", measured);
+        Assert.Equal(preview.ImpactLines, lines.Skip(technical + 1).Take(preview.ImpactLines.Count));
+        Assert.DoesNotContain("New value", string.Join("\n", lines));
+        Assert.DoesNotContain("Impact observé au preview", lines);
+    }
+
+    [Fact]
     public void Type_mark_label_and_type_swap_preserve_annotation_changes()
     {
         var before = Snapshot((ImpactField.TagText, new Text("A")), (ImpactField.TagHead, Plan),

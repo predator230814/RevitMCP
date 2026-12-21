@@ -47,6 +47,8 @@ internal sealed class GeneratedWritePreview
 
     public int MeasuredHeadlineCount { get; init; }
 
+    public int ComparisonLineCount { get; init; }
+
     public IReadOnlyList<string> Coverage { get; init; } = [];
 
     public required IReadOnlyList<GeneratedWriteRow> ProposedRows { get; init; }
@@ -74,8 +76,8 @@ internal sealed class GeneratedWritePreview
     {
         var lines = new List<string>
         {
-            "Vérifié à l'application : le nombre d'éléments créés et le nombre d'éléments supprimés correspondent au preview.",
-            "Non vérifié : les éléments modifiés, les catégories et les valeurs de paramètres observés au preview ne sont pas une preuve après application.",
+            "Vérifié à l'application : le nombre d'éléments créés et le nombre d'éléments supprimés correspondent à l’aperçu.",
+            "Non vérifié après application : les éléments modifiés, leurs catégories et leurs propriétés. Les mesures de l’aperçu ne sont pas une preuve de l’état final.",
         };
         if (observedAdded is int added && observedDeleted is int deleted)
         {
@@ -87,14 +89,21 @@ internal sealed class GeneratedWritePreview
                 + " supprimé(s).");
         }
 
-        lines.Add("Impact observé au preview");
+        lines.Add("Modèle lié non modifié");
+        if (ComparisonLineCount > 0)
+        {
+            lines.Add("Comparaison des propriétés dans l’aperçu uniquement");
+            lines.AddRange(PrimaryLines.Take(ComparisonLineCount));
+            lines.AddRange(Coverage);
+        }
+
+        lines.Add("Notifications techniques Revit de l’aperçu");
         lines.AddRange(ImpactLines);
         if (ImpactLines.Count == 0)
         {
             lines.AddRange(PrimaryLines.Where(line => !string.Equals(line, GeneratedWritePreviewBuilder.NotAppliedYet, StringComparison.Ordinal)));
         }
 
-        lines.Add("Modèle lié non modifié");
         if (AnalysisMilliseconds is > 0)
         {
             lines.Add("Analyse BIM-IT : " + FormatDuration(AnalysisMilliseconds.Value));
@@ -245,6 +254,7 @@ internal static class GeneratedWritePreviewBuilder
 
         var presentation = WriteImpactPresentation.Build(modified, evidence ?? []);
         var primary = presentation.Primary;
+        var comparisonLineCount = primary.Count;
         primary.AddRange(createdGroups.Select(group => Capitalize(Clause("créer", group.Key, group.Value))));
         primary.AddRange(deletedGroups.Select(group => Capitalize(Clause("supprimer", group.Key, group.Value))));
         AddTruncationNote(primary, "créés", created.Count, totalCreated);
@@ -261,6 +271,7 @@ internal static class GeneratedWritePreviewBuilder
             Summary = string.Join(" · ", primary),
             MeasuredRows = presentation.Rows,
             MeasuredHeadlineCount = presentation.MeasuredHeadlineCount,
+            ComparisonLineCount = comparisonLineCount,
             Coverage = presentation.Coverage,
             PrimaryLines = primary,
             ImpactLines = impact,
