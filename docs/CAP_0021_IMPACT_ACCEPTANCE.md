@@ -20,9 +20,9 @@ Status — six of seven checks passed at `24484d1` on Revit 2026.5, including a 
 
 ### Focused tag text retest
 
-1. With Revit closed, record the exact commit and Release DLL hash. Verify the loaded module path, hash, API and runtime after launch. Check both UI bundles use revision `2026-12-22.1`.
+1. With Revit closed, record the exact commit and Release DLL hash. Verify the loaded module path, hash, API and runtime after launch. Check both UI bundles use revision `2026-12-22.2`.
 2. On the disposable copy repeat the failed type-parameter preview with the same tagged fixture and a distinct temporary value. Keep the type name fixed. Include a synthetic multiline tag control with a second label on a separate line. Use a small isolated case if the larger batch exhausts the comparison budget.
-3. In each surface confirm the unverified type proposal leads with one before/after pair. Include the French script labels “Paramètre modifié” with a “(type)” suffix on its value, “Valeur précédente” and “Valeur proposée”. Expect a single measured tag count and one coverage notice. Opening technical details should still leave individual pairs, limits and raw notifications folded. Open each section separately and reconcile multiline values and counts. A script description cannot establish a measured change.
+3. In each surface confirm the unverified type proposal leads with one before/after pair. Include the French script labels “Paramètre modifié” with a “(type)” suffix on its value, “Valeur précédente” and “Valeur proposée”. Also test the suffix “(paramètre de type; paramètre partagé)”. Expect a type-wide scope note and a qualitative tag text change. Keep the sampled count and comparison limits in details. Confirm a warning remains visible if there is no confirmed effect. Opening technical details should still leave individual pairs, limits and raw notifications folded. Open each section separately and reconcile multiline values and counts. A script description cannot establish a measured change.
 4. Reject, check one rejection message and confirm the original type value and tag are restored. Record only counts, build identity and outcome in public notes. Keep local values out of MCP, logs and public evidence.
 
 ### Compact occurrence and result check

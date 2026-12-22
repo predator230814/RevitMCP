@@ -23,7 +23,8 @@ function showParameterProposal(parent, rows, measured) {
   const parameters = rows.filter(row => /^(paramètre( modifié| de type| du type| d['’]occurrence| d['’]instance)?|type parameter|instance parameter|parameter)$/i.test(row.label));
   if (!parameters.length) return;
   // Prefer measured parameters. An explicitly different scope still matters.
-  const type = parameters.some(row => /\btype\b/i.test(row.label) || /\(type\)$/i.test(row.value));
+  const typeSuffix = /\s*\((?:paramètre de )?type(?:\s*;\s*paramètre partagé)?\)$/i;
+  const type = parameters.some(row => /\btype\b/i.test(row.label) || typeSuffix.test(row.value));
   const instance = parameters.some(row => /\b(instance|occurrence)\b/i.test(row.label) || /\((instance|occurrence)\)$/i.test(row.value));
   const hasType = measured.some(row => row.field === "TypeMark");
   const hasInstance = measured.some(row => row.field === "Comments" || row.field === "Mark");
@@ -39,7 +40,8 @@ function showParameterProposal(parent, rows, measured) {
   const parameter = parameters[0];
   const scoped = /^(paramètre( modifié)?|parameter)$/i.test(parameter.label) && type !== instance;
   const title = scoped
-    ? (type ? "Paramètre de type" : "Paramètre d’occurrence") + " · " + parameter.value.replace(/\s*\((type|instance|occurrence)\)$/i, "")
+    ? (type ? "Paramètre de type" : "Paramètre d’occurrence") + " · " +
+      parameter.value.replace(type ? typeSuffix : /\s*\((instance|occurrence)\)$/i, "")
     : caption(parameter);
   const heading = target ? target.value + " · " + title : title;
   const before = rows.filter(row => /^(valeur actuelle|valeur précédente|valeur avant|avant|before|current value|previous value)$/i.test(row.label));
@@ -53,6 +55,9 @@ function showParameterProposal(parent, rows, measured) {
   } else {
     impactLine(box, "div", heading);
     for (const row of [...before, ...after, ...combined]) impactLine(box, "div", caption(row));
+  }
+  if (type && !instance) {
+    impactLine(box, "div", "Ce paramètre s’applique à toutes les occurrences du type.");
   }
 }
 
@@ -71,7 +76,7 @@ function showMeasuredGroups(parent, rows) {
   for (const group of ordered) {
     const row = group[0];
     if (row.field === "TagText" && group.length > 1) {
-      impactLine(parent, "p", "Aperçu · " + group.length + " textes d’étiquette modifiés", "impact-scope");
+      impactLine(parent, "p", "Le texte de plusieurs étiquettes change dans l’aperçu.", "impact-scope");
       continue;
     }
     if (!labelled) {
@@ -101,7 +106,10 @@ function impactDisclosure(parent, title) {
 function showImpactEvidence(parent, review) {
   const rows = review.measuredRows || [];
   if (rows.length) {
-    const section = impactDisclosure(parent, "Comparer les valeurs de l’aperçu (" + rows.length + ")");
+    const section = impactDisclosure(parent, "Différences mesurées dans l’aperçu (" + rows.length + ")");
+    if (review.incomplete) {
+      impactLine(section, "p", "Ce nombre couvre uniquement les différences relevées sur les éléments examinés.", "impact-scope");
+    }
     for (const row of rows) impactPair(section, row.label, row.before, row.after);
   }
 }
@@ -123,16 +131,13 @@ function renderWriteImpact(parent, review, details, bullets) {
   const primary = review.primaryLines || [];
   if (primary.length) {
     bullets(parent, primary);
-  } else if (!rows.some(row => !row.technical) && !review.incomplete) {
-    impactLine(parent, "p", "Aucune autre différence mesurée sur les champs comparés.");
+  } else if (!rows.some(row => !row.technical)) {
+    impactLine(parent, "p", review.incomplete
+      ? "Revit a signalé une activité sans effet confirmé. Consultez les détails."
+      : "Aucune autre différence mesurée sur les champs comparés.");
   }
   for (const warning of review.warnings || []) {
     impactLine(parent, "p", "Avertissement du script · " + warning, "impact-alert");
-  }
-  if (review.incomplete || review.coverage?.length) {
-    impactLine(parent, "p", review.incomplete
-      ? "Comparaison incomplète. Certains effets restent indéterminés."
-      : "Comparaison limitée aux propriétés contrôlées.", review.incomplete ? "impact-alert" : "impact-scope");
   }
   if (review.rollbackLine) impactLine(parent, "p", review.rollbackLine, "impact-status");
 }

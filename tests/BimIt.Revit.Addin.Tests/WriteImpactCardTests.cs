@@ -24,13 +24,16 @@ public sealed class WriteImpactCardTests
         var preview = GeneratedWritePreviewBuilder.Build([item], [item, item], [item],
             """{"title":"Script claim","warnings":["Warning A"]}""", true, evidence: [delta, ElementEvidence.Unknown]);
         var (visible, all) = Render(surface, preview);
-        foreach (var text in new[] { "Commentaires", "Avant", "Before C", "Après", "After C", "indéterminé",
-                     "incomplète", "Créer", "Supprimer", "Warning A", "Occurrence", preview.RollbackLine })
+        foreach (var text in new[] { "Commentaires", "Avant", "Before C", "Après", "After C",
+                     "Créer", "Supprimer", "Warning A", "Occurrence", preview.RollbackLine })
         {
             Assert.Contains(text, visible);
         }
 
         Assert.DoesNotContain("Script claim", visible);
+        Assert.DoesNotContain("Comparaison incomplète", visible);
+        Assert.Contains("indéterminé", all);
+        Assert.Contains("incomplète", all);
         Assert.Contains("A\n<em>B</em>", visible);
         Assert.Contains("C\r\nD", visible);
         Assert.Contains("100 mm vers le haut", visible);
@@ -67,9 +70,14 @@ public sealed class WriteImpactCardTests
         Assert.Contains("Paramètre du type · Code", visible);
         Assert.Contains("Avant A", visible);
         Assert.Contains("Après B", visible);
-        Assert.Contains("8 textes d’étiquette modifiés", visible);
+        Assert.DoesNotContain("8", visible);
+        Assert.Contains("plusieurs étiquettes", visible);
+        Assert.Contains("toutes les occurrences du type", visible);
+        Assert.Contains("Différences mesurées dans l’aperçu (8)", all);
+        Assert.Contains("éléments examinés", all);
         Assert.Contains("Check extent", visible);
-        Assert.Contains("Comparaison incomplète", visible);
+        Assert.DoesNotContain("Comparaison incomplète", visible);
+        Assert.Contains("Comparaison incomplète", all);
         Assert.DoesNotContain("Unclassified", visible);
         Assert.DoesNotContain("193", visible);
         Assert.Contains("193", all);
@@ -107,9 +115,25 @@ public sealed class WriteImpactCardTests
         Assert.Contains("Avant First", visible);
         Assert.Contains("Après Next", visible);
         Assert.DoesNotContain("Old label", visible);
-        Assert.Contains("Comparer les valeurs de l’aperçu (2)", all);
+        Assert.Contains("Différences mesurées dans l’aperçu (2)", all);
         Assert.Contains("Old label", all);
         Assert.Contains("New label", all);
+    }
+
+    [Theory]
+    [InlineData("Approval")]
+    [InlineData("Assistant")]
+    public void Shared_type_suffix_identifies_the_proposed_scope_without_claiming_a_total(string surface)
+    {
+        var preview = GeneratedWritePreviewBuilder.Build([], [new()], [],
+            """{"details":{"Paramètre":"Code (paramètre de type; paramètre partagé)","Avant":"Alpha","Après":"Beta"}}""",
+            true, evidence: [ElementEvidence.Unknown]);
+        var (visible, all) = Render(surface, preview);
+        Assert.Contains("Paramètre de type · Code", visible);
+        Assert.Contains("toutes les occurrences du type", visible);
+        Assert.Contains("sans effet confirmé", visible);
+        Assert.DoesNotContain("paramètre partagé", visible);
+        Assert.Contains("paramètre partagé", all);
     }
 
     [Theory]
