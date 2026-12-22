@@ -65,9 +65,9 @@ public sealed class WriteImpactCardTests
         var (visible, all) = Render(surface, preview, applied);
         Assert.Contains("Proposition du script · non vérifiée", visible);
         Assert.Contains("Paramètre du type · Code", visible);
-        Assert.Contains("A → B", visible);
-        Assert.Contains("Mesuré dans l’aperçu", visible);
-        Assert.Contains("Tags (×8)", visible);
+        Assert.Contains("Avant A", visible);
+        Assert.Contains("Après B", visible);
+        Assert.Contains("8 textes d’étiquette modifiés", visible);
         Assert.Contains("Check extent", visible);
         Assert.Contains("Comparaison incomplète", visible);
         Assert.DoesNotContain("Unclassified", visible);
@@ -86,6 +86,30 @@ public sealed class WriteImpactCardTests
             Assert.Contains("non revérifiées", visible);
             Assert.DoesNotContain(preview.RollbackLine, all);
         }
+    }
+
+    [Theory]
+    [InlineData("Approval", false)]
+    [InlineData("Assistant", false)]
+    [InlineData("Approval", true)]
+    [InlineData("Assistant", true)]
+    public void Modified_parameter_with_type_suffix_leads_with_one_pair_and_collapses_tag_evidence(string surface, bool applied)
+    {
+        var tag = new ObservedWriteObject { Category = "Tags", IsTag = true };
+        var change = new ElementEvidence(EvidenceState.Measured, false,
+            [new(ImpactField.TagText, new ImpactValue.Text("Old label"), new ImpactValue.Text("New label"))]);
+        var preview = GeneratedWritePreviewBuilder.Build([], [tag, tag], [],
+            """{"details":{"Élément":"Sample","Type conservé":"Sample","Paramètre modifié":"Code (type)","Valeur précédente":"First","Valeur proposée":"Next"}}""",
+            true, evidence: [change, change]);
+        var (visible, all) = Render(surface, preview, applied);
+        Assert.Contains("Proposition du script · non vérifiée", visible);
+        Assert.Contains("Sample · Paramètre de type · Code", visible);
+        Assert.Contains("Avant First", visible);
+        Assert.Contains("Après Next", visible);
+        Assert.DoesNotContain("Old label", visible);
+        Assert.Contains("Comparer les valeurs de l’aperçu (2)", all);
+        Assert.Contains("Old label", all);
+        Assert.Contains("New label", all);
     }
 
     [Theory]
@@ -132,9 +156,9 @@ public sealed class WriteImpactCardTests
                 appendChild(n) { this.childNodes.push(n); }, addEventListener() {},
                 set innerHTML(s) { throw Error("No HTML injection"); }};
             }
-            function content(n, expanded) {
-              if (!expanded && n.tag === "details") return "";
-              return n.textContent + " " + n.childNodes.map(x => content(x, expanded)).join(" ");
+            function content(n, levels) {
+              if (n.tag === "details" && levels-- === 0) return "";
+              return [n.textContent, ...n.childNodes.map(x => content(x, levels))].filter(Boolean).join(" ");
             }
             const document = {
               getElementById(id) { return cache[id] || (cache[id] = node(id)); },
@@ -178,8 +202,11 @@ public sealed class WriteImpactCardTests
             engine.Execute("fillCSharpPreview(main, data); const extra = node('details'); fillApprovalDetails(extra, data); main.appendChild(extra);");
         }
 
-        var visible = engine.Evaluate("content(main, false)").AsString();
-        var all = engine.Evaluate("content(main, true)").AsString();
+        var visible = engine.Evaluate("content(main, 0)").AsString();
+        var firstDisclosure = engine.Evaluate("content(main, 1)").AsString();
+        Assert.DoesNotContain("Old label", firstDisclosure);
+        Assert.DoesNotContain("Old\n1", firstDisclosure);
+        var all = engine.Evaluate("content(main, Infinity)").AsString();
         return (visible, all);
     }
 }

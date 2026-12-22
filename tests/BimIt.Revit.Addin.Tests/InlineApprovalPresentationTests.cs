@@ -197,7 +197,7 @@ public sealed class InlineApprovalPresentationTests
         Assert.Contains("approval-progress", page, StringComparison.Ordinal);
         Assert.Contains("renderWriteImpact(", page, StringComparison.Ordinal);
         Assert.Contains("impactLines", page, StringComparison.Ordinal);
-        Assert.Contains("Impact observé", page, StringComparison.Ordinal);
+        Assert.Contains("Notifications Revit · effets non confirmés", page, StringComparison.Ordinal);
         Assert.DoesNotContain("indirectImpact", page, StringComparison.Ordinal);
         Assert.DoesNotContain("Impact Revit indirect observé", page, StringComparison.Ordinal);
         Assert.Contains("default-src 'none'", html, StringComparison.Ordinal);

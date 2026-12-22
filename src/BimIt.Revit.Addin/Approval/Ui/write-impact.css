@@ -1,3 +1,7 @@
+.approval details > summary, #items details > summary {
+  cursor: pointer;
+  padding-block: 6px;
+}
 .impact-proposal {
   padding: 8px 10px;
   border-left: 3px solid var(--muted, #777);

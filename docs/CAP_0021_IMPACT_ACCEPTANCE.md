@@ -20,9 +20,9 @@ Status — six of seven checks passed at `24484d1` on Revit 2026.5, including a 
 
 ### Focused tag text retest
 
-1. With Revit closed, record the exact commit and Release DLL hash. Verify the loaded module path, hash, API and runtime after launch. Check both UI bundles use revision `2026-12-21.4`.
+1. With Revit closed, record the exact commit and Release DLL hash. Verify the loaded module path, hash, API and runtime after launch. Check both UI bundles use revision `2026-12-22.1`.
 2. On the disposable copy repeat the failed type-parameter preview with the same tagged fixture and a distinct temporary value. Keep the type name fixed. Include a synthetic multiline tag control with a second label on a separate line. Use a small isolated case if the larger batch exhausts the comparison budget.
-3. In each surface check the type proposal is labelled unverified, the measured tag group appears once with its count, and a single notice identifies incomplete coverage. Expand details and reconcile every multiline pair, raw category total, unknown count and limit. A script description cannot establish a measured change.
+3. In each surface confirm the unverified type proposal leads with one before/after pair. Include the French script labels “Paramètre modifié” with a “(type)” suffix on its value, “Valeur précédente” and “Valeur proposée”. Expect a single measured tag count and one coverage notice. Opening technical details should still leave individual pairs, limits and raw notifications folded. Open each section separately and reconcile multiline values and counts. A script description cannot establish a measured change.
 4. Reject, check one rejection message and confirm the original type value and tag are restored. Record only counts, build identity and outcome in public notes. Keep local values out of MCP, logs and public evidence.
 
 ### Compact occurrence and result check

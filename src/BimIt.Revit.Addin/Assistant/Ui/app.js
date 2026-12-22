@@ -413,8 +413,7 @@ function fillApprovalDetails(details, approval) {
     renderWriteImpact(details, approval, true);
     addPreviewRows(details, approval.verifiedRows);
     if (Array.isArray(approval.impactLines) && approval.impactLines.length) {
-      addPreviewHeading(details, "Impact observé · notifications Revit, effets non confirmés");
-      addPreviewLines(details, approval.impactLines);
+      addPreviewLines(impactDisclosure(details, "Notifications Revit · effets non confirmés"), approval.impactLines);
     }
     addTargetList(details, approval);
     if (approval.proposedRows && approval.proposedRows.length) {

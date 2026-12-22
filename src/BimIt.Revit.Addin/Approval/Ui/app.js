@@ -115,8 +115,7 @@
     renderWriteImpact(details, message, true);
     addRows(details, message.verifiedRows);
     if (Array.isArray(message.impactLines) && message.impactLines.length) {
-      details.appendChild(textHeading("Impact observé · notifications Revit, effets non confirmés"));
-      addPlainLines(details, message.impactLines);
+      addPlainLines(impactDisclosure(details, "Notifications Revit · effets non confirmés"), message.impactLines);
     }
     addTargetList(details, message);
     if (message.proposedRows && message.proposedRows.length) {
