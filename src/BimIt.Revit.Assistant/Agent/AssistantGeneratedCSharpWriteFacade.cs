@@ -365,10 +365,8 @@ internal sealed class AssistantGeneratedCSharpWriteFacade
             return result;
         }
 
-        var lines = node["lines"] as JsonArray;
-        var summary = lines is null
-            ? ""
-            : string.Join("\n", lines.Select(item => Text(item) ?? "").Where(line => line.Length > 0));
+        var lines = (node["lines"] as JsonArray)?.Select(item => Text(item) ?? "")
+            .Where(line => line.Length > 0).ToArray() ?? [];
         var presentation = Text(node["presentation_status"]);
         var (status, approvalRequired, presentationName) = presentation switch
         {
@@ -383,7 +381,8 @@ internal sealed class AssistantGeneratedCSharpWriteFacade
             ["status"] = status,
             ["approval_required"] = approvalRequired,
             ["presentation"] = presentationName,
-            ["summary"] = summary,
+            ["summary"] = string.Join("\n", presentation is null or "Started" or "AlreadyActive" or "Delivered"
+                ? ConversationLines(lines) : lines),
         };
         var intent = Text(node["intent_ref"]);
         if (!string.IsNullOrWhiteSpace(intent))
@@ -396,6 +395,46 @@ internal sealed class AssistantGeneratedCSharpWriteFacade
             ["ok"] = true,
             ["result"] = projected,
         };
+    }
+
+    // Only the model-facing copy is shortened. Preserve unknown formats, unmeasured
+    // previews and structural changes in full. Never decide approval from these labels.
+    private static IEnumerable<string> ConversationLines(string[] lines)
+    {
+        const string raw = "Impact observé · notifications Revit, effets non confirmés";
+        var start = Array.IndexOf(lines, raw);
+        if (start < 1 || start + 1 >= lines.Length ||
+            !lines[0].Equals("Modification proposée", StringComparison.Ordinal) ||
+            !lines[1].StartsWith("Mesuré · ", StringComparison.Ordinal) ||
+            !lines[start + 1].StartsWith("Notifications Revit · créations 0, modifications ", StringComparison.Ordinal) ||
+            !lines[start + 1].EndsWith(", suppressions 0", StringComparison.Ordinal))
+        {
+            return lines;
+        }
+
+        var end = Array.IndexOf(lines, "0 élément supprimé", start + 1);
+        if (end < 0 || lines.Any(line => line.StartsWith("Liste tronquée", StringComparison.Ordinal)))
+        {
+            return lines;
+        }
+
+        return lines.Where((line, index) =>
+            (index != start && index != start + 1 && index != end) &&
+            !(index > start + 1 && index < end &&
+              (line.EndsWith(" modifié", StringComparison.Ordinal) || line.EndsWith(" modifiés", StringComparison.Ordinal) ||
+               line.EndsWith(" modifiée", StringComparison.Ordinal) || line.EndsWith(" modifiées", StringComparison.Ordinal))) &&
+            !line.StartsWith("Impact indéterminé · signal Revit", StringComparison.Ordinal) &&
+            !line.StartsWith("Comparaison incomplète", StringComparison.Ordinal) &&
+            !line.StartsWith("Comparaison limitée aux champs contrôlés.", StringComparison.Ordinal) &&
+            !line.StartsWith("Notifications sans différence sur les champs comparés", StringComparison.Ordinal) &&
+            !line.StartsWith("Variation de profondeur des étiquettes", StringComparison.Ordinal) &&
+            !line.StartsWith("Étiquettes · tracé des repères", StringComparison.Ordinal) &&
+            !line.StartsWith("Type conservé: ", StringComparison.Ordinal) &&
+            !line.StartsWith("Type (nom conservé): ", StringComparison.Ordinal))
+            .Select(line => line.StartsWith("Mesuré · ", StringComparison.Ordinal) &&
+                line.Contains(" · Texte de l’étiquette (×", StringComparison.Ordinal)
+                    ? "Le texte de plusieurs étiquettes change dans l’aperçu."
+                    : line);
     }
 
     private static IReadOnlyDictionary<string, object?> Fail(AssistantToolCall call)

@@ -107,25 +107,21 @@
     var heading = document.createElement("h2");
     heading.textContent = message.title || "Modification proposée";
     article.appendChild(heading);
-    addBulletLines(article, message.primaryLines);
-    if ((!message.primaryLines || !message.primaryLines.length) && message.summary) {
-      var summary = document.createElement("p");
-      summary.textContent = String(message.summary);
-      article.appendChild(summary);
-    }
-
+    renderWriteImpact(article, message, false, addBulletLines);
     var details = document.createElement("details");
     var detailsSummary = document.createElement("summary");
-    detailsSummary.textContent = "View details";
+    detailsSummary.textContent = impactDetailsTitle(message);
     details.appendChild(detailsSummary);
-    addRows(details, message.proposedRows);
+    renderWriteImpact(details, message, true);
     addRows(details, message.verifiedRows);
     if (Array.isArray(message.impactLines) && message.impactLines.length) {
-      details.appendChild(textHeading("Impact observé"));
-      addPlainLines(details, message.impactLines);
+      addPlainLines(impactDisclosure(details, "Notifications Revit · effets non confirmés"), message.impactLines);
     }
     addTargetList(details, message);
-    addPlainLines(details, message.warnings);
+    if (message.proposedRows && message.proposedRows.length) {
+      details.appendChild(textHeading("Détails proposés par le script · non vérifiés"));
+      addRows(details, message.proposedRows);
+    }
     if (typeof message.linkedLine === "string" && message.linkedLine) {
       var linked = document.createElement("p");
       linked.style.whiteSpace = "pre-line";
@@ -137,12 +133,6 @@
       context.style.whiteSpace = "pre-line";
       context.textContent = message.contextLine;
       details.appendChild(context);
-    }
-    if (typeof message.rollbackLine === "string" && message.rollbackLine) {
-      var rollback = document.createElement("p");
-      rollback.style.whiteSpace = "pre-line";
-      rollback.textContent = message.rollbackLine;
-      details.appendChild(rollback);
     }
     article.appendChild(details);
 
@@ -189,7 +179,7 @@
       heading.textContent = "Modification appliquée";
       article.appendChild(kicker);
       article.appendChild(heading);
-      addBulletLines(article, message.lines);
+      renderAppliedImpact(article, message, addBulletLines);
     } else {
       kicker.textContent = "Échec Revit";
       var failureTitle = typeof message.title === "string" && message.title

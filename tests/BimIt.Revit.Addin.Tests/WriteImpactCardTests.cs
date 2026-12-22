@@ -1,0 +1,273 @@
+using BimIt.Revit.Addin.Approval;
+using BimIt.Revit.Addin.Assistant;
+using BimIt.Revit.Addin.GeneratedCSharpWrite;
+using Jint;
+using Xunit;
+
+namespace BimIt.Revit.Addin.Tests;
+
+public sealed class WriteImpactCardTests
+{
+    [Theory]
+    [InlineData("Approval")]
+    [InlineData("Assistant")]
+    public void Local_cards_show_measurements_and_risk_before_details_and_keep_claims_separate(string surface)
+    {
+        var delta = new ElementEvidence(EvidenceState.Measured, true, [
+            new FieldDifference(ImpactField.Comments, new ImpactValue.Text("Before C"), new ImpactValue.Text("After C")),
+            new FieldDifference(ImpactField.TagText, new ImpactValue.Text("A\n<em>B</em>"), new ImpactValue.Text("C\r\nD")),
+            new FieldDifference(ImpactField.TagHead, new ImpactValue.Point(0, 0, 0), new ImpactValue.Point(0, 100 / 304.8, 0)),
+            new FieldDifference(ImpactField.Mark, new ImpactValue.Text("Extra\nA"), new ImpactValue.Text("Extra\nB")),
+            new FieldDifference(ImpactField.TagDepth, new ImpactValue.Point(0, 0, 0), new ImpactValue.Point(0, 0, 7)),
+        ]);
+        var item = new ObservedWriteObject { Category = "Objects", IsTag = true };
+        var preview = GeneratedWritePreviewBuilder.Build([item], [item, item], [item],
+            """{"title":"Script claim","warnings":["Warning A"]}""", true, evidence: [delta, ElementEvidence.Unknown]);
+        var (visible, all) = Render(surface, preview);
+        foreach (var text in new[] { "Commentaires", "Avant", "Before C", "Après", "After C",
+                     "Créer", "Supprimer", "Warning A", "Occurrence", preview.RollbackLine })
+        {
+            Assert.Contains(text, visible);
+        }
+
+        Assert.DoesNotContain("Script claim", visible);
+        Assert.DoesNotContain("Comparaison incomplète", visible);
+        Assert.Contains("indéterminé", all);
+        Assert.Contains("incomplète", all);
+        Assert.Contains("A\n<em>B</em>", visible);
+        Assert.Contains("C\r\nD", visible);
+        Assert.Contains("100 mm vers le haut", visible);
+        Assert.Contains("Extra\nB", visible);
+        Assert.DoesNotContain("références", visible);
+        Assert.Contains("références", all);
+        Assert.Contains("Extra\nB", all);
+        Assert.DoesNotContain("100 mm vers le haut", string.Join("\n", preview.ToLines().Concat(preview.AppliedSummaryLines())));
+        Assert.DoesNotContain("profondeur", visible);
+        Assert.Contains("profondeur", all);
+        Assert.DoesNotContain("7 pi", visible);
+        Assert.Contains("7 pi", all);
+        Assert.Contains("2 Objects modifiés", all);
+        Assert.Contains("non vérifiés", all);
+        Assert.Contains("Script claim", all);
+    }
+
+    [Theory]
+    [InlineData("Approval", false)]
+    [InlineData("Assistant", false)]
+    [InlineData("Approval", true)]
+    [InlineData("Assistant", true)]
+    public void Type_proposal_is_distinct_from_grouped_measurements_and_unknowns(string surface, bool applied)
+    {
+        var tags = Enumerable.Range(1, 8).Select(i => new ElementEvidence(EvidenceState.Measured, false,
+            [new(ImpactField.TagText, new ImpactValue.Text($"Old\n{i}"), new ImpactValue.Text($"New\n{i}"))]));
+        var items = Enumerable.Repeat(new ObservedWriteObject { Category = "Tags", IsTag = true }, 8)
+            .Append(new ObservedWriteObject { Category = "Unclassified" }).ToArray();
+        var preview = GeneratedWritePreviewBuilder.Build([], items, [],
+            """{"details":{"Type":"Sample","Paramètre du type":"Code","Valeur":"A → B"},"warnings":["Check extent"]}""",
+            true, totalModified: 193, evidence: tags.Append(ElementEvidence.Unknown).ToArray());
+        var (visible, all) = Render(surface, preview, applied);
+        Assert.Contains("Proposition du script · non vérifiée", visible);
+        Assert.Contains("Paramètre du type · Code", visible);
+        Assert.Contains("Avant A", visible);
+        Assert.Contains("Après B", visible);
+        Assert.DoesNotContain("8", visible);
+        Assert.Contains("plusieurs étiquettes", visible);
+        Assert.Contains("toutes les occurrences du type", visible);
+        Assert.Contains("Différences mesurées dans l’aperçu (8)", all);
+        Assert.Contains("éléments examinés", all);
+        Assert.Contains("Check extent", visible);
+        Assert.Contains("Détails techniques Revit · Aperçu partiel", visible);
+        Assert.Equal(1, all.Split("Aperçu partiel").Length - 1);
+        Assert.DoesNotContain("Comparaison incomplète", visible);
+        Assert.Contains("Comparaison incomplète", all);
+        Assert.DoesNotContain("Unclassified", visible);
+        Assert.DoesNotContain("193", visible);
+        Assert.Contains("193", all);
+        Assert.Contains("Unclassified", all);
+        for (var i = 1; i <= 8; i++)
+        {
+            Assert.DoesNotContain($"Old\n{i}", visible);
+            Assert.Contains($"Old\n{i}", all);
+            Assert.Contains($"New\n{i}", all);
+        }
+
+        if (applied)
+        {
+            Assert.Contains("non revérifiées", visible);
+            Assert.DoesNotContain(preview.RollbackLine, all);
+        }
+    }
+
+    [Theory]
+    [InlineData("Approval", false)]
+    [InlineData("Assistant", false)]
+    [InlineData("Approval", true)]
+    [InlineData("Assistant", true)]
+    public void Modified_parameter_with_type_suffix_leads_with_one_pair_and_collapses_tag_evidence(string surface, bool applied)
+    {
+        var tag = new ObservedWriteObject { Category = "Tags", IsTag = true };
+        var change = new ElementEvidence(EvidenceState.Measured, false,
+            [new(ImpactField.TagText, new ImpactValue.Text("Old label"), new ImpactValue.Text("New label"))]);
+        var preview = GeneratedWritePreviewBuilder.Build([], [tag, tag], [],
+            """{"details":{"Élément":"Sample","Type conservé":"Sample","Paramètre modifié":"Code (type)","Valeur précédente":"First","Valeur proposée":"Next"}}""",
+            true, evidence: [change, change]);
+        var (visible, all) = Render(surface, preview, applied);
+        Assert.Contains("Proposition du script · non vérifiée", visible);
+        Assert.Contains("Sample · Paramètre de type · Code", visible);
+        Assert.Contains("Avant First", visible);
+        Assert.Contains("Après Next", visible);
+        Assert.DoesNotContain("Old label", visible);
+        Assert.Contains("Différences mesurées dans l’aperçu (2)", all);
+        Assert.Contains("Old label", all);
+        Assert.Contains("New label", all);
+    }
+
+    [Theory]
+    [InlineData("Approval")]
+    [InlineData("Assistant")]
+    public void Shared_type_suffix_identifies_the_proposed_scope_without_claiming_a_total(string surface)
+    {
+        var preview = GeneratedWritePreviewBuilder.Build([], [new()], [],
+            """{"details":{"Paramètre":"Code (paramètre de type; paramètre partagé)","Avant":"Alpha","Après":"Beta"}}""",
+            true, evidence: [ElementEvidence.Unknown]);
+        var (visible, all) = Render(surface, preview);
+        Assert.Contains("Paramètre de type · Code", visible);
+        Assert.Contains("toutes les occurrences du type", visible);
+        Assert.Contains("sans effet confirmé", visible);
+        Assert.DoesNotContain("paramètre partagé", visible);
+        Assert.Contains("paramètre partagé", all);
+    }
+
+    [Theory]
+    [InlineData("Approval")]
+    [InlineData("Assistant")]
+    public void Measured_type_parameter_uses_the_host_scope_and_keeps_coordinates_in_details(string surface)
+    {
+        var item = new ObservedWriteObject { Category = "Luminaires", Name = "Sample" };
+        var delta = new ElementEvidence(EvidenceState.Measured, false, [
+            new(ImpactField.TypeMark, new ImpactValue.Text("Original"), new ImpactValue.Text("Replacement")),
+            new(ImpactField.Position, new ImpactValue.Point(0, 0, 0), new ImpactValue.Point(11, 12, 13)),
+        ]);
+        var preview = GeneratedWritePreviewBuilder.Build([], [item], [],
+            """{"details":{"Paramètre de type":"Code","Nouvelle valeur":"Script only"}}""", true, evidence: [delta]);
+        var (visible, all) = Render(surface, preview);
+        Assert.Contains("Luminaire « Sample » · Type · Identifiant du type", visible);
+        Assert.Contains("Original", visible);
+        Assert.Contains("Replacement", visible);
+        Assert.Contains("déplacement mesuré", visible);
+        Assert.Contains("Paramètre de type · Code", visible);
+        Assert.Contains("Script only", visible);
+        Assert.Contains("Proposition du script · non vérifiée", visible);
+        Assert.Contains("Script only", all);
+        Assert.DoesNotContain("(11, 12, 13)", visible);
+        Assert.Contains("(11, 12, 13)", all);
+    }
+
+    [Theory]
+    [InlineData("Approval", false)]
+    [InlineData("Assistant", false)]
+    [InlineData("Approval", true)]
+    [InlineData("Assistant", true)]
+    public void Instance_proposals_require_matching_property_and_values_to_fold(string surface, bool applied)
+    {
+        var delta = new ElementEvidence(EvidenceState.Measured, false, [
+            new(ImpactField.Comments, new ImpactValue.Text("Old"), new ImpactValue.Text("New")),
+        ]);
+        (string Visible, string All) Card(string name, string value)
+        {
+            var preview = GeneratedWritePreviewBuilder.Build([], [new() { Category = "Objects", Name = "Sample" }], [],
+                System.Text.Json.JsonSerializer.Serialize(new { details = new Dictionary<string, string>
+                {
+                    ["Élément"] = "Sample", ["Paramètre"] = name + " (occurrence)", ["Valeur proposée"] = value,
+                } }), true, evidence: [delta]);
+            return Render(surface, preview, applied);
+        }
+
+        var distinct = Card("Identifiant", "New");
+        Assert.Contains("Paramètre d’occurrence · Identifiant", distinct.Visible);
+        Assert.Contains("Occurrence · Commentaires", distinct.Visible);
+        Assert.Contains("Proposition du script", distinct.Visible);
+        Assert.Contains("Other", Card("Commentaires", "Other").Visible);
+
+        var duplicate = Card("Commentaires", "New");
+        Assert.DoesNotContain("Proposition du script", duplicate.Visible);
+        Assert.Contains("Occurrence · Commentaires", duplicate.Visible);
+        Assert.Contains("Détails techniques Revit", duplicate.Visible);
+        Assert.DoesNotContain("Aperçu partiel", duplicate.All);
+    }
+
+    private static (string Visible, string All) Render(string surface, GeneratedWritePreview preview, bool applied = false)
+    {
+        var engine = new Engine(options => options.MaxStatements(100_000));
+        var payload = applied
+            ? ApprovalReviewJson.SerializeDispatch(ApprovalUiDispatchResult.Applied("Applied", preview.AppliedSummaryLines()), preview)
+            : WriteImpactEvidenceTests.Render(preview);
+        if (applied)
+        {
+            Assert.DoesNotContain("sessionRef", payload);
+        }
+
+        engine.SetValue("payload", payload);
+        engine.Execute("""
+            const data = JSON.parse(payload);
+            const cache = {};
+            function node(tag) {
+              return {tag, style:{}, childNodes:[], textContent:"",
+                get childElementCount() { return this.childNodes.length; },
+                appendChild(n) { this.childNodes.push(n); }, addEventListener() {},
+                set innerHTML(s) { throw Error("No HTML injection"); }};
+            }
+            function content(n, levels) {
+              if (n.tag === "details" && levels-- === 0) return n.childNodes.find(x => x.tag === "summary")?.textContent || "";
+              return [n.textContent, ...n.childNodes.map(x => content(x, levels))].filter(Boolean).join(" ");
+            }
+            const document = {
+              getElementById(id) { return cache[id] || (cache[id] = node(id)); },
+              createElement: node, createTextNode(s) { return {...node("text"), textContent:s}; }
+            };
+            let receive;
+            const window = {chrome:{webview:{addEventListener(t, cb) {receive = cb;}}}};
+            const main = document.getElementById("items");
+            """);
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root != null && !File.Exists(Path.Combine(root.FullName, "BimIt.Revit.sln")))
+        {
+            root = root.Parent;
+        }
+
+        string Asset(string area, string file) =>
+            File.ReadAllText(Path.Combine(root!.FullName, "src", "BimIt.Revit.Addin", area, "Ui", file));
+        var html = Asset(surface, "index.html");
+        var revision = surface == "Approval" ? ApprovalContent.AssetRevision : AssistantContent.AssetRevision;
+        Assert.Contains("write-impact.js?rev=" + revision, html);
+        Assert.Contains("write-impact.css?rev=" + revision, html);
+        engine.Execute(Asset("Approval", "write-impact.js"));
+        var app = Asset(surface, "app.js");
+        if (surface == "Approval")
+        {
+            engine.Execute(app);
+            engine.Execute("receive({data});");
+        }
+        else if (applied)
+        {
+            engine.Execute(app[app.IndexOf("function renderGeneratedCSharpWritePhase(", StringComparison.Ordinal)..
+                app.IndexOf("function setApprovalActionsEnabled(", StringComparison.Ordinal)]);
+            engine.Execute(app[app.IndexOf("function addPreviewBullets(", StringComparison.Ordinal)..
+                app.IndexOf("function addPreviewBlock(", StringComparison.Ordinal)]);
+            engine.Execute("let approvalExpanded, approvalSession; renderGeneratedCSharpWritePhase(main, data);");
+        }
+        else
+        {
+            engine.Execute(app[app.IndexOf("function fillCSharpPreview(", StringComparison.Ordinal)..
+                app.IndexOf("function formatApprovalValue(", StringComparison.Ordinal)]);
+            engine.Execute("fillCSharpPreview(main, data); main.appendChild(document.getElementById('approval-details-toggle')); const extra = node('details'); fillApprovalDetails(extra, data); main.appendChild(extra);");
+        }
+
+        var visible = engine.Evaluate("content(main, 0)").AsString();
+        var firstDisclosure = engine.Evaluate("content(main, 1)").AsString();
+        Assert.DoesNotContain("Old label", firstDisclosure);
+        Assert.DoesNotContain("Old\n1", firstDisclosure);
+        var all = engine.Evaluate("content(main, Infinity)").AsString();
+        return (visible, all);
+    }
+}

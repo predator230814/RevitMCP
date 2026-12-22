@@ -18,20 +18,15 @@ internal sealed class ObservedWriteObject
     public string? Name { get; init; }
 
     public string? Category { get; init; }
+
+    public bool IsTag { get; init; }
 }
 
 internal sealed record GeneratedWriteRow(string Label, string Value);
 
 /// <summary>
-/// Human preview of one generated write. Every observed created, modified, and deleted
-/// element is represented here: <see cref="PrimaryLines"/>, <see cref="Summary"/>, and
-/// <see cref="ImpactLines"/> are all built from the same unfiltered host observation
-/// (<c>RevitGeneratedWritePreviewHost.Created</c>/<c>Modified</c>/<c>Deleted</c>). No element
-/// kind or selection membership is used to decide what counts as impact: the previous
-/// filter/view-template-only split caused ordinary element changes (and created tags) to be
-/// reported as if nothing had happened. There is no "intentional vs indirect" distinction
-/// because the host cannot reliably attribute a later Revit regeneration to the generated
-/// source; everything the host saw is shown.
+/// ImpactLines retain the unfiltered host accounting. PrimaryLines qualify modification
+/// notifications using bounded property evidence. Only the local review receives measured values.
 /// </summary>
 internal sealed class GeneratedWritePreview
 {
@@ -47,6 +42,18 @@ internal sealed class GeneratedWritePreview
     /// MCP preview <c>lines</c> and the Assistant summary.
     /// </summary>
     public required IReadOnlyList<string> ImpactLines { get; init; }
+
+    public IReadOnlyList<MeasuredRow> MeasuredRows { get; init; } = [];
+
+    public int MeasuredHeadlineCount { get; init; }
+
+    public int ComparisonLineCount { get; init; }
+    public IReadOnlyList<string> CardActions { get; init; } = [];
+    public int CreatedCount { get; init; }
+    public int DeletedCount { get; init; }
+    public bool Incomplete { get; init; }
+
+    public IReadOnlyList<string> Coverage { get; init; } = [];
 
     public required IReadOnlyList<GeneratedWriteRow> ProposedRows { get; init; }
 
@@ -73,8 +80,8 @@ internal sealed class GeneratedWritePreview
     {
         var lines = new List<string>
         {
-            "Vérifié à l'application : le nombre d'éléments créés et le nombre d'éléments supprimés correspondent au preview.",
-            "Non vérifié : les éléments modifiés, les catégories et les valeurs de paramètres observés au preview ne sont pas une preuve après application.",
+            "Vérifié à l'application : le nombre d'éléments créés et le nombre d'éléments supprimés correspondent à l’aperçu.",
+            "Non vérifié après application : les éléments modifiés, leurs catégories et leurs propriétés. Les mesures de l’aperçu ne sont pas une preuve de l’état final.",
         };
         if (observedAdded is int added && observedDeleted is int deleted)
         {
@@ -86,14 +93,21 @@ internal sealed class GeneratedWritePreview
                 + " supprimé(s).");
         }
 
-        lines.Add("Impact observé au preview");
+        lines.Add("Modèle lié non modifié");
+        if (ComparisonLineCount > 0)
+        {
+            lines.Add("Comparaison des propriétés dans l’aperçu uniquement");
+            lines.AddRange(PrimaryLines.Take(ComparisonLineCount));
+            lines.AddRange(Coverage);
+        }
+
+        lines.Add("Notifications techniques Revit de l’aperçu");
         lines.AddRange(ImpactLines);
         if (ImpactLines.Count == 0)
         {
             lines.AddRange(PrimaryLines.Where(line => !string.Equals(line, GeneratedWritePreviewBuilder.NotAppliedYet, StringComparison.Ordinal)));
         }
 
-        lines.Add("Modèle lié non modifié");
         if (AnalysisMilliseconds is > 0)
         {
             lines.Add("Analyse BIM-IT : " + FormatDuration(AnalysisMilliseconds.Value));
@@ -126,9 +140,15 @@ internal sealed class GeneratedWritePreview
     {
         var lines = new List<string> { Title };
         lines.AddRange(PrimaryLines);
+        lines.AddRange(Coverage);
+        foreach (var warning in Warnings)
+        {
+            lines.Add("Avertissement du script · " + warning);
+        }
+
         if (ProposedRows.Count > 0)
         {
-            lines.Add("Détails");
+            lines.Add("Détails proposés par le script · non vérifiés");
         }
 
         foreach (var row in ProposedRows)
@@ -138,7 +158,7 @@ internal sealed class GeneratedWritePreview
 
         if (ImpactLines.Count > 0)
         {
-            lines.Add("Impact observé");
+            lines.Add("Impact observé · notifications Revit, effets non confirmés");
             lines.AddRange(ImpactLines);
         }
 
@@ -155,11 +175,6 @@ internal sealed class GeneratedWritePreview
         if (!string.IsNullOrEmpty(ContextLine))
         {
             lines.Add(ContextLine);
-        }
-
-        foreach (var warning in Warnings)
-        {
-            lines.Add(warning);
         }
 
         return lines;
@@ -196,33 +211,23 @@ internal static class GeneratedWritePreviewBuilder
         string? contextLine = null,
         int? totalCreated = null,
         int? totalModified = null,
-        int? totalDeleted = null)
+        int? totalDeleted = null,
+        IReadOnlyList<ElementEvidence>? evidence = null)
     {
         var proposal = GeneratedWriteProposalParser.Parse(proposalJson);
         var createdGroups = Group(created);
         var modifiedGroups = Group(modified);
         var deletedGroups = Group(deleted);
-        var summaryParts = new List<string>();
-        foreach (var group in createdGroups)
-        {
-            summaryParts.Add(Clause("créer", group.Key, group.Value));
-        }
-
-        foreach (var group in modifiedGroups)
-        {
-            summaryParts.Add(Clause("modifier", group.Key, group.Value));
-        }
-
-        foreach (var group in deletedGroups)
-        {
-            summaryParts.Add(Clause("supprimer", group.Key, group.Value));
-        }
-
         var impact = new List<string>();
+        if ((totalModified ?? modified.Count) > 0)
+        {
+            impact.Add($"Notifications Revit · créations {totalCreated ?? created.Count}, modifications {totalModified ?? modified.Count}, suppressions {totalDeleted ?? deleted.Count}");
+        }
+
         impact.AddRange(Phrases(createdGroups, "créé"));
         impact.AddRange(Phrases(modifiedGroups, "modifié"));
         impact.AddRange(Phrases(deletedGroups, "supprimé"));
-        if (deletedGroups.Count == 0)
+        if (deletedGroups.Count == 0 && totalDeleted is null or 0)
         {
             impact.Add("0 élément supprimé");
         }
@@ -251,14 +256,53 @@ internal static class GeneratedWritePreviewBuilder
             ? templateTotal.ToString(CultureInfo.InvariantCulture) + " gabarits — afficher la liste"
             : null;
 
-        var primary = BuildPrimary(createdGroups, modifiedGroups, deletedGroups).ToList();
+        var presentation = WriteImpactPresentation.Build(modified, evidence ?? []);
+        var modifiedCount = totalModified ?? modified.Count;
+        if (modifiedCount > ImpactBudget.MaxElements)
+        {
+            presentation.Coverage.Insert(0, $"Comparaison incomplète. Au plus {ImpactBudget.MaxElements} éléments examinés sur {modifiedCount}.");
+        }
+
+        var primary = presentation.Primary;
+        var comparisonLineCount = primary.Count;
+        primary.AddRange(createdGroups.Select(group => Capitalize(Clause("créer", group.Key, group.Value))));
+        primary.AddRange(deletedGroups.Select(group => Capitalize(Clause("supprimer", group.Key, group.Value))));
+        var actions = new List<string>();
+        void AddActionCount(string verb, int count, List<KeyValuePair<string, int>> groups)
+        {
+            if (count > 0)
+            {
+                actions.Add(count == 1 && groups.Count == 1
+                    ? Clause(verb, groups[0].Key, count)
+                    : $"{verb} {count} {Plural("élément", count)}");
+            }
+        }
+
+        AddActionCount("Créer", totalCreated ?? created.Count, createdGroups);
+        AddActionCount("Supprimer", totalDeleted ?? deleted.Count, deletedGroups);
         AddTruncationNote(primary, "créés", created.Count, totalCreated);
         AddTruncationNote(primary, "modifiés", modified.Count, totalModified);
         AddTruncationNote(primary, "supprimés", deleted.Count, totalDeleted);
+        if (primary.Count == 0)
+        {
+            primary.Add("Aucun élément créé, modifié ou supprimé.");
+            actions.Add(primary[0]);
+        }
+
         return new GeneratedWritePreview
         {
             Title = TitleText,
-            Summary = Sentence(summaryParts),
+            Summary = string.Join(" · ", primary),
+            MeasuredRows = presentation.Rows,
+            MeasuredHeadlineCount = presentation.MeasuredHeadlineCount,
+            ComparisonLineCount = comparisonLineCount,
+            CardActions = actions,
+            CreatedCount = totalCreated ?? created.Count,
+            DeletedCount = totalDeleted ?? deleted.Count,
+            Incomplete = presentation.Incomplete ||
+                modifiedCount > modified.Count || modifiedCount > ImpactBudget.MaxElements ||
+                totalCreated > created.Count || totalDeleted > deleted.Count,
+            Coverage = presentation.Coverage,
             PrimaryLines = primary,
             ImpactLines = impact,
             ProposedRows = proposal.Rows,
@@ -326,41 +370,6 @@ internal static class GeneratedWritePreviewBuilder
         return elements + " dans " + instances;
     }
 
-    /// <summary>
-    /// First pane view: every observed create / modify / delete bullet, for every element kind.
-    /// Criteria, appearance, linked-model notes, and rollback status stay under View details.
-    /// This must only read "Aucun élément créé, modifié ou supprimé." when the three group lists
-    /// are genuinely all empty.
-    /// </summary>
-    private static IReadOnlyList<string> BuildPrimary(
-        List<KeyValuePair<string, int>> created,
-        List<KeyValuePair<string, int>> modified,
-        List<KeyValuePair<string, int>> deleted)
-    {
-        var lines = new List<string>();
-        foreach (var group in created)
-        {
-            lines.Add(Capitalize(Clause("créer", group.Key, group.Value)));
-        }
-
-        foreach (var group in modified)
-        {
-            lines.Add(Capitalize(Clause("modifier", group.Key, group.Value)));
-        }
-
-        foreach (var group in deleted)
-        {
-            lines.Add(Capitalize(Clause("supprimer", group.Key, group.Value)));
-        }
-
-        if (lines.Count == 0)
-        {
-            lines.Add("Aucun élément créé, modifié ou supprimé.");
-        }
-
-        return lines;
-    }
-
     private static string Capitalize(string text)
     {
         if (string.IsNullOrWhiteSpace(text))
@@ -414,21 +423,15 @@ internal static class GeneratedWritePreviewBuilder
 
     private static string Clause(string verb, string singular, int count)
     {
+        if (count == 1 && singular is "Etiquettes pour luminaires" or "Étiquettes pour luminaires")
+        {
+            return verb + " une étiquette de luminaire";
+        }
+
         return verb + " " + count.ToString(CultureInfo.InvariantCulture) + " " + Plural(singular, count);
     }
 
-    private static string Sentence(List<string> clauses)
-    {
-        if (clauses.Count == 0)
-        {
-            return "Aucun élément créé, modifié ou supprimé.";
-        }
-
-        var text = string.Join(" et ", clauses);
-        return char.ToUpper(text[0], CultureInfo.GetCultureInfo("fr-FR")) + text[1..] + ".";
-    }
-
-    private static string Singular(ObservedWriteObject item)
+    internal static string Singular(ObservedWriteObject item)
     {
         return item.Kind switch
         {
@@ -444,7 +447,7 @@ internal static class GeneratedWritePreviewBuilder
         return singular is "filtre de vue" or "gabarit de vue" or "vue";
     }
 
-    private static string Plural(string singular, int count)
+    internal static string Plural(string singular, int count)
     {
         if (count == 1)
         {
@@ -495,10 +498,10 @@ internal static class GeneratedWritePreviewBuilder
             return "Modèle lié\nAucune modification du modèle lié";
         }
 
-        return "Modèle lié\n" + source + " utilisé comme source de données\nAucune modification du modèle lié";
+        return "Modèle lié\nSource déclarée par le script · " + source + "\nAucune modification du modèle lié";
     }
 
-    private static bool TryHumanName(string? name, out string safe)
+    internal static bool TryHumanName(string? name, out string safe)
     {
         safe = "";
         if (!GeneratedWriteProposalParser.Accepts(name))

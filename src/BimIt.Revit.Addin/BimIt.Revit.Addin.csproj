@@ -131,6 +131,8 @@
     files. These three trusted assets must be rewritten on every Addin build.
   -->
   <Target Name="RefreshApprovalUiAssets" BeforeTargets="AssertAddinRuntimePayload" Condition="'$(RevitVersion)' == '2025' OR '$(RevitVersion)' == '2026' OR '$(RevitVersion)' == '2027'">
+    <Copy SourceFiles="Approval\Ui\write-impact.js;Approval\Ui\write-impact.css" DestinationFolder="$(OutputPath)ui" SkipUnchangedFiles="false" />
+    <Copy SourceFiles="Approval\Ui\write-impact.js;Approval\Ui\write-impact.css" DestinationFolder="$(OutputPath)assistant-ui" SkipUnchangedFiles="false" />
     <Copy SourceFiles="Approval\Ui\index.html" DestinationFiles="$(OutputPath)ui\index.html" SkipUnchangedFiles="false" />
     <Copy SourceFiles="Approval\Ui\app.js" DestinationFiles="$(OutputPath)ui\app.js" SkipUnchangedFiles="false" />
     <Copy SourceFiles="Approval\Ui\app.css" DestinationFiles="$(OutputPath)ui\app.css" SkipUnchangedFiles="false" />
@@ -174,6 +176,9 @@
     <Error
       Text="WebView2Loader.dll is missing from add-in output at $(OutputPath). The managed package native loader must be present at the output root or runtimes/win-x64/native."
       Condition="!Exists('$(OutputPath)WebView2Loader.dll') AND !Exists('$(OutputPath)runtimes\win-x64\native\WebView2Loader.dll')" />
+    <Error
+      Text="Both local approval surfaces require the shared write impact renderer and styles."
+      Condition="!Exists('$(OutputPath)ui\write-impact.js') OR !Exists('$(OutputPath)ui\write-impact.css') OR !Exists('$(OutputPath)assistant-ui\write-impact.js') OR !Exists('$(OutputPath)assistant-ui\write-impact.css')" />
     <Error
       Text="Bundled approval UI assets are missing from $(OutputPath)ui."
       Condition="!Exists('$(OutputPath)ui\index.html') OR !Exists('$(OutputPath)ui\app.js') OR !Exists('$(OutputPath)ui\app.css')" />

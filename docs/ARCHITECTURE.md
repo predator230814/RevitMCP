@@ -93,6 +93,10 @@ The production approval presentation exists: a DockablePane, a WPF host, and a b
 
 Still unauthorized: MCP Apps, app-only tools, Streamable HTTP, MRTR, an SDK upgrade, automatic apply after approval, temporary hide/isolate classification, model-supplied code other than CAP-0020, and any write path other than the accepted parameter-apply path and this typed MEP placement path. ADR-0016 Slice 2B does not add a Server, Bridge, or Revit capability.
 
+### Generated write impact evidence
+
+[ADR-0039](adr/ADR-0039-bounded-write-impact-evidence.md) proposes a bounded comparison inside the Revit Addin for [CAP-0021](capabilities/CAP-0021-controlled-generated-csharp-write.md). The host retains every raw impact group. It compares selected committed properties against the restored host only after successful rollback checks. Both local approval surfaces share a presentation of measured values, technical notifications and coverage gaps. Approval authority, intent binding and apply verification remain with the existing controlled-write path.
+
 ## Decisions intentionally not made yet
 
 The following remain open architectural questions and must not be treated as settled:

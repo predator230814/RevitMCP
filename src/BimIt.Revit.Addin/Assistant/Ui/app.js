@@ -352,8 +352,10 @@ function renderGeneratedCSharpWritePhase(node, approval) {
   }
 
   if (phase === "applied") {
-    const body = lines.map((line) => `<li>${escapeHtml(line)}</li>`).join("");
-    node.innerHTML = `<p class="approval-kicker">Résultat Revit</p><h2>Modification appliquée</h2>${body ? `<ul class="approval-bullets">${body}</ul>` : ""}`;
+    node.textContent = "";
+    impactLine(node, "p", "Résultat Revit", "approval-kicker");
+    impactLine(node, "h2", "Modification appliquée");
+    renderAppliedImpact(node, approval, addPreviewBullets);
     return;
   }
 
@@ -401,28 +403,25 @@ function approvalContext(approval) {
 
 function fillCSharpPreview(parent, approval) {
   parent.textContent = "";
-  if (Array.isArray(approval.primaryLines) && approval.primaryLines.length > 0) {
-    addPreviewBullets(parent, approval.primaryLines);
-    return;
-  }
-
-  addPreviewBullets(parent, approval.impactLines);
+  renderWriteImpact(parent, approval, false, addPreviewBullets);
+  document.getElementById("approval-details-toggle").textContent = impactDetailsTitle(approval);
 }
 
 function fillApprovalDetails(details, approval) {
   details.textContent = "";
   if (approval.reviewKind === "csharp_write") {
-    addPreviewRows(details, approval.proposedRows);
+    renderWriteImpact(details, approval, true);
     addPreviewRows(details, approval.verifiedRows);
     if (Array.isArray(approval.impactLines) && approval.impactLines.length) {
-      addPreviewHeading(details, "Impact observé");
-      addPreviewLines(details, approval.impactLines);
+      addPreviewLines(impactDisclosure(details, "Notifications Revit · effets non confirmés"), approval.impactLines);
     }
     addTargetList(details, approval);
-    addPreviewLines(details, approval.warnings);
+    if (approval.proposedRows && approval.proposedRows.length) {
+      addPreviewHeading(details, "Détails proposés par le script · non vérifiés");
+      addPreviewRows(details, approval.proposedRows);
+    }
     addPreviewBlock(details, approval.linkedLine);
     addPreviewBlock(details, approval.contextLine);
-    addPreviewBlock(details, approval.rollbackLine);
     return;
   }
   if (approval.reviewKind === "mep_device_placements") {

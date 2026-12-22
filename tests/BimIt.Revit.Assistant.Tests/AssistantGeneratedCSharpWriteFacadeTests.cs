@@ -99,6 +99,54 @@ public sealed class AssistantGeneratedCSharpWriteFacadeTests
     }
 
     [Fact]
+    public void Preview_reply_guidance_prioritizes_scope_and_risk_over_technical_counts()
+    {
+        var prompt = GitHubCopilotSessionBlueprint.SystemPrompt;
+        Assert.Contains("shared by all instances of that type", prompt);
+        Assert.Contains("Omit unchanged properties, including the type name", prompt);
+        Assert.Contains("Preserve material warnings, creations, deletions", prompt);
+        Assert.Contains("sample counts and generic comparison limits in technical details", prompt);
+        Assert.Contains("Never infer a total affected count from a sample", prompt);
+        Assert.DoesNotContain("Describe the summary.", prompt);
+        Assert.DoesNotContain("Describe the returned lines to the person.", prompt);
+    }
+
+    [Fact]
+    public void Delivered_preview_keeps_proposal_and_warnings_but_leaves_sampling_in_the_card()
+    {
+        var lines = new JsonArray("Modification proposée", "Mesuré · Tags · Texte de l’étiquette (×8)",
+            "Mesuré · Objet · Identifiant", "Impact indéterminé · signal Revit « Modifier 12 objets »",
+            "Comparaison incomplète. Au plus 32 éléments examinés sur 193.",
+            "Avertissement du script · Vérifier la phase", "Détails proposés par le script · non vérifiés",
+            "Type conservé: Sample", "Paramètre de type: Code", "Valeur proposée: B",
+            "Impact observé · notifications Revit, effets non confirmés",
+            "Notifications Revit · créations 0, modifications 193, suppressions 0",
+            "12 objets modifiés", "0 élément supprimé", "Contexte figé au preview");
+        var node = new JsonObject { ["lines"] = lines, ["presentation_status"] = "Started" };
+        var input = new Dictionary<string, object?> { ["result"] = node };
+        string Summary() => Assert.IsType<JsonObject>(
+            AssistantGeneratedCSharpWriteFacade.ProjectPreviewForAssistant(input)["result"])["summary"]!.GetValue<string>();
+        var original = node.ToJsonString();
+        var summary = Summary();
+        Assert.Equal(original, node.ToJsonString());
+        foreach (var kept in new[] { "plusieurs étiquettes", "Identifiant", "Vérifier la phase", "non vérifiés",
+                     "Paramètre de type: Code", "Valeur proposée: B", "Contexte figé" })
+        {
+            Assert.Contains(kept, summary);
+        }
+        foreach (var omitted in new[] { "×8", "193", "32 éléments", "12 objets", "Type conservé", "incomplète" })
+        {
+            Assert.DoesNotContain(omitted, summary);
+        }
+
+        node["presentation_status"] = "Busy";
+        Assert.Contains("193", Summary());
+        node["presentation_status"] = "Started";
+        lines[11] = "Notifications Revit · créations 0, modifications 193, suppressions 1";
+        Assert.Contains("suppressions 1", Summary());
+    }
+
+    [Fact]
     public async Task A_successful_preview_is_projected_without_rollback_language()
     {
         var session = new ScriptedSession
@@ -148,7 +196,7 @@ public sealed class AssistantGeneratedCSharpWriteFacadeTests
     }
 
     /// <summary>
-    /// UI-1 regression, Assistant side. The projection must pass every observed-impact line
+    /// UI-1 regression, Assistant side. The legacy projection must pass every observed-impact line
     /// through verbatim: it must never re-derive its own "nothing changed" headline from a subset
     /// of the Addin's lines, so an ordinary element change (not only a filter or a view template)
     /// reaches the person exactly as BIM-IT reported it.

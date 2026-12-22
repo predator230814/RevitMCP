@@ -87,7 +87,7 @@ public sealed class GeneratedWriteImpactPresentationTests
 
         // Five distinct groups: created tag, modified luminaire, modified filter, modified template,
         // deleted wall. Every one of them must reach the primary summary, not only the filter/template.
-        Assert.Contains(preview.PrimaryLines, line => line.Contains("Etiquettes pour luminaires", StringComparison.Ordinal));
+        Assert.Contains("Créer une étiquette de luminaire", preview.PrimaryLines);
         Assert.Contains(preview.PrimaryLines, line => line.Contains("Luminaires", StringComparison.Ordinal));
         Assert.Contains(preview.PrimaryLines, line => line.Contains("filtre", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(preview.PrimaryLines, line => line.Contains("gabarit", StringComparison.OrdinalIgnoreCase));

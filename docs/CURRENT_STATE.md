@@ -1,6 +1,10 @@
 # BIM-IT Revit MCP Current State
 
-_Last updated: 2026-12-17_
+_Last updated: 2026-12-21_
+
+## Generated write impact presentation
+
+The first bounded [CAP-0021 evidence slice](adr/ADR-0039-bounded-write-impact-evidence.md) is proposed for review. The disposable investigation ran the nine controls twice. [Production live acceptance](CAP_0021_IMPACT_ACCEPTANCE.md) is pending.
 
 ## D.1.0 closeout and first natural-language functional test
 

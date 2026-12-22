@@ -653,6 +653,7 @@ internal sealed class GeneratedCSharpWriteService : IRevitGeneratedCSharpWriteSe
         try
         {
             life.Phase = "projection";
+            var evidence = host.CompareRestored();
             var analysisMilliseconds = (long)System.Diagnostics.Stopwatch
                 .GetElapsedTime(analysisStartedTimestamp)
                 .TotalMilliseconds;
@@ -670,7 +671,8 @@ internal sealed class GeneratedCSharpWriteService : IRevitGeneratedCSharpWriteSe
                     context.LinkInstanceCount),
                 totalCreated: outcome.Scope.Added.Total,
                 totalModified: outcome.Scope.Modified.Total,
-                totalDeleted: outcome.Scope.Deleted.Total);
+                totalDeleted: outcome.Scope.Deleted.Total,
+                evidence: evidence);
             lines = preview.ToLines();
         }
         catch (Exception ex)
