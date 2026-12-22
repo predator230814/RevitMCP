@@ -76,6 +76,8 @@ public sealed class WriteImpactCardTests
         Assert.Contains("Différences mesurées dans l’aperçu (8)", all);
         Assert.Contains("éléments examinés", all);
         Assert.Contains("Check extent", visible);
+        Assert.Contains("Détails techniques Revit · Aperçu partiel", visible);
+        Assert.Equal(1, all.Split("Aperçu partiel").Length - 1);
         Assert.DoesNotContain("Comparaison incomplète", visible);
         Assert.Contains("Comparaison incomplète", all);
         Assert.DoesNotContain("Unclassified", visible);
@@ -153,10 +155,45 @@ public sealed class WriteImpactCardTests
         Assert.Contains("Original", visible);
         Assert.Contains("Replacement", visible);
         Assert.Contains("déplacement mesuré", visible);
-        Assert.DoesNotContain("Script only", visible);
+        Assert.Contains("Paramètre de type · Code", visible);
+        Assert.Contains("Script only", visible);
+        Assert.Contains("Proposition du script · non vérifiée", visible);
         Assert.Contains("Script only", all);
         Assert.DoesNotContain("(11, 12, 13)", visible);
         Assert.Contains("(11, 12, 13)", all);
+    }
+
+    [Theory]
+    [InlineData("Approval", false)]
+    [InlineData("Assistant", false)]
+    [InlineData("Approval", true)]
+    [InlineData("Assistant", true)]
+    public void Instance_proposals_require_matching_property_and_values_to_fold(string surface, bool applied)
+    {
+        var delta = new ElementEvidence(EvidenceState.Measured, false, [
+            new(ImpactField.Comments, new ImpactValue.Text("Old"), new ImpactValue.Text("New")),
+        ]);
+        (string Visible, string All) Card(string name, string value)
+        {
+            var preview = GeneratedWritePreviewBuilder.Build([], [new() { Category = "Objects", Name = "Sample" }], [],
+                System.Text.Json.JsonSerializer.Serialize(new { details = new Dictionary<string, string>
+                {
+                    ["Élément"] = "Sample", ["Paramètre"] = name + " (occurrence)", ["Valeur proposée"] = value,
+                } }), true, evidence: [delta]);
+            return Render(surface, preview, applied);
+        }
+
+        var distinct = Card("Identifiant", "New");
+        Assert.Contains("Paramètre d’occurrence · Identifiant", distinct.Visible);
+        Assert.Contains("Occurrence · Commentaires", distinct.Visible);
+        Assert.Contains("Proposition du script", distinct.Visible);
+        Assert.Contains("Other", Card("Commentaires", "Other").Visible);
+
+        var duplicate = Card("Commentaires", "New");
+        Assert.DoesNotContain("Proposition du script", duplicate.Visible);
+        Assert.Contains("Occurrence · Commentaires", duplicate.Visible);
+        Assert.Contains("Détails techniques Revit", duplicate.Visible);
+        Assert.DoesNotContain("Aperçu partiel", duplicate.All);
     }
 
     private static (string Visible, string All) Render(string surface, GeneratedWritePreview preview, bool applied = false)
@@ -181,7 +218,7 @@ public sealed class WriteImpactCardTests
                 set innerHTML(s) { throw Error("No HTML injection"); }};
             }
             function content(n, levels) {
-              if (n.tag === "details" && levels-- === 0) return "";
+              if (n.tag === "details" && levels-- === 0) return n.childNodes.find(x => x.tag === "summary")?.textContent || "";
               return [n.textContent, ...n.childNodes.map(x => content(x, levels))].filter(Boolean).join(" ");
             }
             const document = {
@@ -223,7 +260,7 @@ public sealed class WriteImpactCardTests
         {
             engine.Execute(app[app.IndexOf("function fillCSharpPreview(", StringComparison.Ordinal)..
                 app.IndexOf("function formatApprovalValue(", StringComparison.Ordinal)]);
-            engine.Execute("fillCSharpPreview(main, data); const extra = node('details'); fillApprovalDetails(extra, data); main.appendChild(extra);");
+            engine.Execute("fillCSharpPreview(main, data); main.appendChild(document.getElementById('approval-details-toggle')); const extra = node('details'); fillApprovalDetails(extra, data); main.appendChild(extra);");
         }
 
         var visible = engine.Evaluate("content(main, 0)").AsString();

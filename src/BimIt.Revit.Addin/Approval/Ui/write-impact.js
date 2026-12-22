@@ -22,36 +22,51 @@ function impactPair(parent, heading, before, after) {
 function showParameterProposal(parent, rows, measured) {
   const parameters = rows.filter(row => /^(paramètre( modifié| de type| du type| d['’]occurrence| d['’]instance)?|type parameter|instance parameter|parameter)$/i.test(row.label));
   if (!parameters.length) return;
-  // Prefer measured parameters. An explicitly different scope still matters.
+
   const typeSuffix = /\s*\((?:paramètre de )?type(?:\s*;\s*paramètre partagé)?\)$/i;
   const type = parameters.some(row => /\btype\b/i.test(row.label) || typeSuffix.test(row.value));
   const instance = parameters.some(row => /\b(instance|occurrence)\b/i.test(row.label) || /\((instance|occurrence)\)$/i.test(row.value));
-  const hasType = measured.some(row => row.field === "TypeMark");
-  const hasInstance = measured.some(row => row.field === "Comments" || row.field === "Mark");
-  if ((hasType || hasInstance) && (!type || hasType) && (!instance || hasInstance)) return;
+  const caption = row => row.label + " · " + row.value;
+  const targets = rows.filter(row => /^(type( conservé| \(nom conservé\))?|élément|occurrence|luminaire sélectionné)$/i.test(row.label));
+  const target = targets[0];
+  const parameter = parameters[0];
+  const name = parameter.value.replace(type ? typeSuffix : /\s*\((instance|occurrence)\)$/i, "");
+  const scoped = /^(paramètre( modifié)?|parameter)$/i.test(parameter.label) && type !== instance;
+  const title = scoped
+    ? (type ? "Paramètre de type" : "Paramètre d’occurrence") + " · " + name
+    : caption(parameter);
+  const heading = target ? target.value + " · " + title : title;
+  const before = rows.filter(row => /^(valeur actuelle|valeur précédente|valeur avant|avant|before|current value|previous value)$/i.test(row.label));
+  const after = rows.filter(row => /^(valeur proposée|nouvelle valeur|valeur après|après|after|new value)$/i.test(row.label));
+  const combined = rows.filter(row => /^valeur$/i.test(row.label));
+  const pair = !before.length && !after.length && combined.length === 1 && /^[^→]+ → [^→]+$/.test(combined[0].value)
+    ? combined[0].value.split(" → ") : null;
+  // A shared scope alone cannot identify a parameter. Keep ambiguous or conflicting claims visible.
+  if (parameters.length === 1 && type !== instance) {
+    const matches = measured.filter(row => !row.technical &&
+      (type ? row.field === "TypeMark" : row.field === "Comments" || row.field === "Mark") &&
+      row.property === name);
+    if (matches.length === 1) {
+      const row = matches[0];
+      const sameTarget = targets.every(item => row.subject === row.category + " « " + item.value + " »");
+      const agrees = (claims, value) => !claims.length ||
+        (claims.length === 1 && value === "« " + claims[0].value + " »");
+      const sameValues = pair
+        ? row.before === "« " + pair[0] + " »" && row.after === "« " + pair[1] + " »"
+        : !combined.length && agrees(before, row.before) && agrees(after, row.after);
+      if (sameTarget && sameValues) return;
+    }
+  }
   const box = impactLine(parent, "div", "", "impact-proposal");
   impactLine(box, "strong", "Proposition du script · non vérifiée");
   if (parameters.length !== 1) {
     impactLine(box, "div", "Plusieurs paramètres proposés. Voir les détails.");
     return;
   }
-  const caption = row => row.label + " · " + row.value;
-  const target = rows.find(row => /^(type( conservé| \(nom conservé\))?|élément|occurrence|luminaire sélectionné)$/i.test(row.label));
-  const parameter = parameters[0];
-  const scoped = /^(paramètre( modifié)?|parameter)$/i.test(parameter.label) && type !== instance;
-  const title = scoped
-    ? (type ? "Paramètre de type" : "Paramètre d’occurrence") + " · " +
-      parameter.value.replace(type ? typeSuffix : /\s*\((instance|occurrence)\)$/i, "")
-    : caption(parameter);
-  const heading = target ? target.value + " · " + title : title;
-  const before = rows.filter(row => /^(valeur actuelle|valeur précédente|valeur avant|avant|before|current value|previous value)$/i.test(row.label));
-  const after = rows.filter(row => /^(valeur proposée|nouvelle valeur|valeur après|après|after|new value)$/i.test(row.label));
-  const combined = rows.filter(row => /^valeur$/i.test(row.label));
   if (before.length === 1 && after.length === 1 && !combined.length) {
     impactPair(box, heading, before[0].value, after[0].value);
-  } else if (!before.length && !after.length && combined.length === 1 && /^[^→]+ → [^→]+$/.test(combined[0].value)) {
-    const [from, to] = combined[0].value.split(" → ");
-    impactPair(box, heading, from, to);
+  } else if (pair) {
+    impactPair(box, heading, pair[0], pair[1]);
   } else {
     impactLine(box, "div", heading);
     for (const row of [...before, ...after, ...combined]) impactLine(box, "div", caption(row));
@@ -94,6 +109,10 @@ function showMeasuredGroups(parent, rows) {
       impactLine(parent, "p", heading + " · valeurs distinctes dans les détails");
     }
   }
+}
+
+function impactDetailsTitle(review) {
+  return review.incomplete ? "Détails techniques Revit · Aperçu partiel" : "Détails techniques Revit";
 }
 
 function impactDisclosure(parent, title) {
@@ -152,7 +171,7 @@ function renderAppliedImpact(parent, message, bullets) {
   impactLine(parent, "p", "Aperçu approuvé · propriétés non revérifiées après application", "impact-scope");
   renderWriteImpact(parent, review, false, bullets);
   const extra = document.createElement("details");
-  impactLine(extra, "summary", "Détails techniques Revit");
+  impactLine(extra, "summary", impactDetailsTitle(review));
   showImpactEvidence(extra, review);
   bullets(impactDisclosure(extra, "Vérifications et notifications Revit"), message.lines || []);
   parent.appendChild(extra);

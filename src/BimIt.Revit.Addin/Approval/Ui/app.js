@@ -110,7 +110,7 @@
     renderWriteImpact(article, message, false, addBulletLines);
     var details = document.createElement("details");
     var detailsSummary = document.createElement("summary");
-    detailsSummary.textContent = "Détails techniques Revit";
+    detailsSummary.textContent = impactDetailsTitle(message);
     details.appendChild(detailsSummary);
     renderWriteImpact(details, message, true);
     addRows(details, message.verifiedRows);

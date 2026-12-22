@@ -312,7 +312,6 @@ function renderApproval(approval) {
   const preview = document.getElementById("approval-preview");
   if (preview) {
     fillCSharpPreview(preview, approval);
-    document.getElementById("approval-details-toggle").textContent = "Détails techniques Revit";
   }
   fillApprovalDetails(details, approval);
   document.getElementById("approval-details-toggle").addEventListener("click", () => {
@@ -405,6 +404,7 @@ function approvalContext(approval) {
 function fillCSharpPreview(parent, approval) {
   parent.textContent = "";
   renderWriteImpact(parent, approval, false, addPreviewBullets);
+  document.getElementById("approval-details-toggle").textContent = impactDetailsTitle(approval);
 }
 
 function fillApprovalDetails(details, approval) {
