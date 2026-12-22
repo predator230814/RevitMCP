@@ -99,6 +99,18 @@ public sealed class AssistantGeneratedCSharpWriteFacadeTests
     }
 
     [Fact]
+    public void Preview_reply_guidance_prioritizes_scope_and_risk_over_technical_counts()
+    {
+        var prompt = GitHubCopilotSessionBlueprint.SystemPrompt;
+        Assert.Contains("shared by all instances of that type", prompt);
+        Assert.Contains("Preserve material warnings, creations, deletions", prompt);
+        Assert.Contains("sample counts and generic comparison limits in technical details", prompt);
+        Assert.Contains("Never infer a total affected count from a sample", prompt);
+        Assert.DoesNotContain("Describe the summary.", prompt);
+        Assert.DoesNotContain("Describe the returned lines to the person.", prompt);
+    }
+
+    [Fact]
     public async Task A_successful_preview_is_projected_without_rollback_language()
     {
         var session = new ScriptedSession
