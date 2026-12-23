@@ -4,7 +4,7 @@ _Last updated: 2026-12-23_
 
 ## Generated write impact presentation
 
-The [CAP-0021 evidence slice](adr/ADR-0039-bounded-write-impact-evidence.md) is on main. Both local reviews and successful apply results can display a short, explicitly unverified script proposal alongside host evidence. The Assistant can copy completed Markdown replies and scroll wide tables. [Live acceptance of these refinements](CAP_0021_IMPACT_ACCEPTANCE.md#electrical-documentation-and-assistant-ux) is pending.
+The [CAP-0021 evidence slice](adr/ADR-0039-bounded-write-impact-evidence.md) is on main. Both local reviews and successful apply results can display a short, explicitly unverified script proposal alongside host evidence. The Assistant can copy completed Markdown replies and scroll wide tables. The [Revit 2026.5 live record](CAP_0021_IMPACT_ACCEPTANCE.md#electrical-documentation-and-assistant-ux) distinguishes the reviewed build from the simulated fallback test and lists remaining checks.
 
 ## D.1.0 closeout and first natural-language functional test
 

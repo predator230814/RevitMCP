@@ -35,7 +35,7 @@ Also exercise a batch above 32 modified IDs, a long text value, an unsupported o
 
 ### Live record — 2026-12-23, tests 1–8
 
-Partial acceptance on a disposable project in Revit 2026.5 (`26.5.10.38`), .NET 10.0.16. Loaded revision `819d40af71609eb88919fa012c8a50229c8e367c`, both UI bundles `2026-12-23.1`. The loaded paths, process ancestry and 29 SHA-256 entries matched the isolated build. The later column separators in `9e9fa62` passed Edge layout checks and still need live confirmation.
+Partial acceptance on a disposable project in Revit 2026.5 (`26.5.10.38`), .NET 10.0.16. Loaded revision `819d40af71609eb88919fa012c8a50229c8e367c`, both UI bundles `2026-12-23.1`. The loaded paths, process ancestry and 29 SHA-256 entries matched the isolated build.
 
 | Loaded assembly | SHA-256 |
 |---|---|
@@ -56,11 +56,24 @@ Tests 4–7 used the inline card. Each rejection cleared the card and produced o
 
 **Review findings.** Prefer digits and include placement in the proposed operation. Move routine creation totals into details. Describe modification notifications without implying confirmed changes. Keep destructive risks visible and distinguish placements from source views. Some singular category labels use plural wording. Screenshots remain local to avoid publishing project identifiers.
 
-**Still open.** Dedicated pane, live retest of the revised table layout, and live controls for misleading or absent descriptions. The dedicated pane is a fallback when the Assistant cannot be shown. Closing the Assistant alone reopens it on the next review. Record any simulated failure separately from production-build evidence.
+### Separate live record — tests 9–10
+
+Revit 26.5.10.38 loaded an isolated `live166-fallback` build based on `9e9fa626066b40566477a83e6bc485bffa57028a`. A local-only change made the primary presentation callback return false to simulate an unavailable Assistant pane. The PR retains normal inline routing. Process ancestry and 29 file hashes matched the isolated build. The UI files matched the branch.
+
+| Test assembly | SHA-256 |
+|---|---|
+| Addin | `63D801F154F005C9E8463F581D8DEB959283FC8F96207F003F882AC7B4D6CD74` |
+| Assistant | `8F4E7C4F76F1E8C114820CB5CC713A5FE2CA00E76918D30540E838AE502A0964` |
+| Server | `FAAE556281B199884D5D74B831BD64C63B719AC8F935C8DF74EAF5B1CEAE90F3` |
+
+- **9 • Dedicated pane, 2026-12-23.1.** The reviewer saw a single card with the proposed operation, warning, partial indicator, measured before/after values and expandable evidence. The preview rolled back with 0 creations, 4 modification notifications and 0 deletions. After rejection, independent readback confirmed the same instance Comments parameter still had no value.
+- **10 • Assistant, 2026-12-23.2.** Synthetic six-row tables showed vertical separators, wrapping and horizontal scrollbars at both panel widths. The reviewer preferred the revised layout. The last column was outside the captured area.
+
+Live checks still open include missing or misleading descriptions, keyboard scrolling and clipboard denial. The fallback run establishes behavior under simulated primary unavailability.
 
 ### Remaining checklist and retest procedure
 
-Pending live validation. Use a disposable project with synthetic sheets, views and schedules. Record the commit, Revit build, loaded DLL and both UI revisions (`2026-12-23.1` on reviewed build `819d40a`). Retest table dividers separately on Assistant `2026-12-23.2` with the approval pane still at `2026-12-23.1`. Run the preview checks in the inline Assistant and the dedicated approval pane. Reject previews unless performing the separate reversible apply check.
+Use a disposable project with synthetic sheets, views and schedules. Record the commit, Revit build, loaded DLL and both UI revisions. Run the preview checks in the inline Assistant and the dedicated approval pane. Reject previews unless performing the separate reversible apply check.
 
 The renderer can promote a bounded top-level title or summary that starts with a recognized English or French action and fits the broad host activity. This check cannot validate the objects, quantities or meaning of the claim. The pilot counts below are synthetic test cases. Reconcile live totals with the actual model.
 
