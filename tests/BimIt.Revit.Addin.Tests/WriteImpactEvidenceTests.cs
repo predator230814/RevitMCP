@@ -157,7 +157,7 @@ public sealed class WriteImpactEvidenceTests
         Assert.Contains("Position XYZ", preview.Summary);
         Assert.Contains("Position dans la vue", preview.Summary);
         Assert.Contains("indéterminé", preview.Summary);
-        Assert.Contains("3 éléments modifiés", preview.ImpactLines);
+        Assert.Contains("Notifications de modification · éléments · 3", preview.ImpactLines);
     }
 
     [Fact]
@@ -188,8 +188,8 @@ public sealed class WriteImpactEvidenceTests
         var partial = ElementEvidence.Compare(before, after);
         var tag = new ObservedWriteObject { Category = "Étiquettes" };
         var preview = GeneratedWritePreviewBuilder.Build([tag], [new()], [tag], null, true, evidence: [partial]);
-        Assert.Contains("Créer 1 Étiquettes", preview.Summary);
-        Assert.Contains("Supprimer 1 Étiquettes", preview.Summary);
+        Assert.Contains("Créer · Étiquettes · 1", preview.Summary);
+        Assert.Contains("Supprimer · Étiquettes · 1", preview.Summary);
         Assert.Contains("incomplète", preview.Summary);
         Assert.Single(preview.MeasuredRows);
         Assert.DoesNotContain("0 élément supprimé", preview.ImpactLines);
@@ -222,7 +222,7 @@ public sealed class WriteImpactEvidenceTests
         Assert.Equal(new Text("4"), Assert.Single(result[3].Differences).After);
         var preview = GeneratedWritePreviewBuilder.Build([], ids.Select(_ => new ObservedWriteObject()).ToList(),
             [], null, true, totalModified: 5000, evidence: result);
-        Assert.Contains("5000 éléments modifiés", preview.ImpactLines);
+        Assert.Contains("Notifications de modification · éléments · 5000", preview.ImpactLines);
         Assert.Contains("4971", preview.Summary);
         Assert.Contains(preview.Coverage, line => line.Contains("32 éléments examinés sur 5000"));
         Assert.Contains("indéterminé", preview.Summary);
@@ -240,7 +240,7 @@ public sealed class WriteImpactEvidenceTests
         Assert.Equal(EvidenceState.CheckedFieldsMatch, evidence[1].State);
         var preview = GeneratedWritePreviewBuilder.Build([], [new(), new()], [], null, true, evidence: evidence);
         Assert.Contains("indéterminé", preview.Summary);
-        Assert.Contains("2 éléments modifiés", preview.ImpactLines);
+        Assert.Contains("Notifications de modification · éléments · 2", preview.ImpactLines);
         Assert.Throws<ApplicationException>(() => batch.CompareRestored((_, _) => throw new ApplicationException()));
         var fatal = new WriteImpactEvidence(new Clock(), _ => false);
         Assert.Throws<ApplicationException>(() => fatal.Capture(["1"], (_, _) => throw new ApplicationException()));
@@ -272,7 +272,7 @@ public sealed class WriteImpactEvidenceTests
         Assert.Single(evidence);
         var preview = GeneratedWritePreviewBuilder.Build([], [new(), new(), new()], [], null, true, evidence: evidence);
         Assert.Contains("indéterminé", preview.Summary);
-        Assert.Contains("3 éléments modifiés", preview.ImpactLines);
+        Assert.Contains("Notifications de modification · éléments · 3", preview.ImpactLines);
     }
 
     internal static string Render(GeneratedWritePreview preview) => ApprovalReviewJson.SerializeRender(

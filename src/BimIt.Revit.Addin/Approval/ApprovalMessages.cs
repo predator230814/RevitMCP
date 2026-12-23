@@ -294,6 +294,7 @@ internal static class ApprovalReviewJson
             ["modifiedCount"] = preview.ModifiedCount,
             ["deletedCount"] = preview.DeletedCount,
             ["proposedOperation"] = preview.ProposedOperation,
+            ["creationProposed"] = preview.CreationProposed,
             ["incomplete"] = preview.Incomplete,
             ["summary"] = preview.Summary,
             ["primaryLines"] = preview.CardActions,

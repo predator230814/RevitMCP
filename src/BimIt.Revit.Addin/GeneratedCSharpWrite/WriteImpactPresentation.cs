@@ -94,7 +94,8 @@ internal sealed class WriteImpactPresentation
         result.MeasuredHeadlineCount = result.Primary.Count;
         foreach (var (category, count) in unknown)
         {
-            result.Primary.Add($"Impact indéterminé · signal Revit « Modifier {count} {GeneratedWritePreviewBuilder.Plural(category, count)} »");
+            var signal = GeneratedWritePreviewBuilder.Clause("Modifier", category, count);
+            result.Primary.Add($"Impact indéterminé · signal Revit « {signal} »");
         }
 
         if (partial > 0)

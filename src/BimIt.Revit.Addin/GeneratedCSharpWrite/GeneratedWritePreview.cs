@@ -37,7 +37,7 @@ internal sealed class GeneratedWritePreview
     public required IReadOnlyList<string> PrimaryLines { get; init; }
 
     /// <summary>
-    /// Phrase-style bullets ("N éléments modifiés") for every observed created, modified, and
+    /// Technical groups for every observed created, modified, and
     /// deleted element. Shown under "Impact observé" in both approval UIs and included in the
     /// MCP preview <c>lines</c> and the Assistant summary.
     /// </summary>
@@ -55,6 +55,7 @@ internal sealed class GeneratedWritePreview
     public bool Incomplete { get; init; }
     public IReadOnlyList<string> DisplayLimits { get; init; } = [];
     public string? ProposedOperation { get; init; }
+    public bool CreationProposed { get; init; }
 
     public IReadOnlyList<string> Coverage { get; init; } = [];
 
@@ -88,12 +89,7 @@ internal sealed class GeneratedWritePreview
         };
         if (observedAdded is int added && observedDeleted is int deleted)
         {
-            lines.Add(
-                "Observé à l'application : "
-                + added.ToString(CultureInfo.InvariantCulture)
-                + " créé(s), "
-                + deleted.ToString(CultureInfo.InvariantCulture)
-                + " supprimé(s).");
+            lines.Add($"Observations à l’application · créations {added} · suppressions {deleted}");
         }
 
         if (observedModified is int modified)
@@ -233,7 +229,10 @@ internal static class GeneratedWritePreviewBuilder
         }
 
         impact.AddRange(Phrases(createdGroups, "créé"));
-        impact.AddRange(Phrases(modifiedGroups, "modifié"));
+        foreach (var (category, count) in modifiedGroups)
+        {
+            impact.Add($"Notifications de modification · {Plural(category, count)} · {count}");
+        }
         impact.AddRange(Phrases(deletedGroups, "supprimé"));
         if (deletedGroups.Count == 0 && totalDeleted is null or 0)
         {
@@ -276,18 +275,6 @@ internal static class GeneratedWritePreviewBuilder
         primary.AddRange(createdGroups.Select(group => Capitalize(Clause("créer", group.Key, group.Value))));
         primary.AddRange(deletedGroups.Select(group => Capitalize(Clause("supprimer", group.Key, group.Value))));
         var actions = new List<string>();
-        void AddActionCount(string verb, int count, List<KeyValuePair<string, int>> groups)
-        {
-            if (count > 0)
-            {
-                actions.Add(count == 1 && groups.Count == 1
-                    ? Clause(verb, groups[0].Key, count)
-                    : $"{verb} {count} {Plural("élément", count)}");
-            }
-        }
-
-        AddActionCount("Créer", totalCreated ?? created.Count, createdGroups);
-        AddActionCount("Supprimer", totalDeleted ?? deleted.Count, deletedGroups);
         AddTruncationNote(primary, "créés", created.Count, totalCreated);
         AddTruncationNote(primary, "modifiés", modified.Count, totalModified);
         AddTruncationNote(primary, "supprimés", deleted.Count, totalDeleted);
@@ -308,7 +295,7 @@ internal static class GeneratedWritePreviewBuilder
         var unidentified = deleted.Count(item => item.Kind == ObservedWriteKind.Element && string.IsNullOrWhiteSpace(item.Category));
         if (unidentified > 0)
         {
-            limits.Add($"Catégorie inconnue pour {unidentified} élément(s) supprimé(s).");
+            limits.Add($"Suppressions de catégorie inconnue · {unidentified}.");
         }
 
         if (templateTotal > targets.Count)
@@ -316,6 +303,7 @@ internal static class GeneratedWritePreviewBuilder
             limits.Add($"Noms de gabarits affichés · {targets.Count} sur {templateTotal}.");
         }
 
+        var operation = proposal.Operation(totalCreated ?? created.Count, modifiedCount, totalDeleted ?? deleted.Count);
         return new GeneratedWritePreview
         {
             Title = TitleText,
@@ -327,7 +315,8 @@ internal static class GeneratedWritePreviewBuilder
             CreatedCount = totalCreated ?? created.Count,
             ModifiedCount = modifiedCount,
             DeletedCount = totalDeleted ?? deleted.Count,
-            ProposedOperation = proposal.Operation(totalCreated ?? created.Count, modifiedCount, totalDeleted ?? deleted.Count),
+            ProposedOperation = operation.Text,
+            CreationProposed = operation.Creation,
             DisplayLimits = limits,
             Incomplete = presentation.Incomplete || limits.Count > 0 ||
                 modifiedCount > modified.Count || modifiedCount > ImpactBudget.MaxElements ||
@@ -443,6 +432,15 @@ internal static class GeneratedWritePreviewBuilder
     {
         foreach (var group in groups)
         {
+            // A localized Revit category is a label, often already plural. Do not
+            // attach a guessed gender or a singular participle to that label.
+            if (!IsKnownKind(group.Key) && group.Key != "élément")
+            {
+                var action = participle == "créé" ? "Créations" : "Suppressions";
+                yield return $"{action} · {group.Key} · {group.Value}";
+                continue;
+            }
+
             yield return group.Value.ToString(CultureInfo.InvariantCulture)
                 + " "
                 + Plural(group.Key, group.Value)
@@ -451,11 +449,16 @@ internal static class GeneratedWritePreviewBuilder
         }
     }
 
-    private static string Clause(string verb, string singular, int count)
+    internal static string Clause(string verb, string singular, int count)
     {
         if (count == 1 && singular is "Etiquettes pour luminaires" or "Étiquettes pour luminaires")
         {
             return verb + " une étiquette de luminaire";
+        }
+
+        if (!IsKnownKind(singular) && singular != "élément")
+        {
+            return $"{verb} · {singular} · {count}";
         }
 
         return verb + " " + count.ToString(CultureInfo.InvariantCulture) + " " + Plural(singular, count);
@@ -555,7 +558,7 @@ internal readonly record struct GeneratedWriteProposal(
 
     // Presentation hint only. Never infer intent from category totals or let
     // a free-form detail labelled "Opération" stand in for a top-level claim.
-    public string? Operation(int created, int modified, int deleted)
+    public (string? Text, bool Creation) Operation(int created, int modified, int deleted)
     {
         foreach (var text in new[] { Title, Summary })
         {
@@ -573,22 +576,56 @@ internal readonly record struct GeneratedWriteProposal(
             }
 
             var verb = text[..space].ToLowerInvariant();
+            var creation = verb is "create" or "add" or "place" or "créer" or "création" or "ajouter" or "ajout" or "placer" or "placement";
             var compatible = verb switch
             {
                 "delete" or "remove" or "supprimer" or "suppression" => deleted > 0,
-                "create" or "add" or "place" or "créer" or "création" or "ajouter" or "ajout" or "placer" or "placement"
-                    => created > 0 && deleted == 0,
                 "change" or "set" or "update" or "rename" or "move" or "modifier" or "définir" or "renommer" or "déplacer"
                     => modified > 0 && deleted == 0,
-                _ => false,
+                _ => creation && created > 0 && deleted == 0,
             };
             if (compatible)
             {
-                return text;
+                return (FormatOperation(text), creation);
             }
         }
 
-        return null;
+        return (null, false);
+    }
+
+    private string FormatOperation(string text)
+    {
+        // Only normalize a leading quantity of sheets. Never rewrite names or
+        // derive a business quantity from the host element totals.
+        var words = text.Split(' ', 4);
+        if (words.Length < 3 || (words[2].TrimEnd('.').ToLowerInvariant() is not ("feuilles" or "sheets") &&
+            !text.Contains(" lighting sheets", StringComparison.OrdinalIgnoreCase)))
+        {
+            return text;
+        }
+
+        words[1] = words[1].ToLowerInvariant() switch
+        {
+            "deux" or "two" => "2", "trois" or "three" => "3", "quatre" or "four" => "4",
+            "cinq" or "five" => "5", "six" => "6", "sept" or "seven" => "7",
+            "huit" or "eight" => "8", "neuf" or "nine" => "9", "dix" or "ten" => "10",
+            _ => words[1],
+        };
+        var title = string.Join(" ", words);
+        var placements = Rows.Where(row => row.Label.Equals("Placement", StringComparison.OrdinalIgnoreCase)).ToArray();
+        if (title.StartsWith("Créer ", StringComparison.OrdinalIgnoreCase) &&
+            !title.Contains("vue", StringComparison.OrdinalIgnoreCase) &&
+            placements.Length == 1 &&
+            placements[0].Value.TrimEnd('.') is "Une vue par feuille" or "Une vue par feuille, centrée sur la feuille")
+        {
+            var combined = title.TrimEnd('.') + " et placer leurs vues";
+            if (combined.Length <= 120)
+            {
+                return combined;
+            }
+        }
+
+        return title;
     }
 }
 

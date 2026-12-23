@@ -98,7 +98,7 @@ function showMeasuredGroups(parent, rows) {
       impactLine(parent, "p", "Mesuré dans l’aperçu", "impact-scope");
       labelled = true;
     }
-    const subject = group.length === 1 ? row.subject : row.category + " (×" + group.length + ")";
+    const subject = group.length === 1 ? row.subject : row.category;
     const heading = [subject, scope[row.field], row.property].filter(Boolean).join(" · ");
     if (row.field === "TagHead" || row.field === "Position") {
       const movement = row.movement && group.every(item => item.movement === row.movement);
@@ -119,9 +119,11 @@ function showOperation(parent, review, applied) {
     impactLine(heading, "bdi", review.proposedOperation);
   }
   if (review.deletedCount > 0) {
-    const label = applied ? "Suppressions à l’application" : "Suppressions dans l’aperçu";
-    impactLine(parent, "strong", label + " · " + review.deletedCount +
-      (review.deletedCount === 1 ? " élément Revit" : " éléments Revit"), "impact-alert");
+    const label = applied ? "Suppressions constatées à l’application." : "Suppressions détectées dans l’aperçu.";
+    const risk = review.proposedOperation
+      ? "Des éléments associés peuvent aussi être concernés."
+      : "Leur portée n’est pas établie. Vérifiez les détails.";
+    impactLine(parent, "strong", label + " " + risk, "impact-alert");
   }
   if (review.incomplete) {
     impactLine(parent, "strong", "Aperçu partiel · voir les limites dans les détails", "impact-alert");
@@ -154,7 +156,7 @@ function renderWriteImpact(parent, review, details, bullets, applied = false) {
   const rows = review.measuredRows || [];
   if (details) {
     impactLine(parent, "p", "Aperçu Revit · créations " + review.createdCount +
-      " · modifications " + review.modifiedCount + " · suppressions " + review.deletedCount);
+      " · notifications de modification " + review.modifiedCount + " · suppressions " + review.deletedCount);
     showImpactEvidence(parent, review);
     const notes = [...(review.technicalLines || []), ...(review.coverage || [])];
     if (notes.length) {
@@ -168,10 +170,8 @@ function renderWriteImpact(parent, review, details, bullets, applied = false) {
   for (const warning of review.warnings || []) {
     impactLine(parent, "p", "Avertissement du script · " + warning, "impact-alert");
   }
-  if (!review.proposedOperation && !review.deletedCount && review.createdCount && review.primaryLines?.length) {
-    impactLine(parent, "p", "Aperçu Revit · " + review.primaryLines[0]);
-  } else if (review.createdCount > 0) {
-    impactLine(parent, "p", "Créations dans l’aperçu Revit · " + review.createdCount, "impact-scope");
+  if (review.createdCount > 0 && !review.creationProposed) {
+    impactLine(parent, "p", "Créations détectées dans l’aperçu. Vérifiez les éléments concernés dans les détails.", "impact-alert");
   }
   showParameterProposal(parent, review.proposedRows || [], rows);
   showMeasuredGroups(parent, rows);

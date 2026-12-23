@@ -25,7 +25,7 @@ public sealed class WriteImpactCardTests
             """{"title":"Script claim","warnings":["Warning A"]}""", true, evidence: [delta, ElementEvidence.Unknown]);
         var (visible, all) = Render(surface, preview);
         foreach (var text in new[] { "Commentaires", "Avant", "Before C", "Après", "After C",
-                     "Créations dans l’aperçu Revit · 1", "Suppressions dans l’aperçu · 1", "Warning A", "Occurrence", preview.RollbackLine })
+                     "Créations détectées", "Suppressions détectées", "Warning A", "Occurrence", preview.RollbackLine })
         {
             Assert.Contains(text, visible);
         }
@@ -46,7 +46,7 @@ public sealed class WriteImpactCardTests
         Assert.Contains("profondeur", all);
         Assert.DoesNotContain("7 pi", visible);
         Assert.Contains("7 pi", all);
-        Assert.Contains("2 Objects modifiés", all);
+        Assert.Contains("Notifications de modification · Objects · 2", all);
         Assert.Contains("non vérifiés", all);
         Assert.Contains("Script claim", all);
     }
@@ -209,13 +209,14 @@ public sealed class WriteImpactCardTests
         var preview = GeneratedWritePreviewBuilder.Build(sheets, [], [],
             System.Text.Json.JsonSerializer.Serialize(new { title = create }), true);
         var card = Render(surface, preview, applied);
-        Assert.Contains("Proposition du script · non vérifiée " + create, card.Visible);
-        Assert.True(card.Visible.IndexOf(create, StringComparison.Ordinal) < card.Visible.IndexOf("75", StringComparison.Ordinal));
+        Assert.Contains("Proposition du script · non vérifiée Create 5 lighting sheets and place their views.", card.Visible);
+        Assert.DoesNotContain("75", card.Visible);
+        Assert.Contains(create, card.All);
         Assert.Contains("Aperçu partiel", card.Visible);
         Assert.Contains("8 sur 75 créations", card.All);
         Assert.Contains("Item 8", card.All);
         Assert.DoesNotContain("Item 9", card.All);
-        Assert.Contains("créations 75 · modifications 0 · suppressions 0", card.All);
+        Assert.Contains("créations 75 · notifications de modification 0 · suppressions 0", card.All);
         Assert.DoesNotContain(create, preview.Summary);
 
         // All IDs fit in the census. Deleted objects can no longer be resolved.
@@ -224,10 +225,11 @@ public sealed class WriteImpactCardTests
             """{"title":"Supprimer 95 feuilles.","warnings":["Check dependent views"]}""", true);
         var result = Render(surface, removal, applied);
         Assert.Contains("Proposition du script · non vérifiée Supprimer 95 feuilles.", result.Visible);
-        Assert.Contains("2234 éléments Revit", result.Visible);
+        Assert.DoesNotContain("2234", result.Visible);
+        Assert.Contains("éléments associés", result.Visible);
         Assert.Contains("Check dependent views", result.Visible);
         Assert.Contains("Aperçu partiel", result.Visible);
-        Assert.Contains("Catégorie inconnue pour 2234", result.All);
+        Assert.Contains("Suppressions de catégorie inconnue · 2234", result.All);
         Assert.Contains("2234 éléments supprimés", result.All);
         if (applied)
         {
@@ -239,17 +241,44 @@ public sealed class WriteImpactCardTests
     }
 
     [Theory]
+    [InlineData("Approval", false)]
+    [InlineData("Assistant", false)]
+    [InlineData("Approval", true)]
+    [InlineData("Assistant", true)]
+    public void Live_sheet_scope_uses_claimed_quantity_and_explicit_placement_only(string surface, bool applied)
+    {
+        var created = Enumerable.Repeat(new ObservedWriteObject { Category = "Fenêtres" }, 125).ToArray();
+        var preview = GeneratedWritePreviewBuilder.Build(created, [new()], [],
+            """{"title":"Créer cinq feuilles de test d’éclairage","details":{"Placement":"Une vue par feuille, centrée sur la feuille."}}""", true);
+        var card = Render(surface, preview, applied);
+        Assert.Contains("Créer 5 feuilles de test d’éclairage et placer leurs vues", card.Visible);
+        Assert.DoesNotContain("125", card.Visible);
+        Assert.Contains("Créations · Fenêtres · 125", card.All);
+        Assert.Contains("Aperçu partiel", card.Visible);
+        Assert.Contains("Notifications de modification · élément · 1", card.All);
+
+        var other = GeneratedWritePreviewBuilder.Build(created, [], [],
+            """{"title":"Créer cinq feuilles","details":{"Placement":"Une vue par feuille impossible"}}""", true);
+        Assert.Equal("Créer 5 feuilles", other.ProposedOperation);
+        var fallback = Render(surface, GeneratedWritePreviewBuilder.Build(created, [], [], null, true), applied);
+        Assert.DoesNotContain("125", fallback.Visible);
+        Assert.Contains("Créations détectées", fallback.Visible);
+    }
+
+    [Theory]
     [InlineData("Approval")]
     [InlineData("Assistant")]
     public void Placement_uses_bounded_top_level_claims_and_conflicts_fall_back_to_host_risk(string surface)
     {
-        var item = new ObservedWriteObject { Name = "Sample", Category = "Objects" };
+        var item = new ObservedWriteObject { Name = "Sample", Category = "Graphismes de la nomenclature" };
         foreach (var claim in new[] { "Place a view on E301.", "Add general notes and room schedules to E300." })
         {
             var preview = GeneratedWritePreviewBuilder.Build([item], [], [],
                 System.Text.Json.JsonSerializer.Serialize(new { title = "Operation", summary = claim }), true);
             var card = Render(surface, preview);
             Assert.Contains("Proposition du script · non vérifiée " + claim, card.Visible);
+            Assert.DoesNotContain("Créations", card.Visible);
+            Assert.Contains("Créations · Graphismes de la nomenclature · 1", card.All);
             Assert.DoesNotContain("Aperçu partiel", card.Visible);
             Assert.DoesNotContain(claim, string.Join("\n", preview.ToLines()));
         }
@@ -263,7 +292,9 @@ public sealed class WriteImpactCardTests
             {
                 var card = Render(surface, preview, applied);
                 Assert.DoesNotContain("Proposition du script", card.Visible);
-                Assert.Contains("2234 éléments Revit", card.Visible);
+                Assert.DoesNotContain("2234", card.Visible);
+                Assert.Contains(applied ? "Suppressions constatées" : "Suppressions détectées", card.Visible);
+                Assert.Contains("suppressions 2234", card.All);
                 Assert.Contains("Aperçu partiel", card.Visible);
                 Assert.Contains("Liste tronquée", card.All);
             }
