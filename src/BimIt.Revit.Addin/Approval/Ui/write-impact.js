@@ -120,10 +120,7 @@ function showOperation(parent, review, applied) {
   }
   if (review.deletedCount > 0) {
     const label = applied ? "Suppressions constatées à l’application." : "Suppressions détectées dans l’aperçu.";
-    const risk = review.proposedOperation
-      ? "Des éléments associés peuvent aussi être concernés."
-      : "Leur portée n’est pas établie. Vérifiez les détails.";
-    impactLine(parent, "strong", label + " " + risk, "impact-alert");
+    impactLine(parent, "strong", label + " " + (review.deletionScope || "Leur portée est inconnue."), "impact-alert");
   }
   if (review.incomplete) {
     impactLine(parent, "strong", "Aperçu partiel · voir les limites dans les détails", "impact-alert");

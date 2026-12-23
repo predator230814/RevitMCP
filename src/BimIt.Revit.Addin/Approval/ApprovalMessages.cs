@@ -293,6 +293,7 @@ internal static class ApprovalReviewJson
             ["createdCount"] = preview.CreatedCount,
             ["modifiedCount"] = preview.ModifiedCount,
             ["deletedCount"] = preview.DeletedCount,
+            ["deletionScope"] = preview.DeletionScope,
             ["proposedOperation"] = preview.ProposedOperation,
             ["creationProposed"] = preview.CreationProposed,
             ["incomplete"] = preview.Incomplete,

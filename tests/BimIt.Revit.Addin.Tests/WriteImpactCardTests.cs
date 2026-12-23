@@ -226,7 +226,9 @@ public sealed class WriteImpactCardTests
         var result = Render(surface, removal, applied);
         Assert.Contains("Proposition du script · non vérifiée Supprimer 95 feuilles.", result.Visible);
         Assert.DoesNotContain("2234", result.Visible);
-        Assert.Contains("éléments associés", result.Visible);
+        Assert.DoesNotContain("éléments associés", result.Visible);
+        Assert.Contains("portée exacte des suppressions est inconnue", result.Visible);
+        Assert.Contains(removal.ToLines(), line => line.StartsWith("Aperçu partiel · identification incomplète", StringComparison.Ordinal));
         Assert.Contains("Check dependent views", result.Visible);
         Assert.Contains("Aperçu partiel", result.Visible);
         Assert.Contains("Suppressions de catégorie inconnue · 2234", result.All);
@@ -297,6 +299,29 @@ public sealed class WriteImpactCardTests
                 Assert.Contains("suppressions 2234", card.All);
                 Assert.Contains("Aperçu partiel", card.Visible);
                 Assert.Contains("Liste tronquée", card.All);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("Approval")]
+    [InlineData("Assistant")]
+    public void Deletion_categories_are_preview_evidence_even_when_other_objects_are_unknown(string surface)
+    {
+        ObservedWriteObject[] deleted = [new() { Kind = ObservedWriteKind.View, Category = "Feuilles" },
+            new() { Kind = ObservedWriteKind.ViewTemplate }, new() { Category = "Murs" }];
+        foreach (var total in new[] { 3, 2234 })
+        {
+            var preview = GeneratedWritePreviewBuilder.Build([], [new() { Category = "Portes" }], deleted,
+                """{"title":"Supprimer 1 feuille"}""", true, totalDeleted: total);
+            Assert.Contains(preview.ToLines(), line => line.Contains("Feuilles, gabarit de vue, Murs", StringComparison.Ordinal));
+            foreach (var applied in new[] { false, true })
+            {
+                var card = Render(surface, preview, applied);
+                Assert.Contains("Catégories identifiées dans l’aperçu · Feuilles, gabarit de vue, Murs", card.Visible);
+                Assert.DoesNotContain("Portes", card.Visible);
+                Assert.DoesNotContain("2234", card.Visible);
+                Assert.Equal(total > 3, card.Visible.Contains("portée exacte", StringComparison.Ordinal));
             }
         }
     }

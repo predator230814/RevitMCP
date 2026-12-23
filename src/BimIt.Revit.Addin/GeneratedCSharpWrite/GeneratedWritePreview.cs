@@ -39,7 +39,7 @@ internal sealed class GeneratedWritePreview
     /// <summary>
     /// Technical groups for every observed created, modified, and
     /// deleted element. Shown under "Impact observé" in both approval UIs and included in the
-    /// MCP preview <c>lines</c> and the Assistant summary.
+    /// MCP preview <c>lines</c>. The Assistant projects qualitative signals separately.
     /// </summary>
     public required IReadOnlyList<string> ImpactLines { get; init; }
 
@@ -52,6 +52,7 @@ internal sealed class GeneratedWritePreview
     public int CreatedCount { get; init; }
     public int ModifiedCount { get; init; }
     public int DeletedCount { get; init; }
+    public string? DeletionScope { get; init; }
     public bool Incomplete { get; init; }
     public IReadOnlyList<string> DisplayLimits { get; init; } = [];
     public string? ProposedOperation { get; init; }
@@ -143,6 +144,16 @@ internal sealed class GeneratedWritePreview
     public IReadOnlyList<string> ToLines()
     {
         var lines = new List<string> { Title };
+        if (DeletionScope is not null)
+        {
+            lines.Add("Suppressions détectées dans l’aperçu. " + DeletionScope);
+        }
+        if (Incomplete)
+        {
+            lines.Add(DisplayLimits.Count > 0
+                ? "Aperçu partiel · identification incomplète des éléments."
+                : "Aperçu partiel · certains effets restent indéterminés.");
+        }
         lines.AddRange(PrimaryLines);
         lines.AddRange(Coverage);
         foreach (var warning in Warnings)
@@ -315,6 +326,7 @@ internal static class GeneratedWritePreviewBuilder
             CreatedCount = totalCreated ?? created.Count,
             ModifiedCount = modifiedCount,
             DeletedCount = totalDeleted ?? deleted.Count,
+            DeletionScope = DescribeDeletions(deleted, totalDeleted ?? deleted.Count, unidentified),
             ProposedOperation = operation.Text,
             CreationProposed = operation.Creation,
             DisplayLimits = limits,
@@ -397,6 +409,26 @@ internal static class GeneratedWritePreviewBuilder
         }
 
         return char.ToUpper(text[0], CultureInfo.GetCultureInfo("fr-FR")) + text[1..];
+    }
+
+    private static string? DescribeDeletions(IReadOnlyList<ObservedWriteObject> deleted, int total, int unidentified)
+    {
+        if (total == 0) return null;
+
+        // A sheet or schedule is also a Revit View. Prefer its observed category.
+        // Neither a proposal nor a modification notification identifies a deletion.
+        var categories = deleted.Select(item =>
+                item.Kind is ObservedWriteKind.Element or ObservedWriteKind.View && !string.IsNullOrWhiteSpace(item.Category)
+                    ? item.Category.Trim() : Singular(item))
+            .Where(label => label != "élément")
+            .Distinct(StringComparer.OrdinalIgnoreCase).Take(4).ToArray();
+        var scope = categories.Length == 0 ? "" :
+            "Catégories identifiées dans l’aperçu · " + string.Join(", ", categories.Take(3)) + (categories.Length > 3 ? "…" : ".");
+        if (unidentified > 0 || total > deleted.Count || categories.Length == 0)
+        {
+            scope += " La portée exacte des suppressions est inconnue.";
+        }
+        return scope.Trim();
     }
 
     private static void CollectTargets(IReadOnlyList<ObservedWriteObject> items, List<string> targets)
