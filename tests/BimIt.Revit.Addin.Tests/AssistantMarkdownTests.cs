@@ -53,10 +53,27 @@ public sealed class AssistantMarkdownTests
             - Nouvelle construction
             """);
 
-        Assert.Contains("<div class=\"table-scroll\"><table><thead><tr><th>Name</th><th>Elevation (m)</th><th>Elevation (ft)</th></tr></thead><tbody><tr><td>NIVEAU 1</td><td>12.930</td><td>42.421</td></tr><tr><td>NIVEAU 2</td><td>16.880</td><td>55.381</td></tr></tbody></table></div>", html, StringComparison.Ordinal);
+        Assert.Contains("<thead><tr><th scope=\"col\">Name</th><th scope=\"col\">Elevation (m)</th><th scope=\"col\">Elevation (ft)</th></tr></thead>", html);
+        Assert.Contains("<tbody><tr><td>NIVEAU 1</td><td>12.930</td><td>42.421</td></tr><tr><td>NIVEAU 2</td><td>16.880</td><td>55.381</td></tr></tbody>", html);
         Assert.Contains("<strong>Levels:</strong>", html, StringComparison.Ordinal);
         Assert.Contains("<li>Existante</li>", html, StringComparison.Ordinal);
         Assert.DoesNotContain("| --- |", html, StringComparison.Ordinal);
+        AssertOnlyAllowedTags(html);
+    }
+
+    [Fact]
+    public void Table_headers_alignment_escaped_pipes_and_untrusted_cells_stay_in_the_closed_tag_set()
+    {
+        var html = Render("""
+            Sheet | **Schedule** | Quantity
+            :--- | :---: | ---:
+            E300 | Notes \| Rooms | 2
+            E301 | `</td>` <button onclick="bad">Copy</button>
+            """);
+        Assert.Contains("<th scope=\"col\" class=\"align-center\"><strong>Schedule</strong></th>", html);
+        Assert.Contains("<td class=\"align-center\">Notes | Rooms</td><td class=\"align-right\">2</td>", html);
+        Assert.Contains("<code>&lt;/td&gt;</code> &lt;button onclick=&quot;bad&quot;&gt;Copy&lt;/button&gt;", html);
+        Assert.Contains("<td class=\"align-right\"></td>", html);
         AssertOnlyAllowedTags(html);
     }
 
@@ -179,7 +196,12 @@ public sealed class AssistantMarkdownTests
             var attributes = match.Groups[2].Value;
             if (string.Equals(tag, "div", StringComparison.OrdinalIgnoreCase))
             {
-                Assert.Equal(" class=\"table-scroll\"", attributes, StringComparer.Ordinal);
+                Assert.Equal(" class=\"table-scroll\" role=\"region\" aria-label=\"Response table\" tabindex=\"0\"", attributes);
+            }
+            else if (tag is "th" or "td")
+            {
+                var scope = tag == "th" ? " scope=\"col\"" : "";
+                Assert.Contains(attributes, new[] { scope, scope + " class=\"align-right\"", scope + " class=\"align-center\"" });
             }
             else
             {
