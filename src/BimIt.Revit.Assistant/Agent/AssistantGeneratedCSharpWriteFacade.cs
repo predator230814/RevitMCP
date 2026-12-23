@@ -381,8 +381,8 @@ internal sealed class AssistantGeneratedCSharpWriteFacade
             ["status"] = status,
             ["approval_required"] = approvalRequired,
             ["presentation"] = presentationName,
-            ["summary"] = string.Join("\n", presentation is null or "Started" or "AlreadyActive" or "Delivered"
-                ? ConversationLines(lines) : lines),
+            ["summary"] = string.Join("\n", presentation is null or "Started" or "AlreadyActive" or "Delivered" or "Requested"
+                ? ConversationLines(node, lines) : lines),
         };
         var intent = Text(node["intent_ref"]);
         if (!string.IsNullOrWhiteSpace(intent))
@@ -397,12 +397,75 @@ internal sealed class AssistantGeneratedCSharpWriteFacade
         };
     }
 
-    // Only the model-facing copy is shortened. Preserve unknown formats, unmeasured
-    // previews and structural changes in full. Never decide approval from these labels.
-    private static IEnumerable<string> ConversationLines(string[] lines)
+    // Only shorten the model-facing copy. Host totals, never a script label,
+    // determine whether to warn about destructive activity.
+    private static IEnumerable<string> ConversationLines(JsonObject preview, string[] lines)
     {
         const string raw = "Impact observé · notifications Revit, effets non confirmés";
         var start = Array.IndexOf(lines, raw);
+        if (start > 0 && lines[0] == "Modification proposée" &&
+            preview["added_count"] is JsonValue added && added.TryGetValue<int>(out var creations) && creations >= 0 &&
+            preview["modified_count"] is JsonValue modified && modified.TryGetValue<int>(out var changes) && changes >= 0 &&
+            preview["deleted_count"] is JsonValue deleted && deleted.TryGetValue<int>(out var deletions) && deletions >= 0)
+        {
+            var summary = new List<string> { lines[0] };
+            if (deletions > 0)
+            {
+                summary.Add("Risque de suppression confirmé par l’aperçu Revit. Des éléments associés peuvent aussi être concernés. " +
+                    "La portée exacte des suppressions reste à vérifier.");
+            }
+
+            if (creations > 0)
+            {
+                summary.Add("Créations observées dans l’aperçu Revit.");
+            }
+
+            var measured = false;
+            var uncertain = false;
+            var proposal = false;
+            foreach (var line in lines[1..start])
+            {
+                proposal |= line == "Détails proposés par le script · non vérifiés";
+                if (proposal || line.StartsWith("Avertissement du script · ", StringComparison.Ordinal))
+                {
+                    if (!line.StartsWith("Type conservé: ", StringComparison.Ordinal) &&
+                        !line.StartsWith("Type (nom conservé): ", StringComparison.Ordinal))
+                    {
+                        summary.Add(line);
+                    }
+                }
+                else if (line.StartsWith("Mesuré · ", StringComparison.Ordinal))
+                {
+                    measured = true;
+                    var sample = line.LastIndexOf(" (×", StringComparison.Ordinal);
+                    summary.Add(sample < 0 ? line : line[..sample]);
+                }
+                else if (line.StartsWith("Impact indéterminé", StringComparison.Ordinal) ||
+                    line.StartsWith("Comparaison incomplète", StringComparison.Ordinal) ||
+                    line.StartsWith("Liste tronquée", StringComparison.Ordinal))
+                {
+                    uncertain = true;
+                }
+            }
+
+            if (uncertain)
+            {
+                summary.Add("Aperçu partiel. Certains effets restent indéterminés.");
+            }
+
+            if (!measured && changes > 0)
+            {
+                summary.Add("Notifications Revit sans modification de propriété confirmée.");
+            }
+            else if (creations == 0 && changes == 0 && deletions == 0)
+            {
+                summary.Add("Aucun changement observé dans l’aperçu Revit.");
+            }
+
+            return summary;
+        }
+
+        // Older hosts without structured totals: keep structural effects in full.
         if (start < 1 || start + 1 >= lines.Length ||
             !lines[0].Equals("Modification proposée", StringComparison.Ordinal) ||
             !lines[1].StartsWith("Mesuré · ", StringComparison.Ordinal) ||

@@ -112,6 +112,49 @@ public sealed class AssistantGeneratedCSharpWriteFacadeTests
     }
 
     [Fact]
+    public void Structural_preview_keeps_risks_separate_from_untrusted_claims_and_technical_counts()
+    {
+        var node = new JsonObject
+        {
+            ["presentation_status"] = "Requested", ["added_count"] = 125,
+            ["modified_count"] = 1097, ["deleted_count"] = 2234,
+            ["lines"] = new JsonArray("Modification proposée", "Mesuré · Lampes · Commentaires",
+                "Impact indéterminé · signal Revit « Modifier 322 vues »", "Créer 125 éléments", "Supprimer 2234 éléments",
+                "Avertissement du script · Vérifier les dépendances", "Détails proposés par le script · non vérifiés",
+                "Opération: Créer 5 feuilles", "Placement: Une vue par feuille",
+                "Impact observé · notifications Revit, effets non confirmés",
+                "Notifications Revit · créations 125, modifications 1097, suppressions 2234",
+                "322 vues modifiées", "2234 éléments supprimés", "Élément: Nom technique"),
+        };
+        var input = new Dictionary<string, object?> { ["result"] = node };
+        string Summary() => Assert.IsType<JsonObject>(
+            AssistantGeneratedCSharpWriteFacade.ProjectPreviewForAssistant(input)["result"])["summary"]!.GetValue<string>();
+        var before = node.ToJsonString();
+        var summary = Summary();
+        Assert.Equal(before, node.ToJsonString());
+        foreach (var text in new[] { "suppression", "Créations observées", "Commentaires", "Aperçu partiel",
+                     "Vérifier les dépendances", "non vérifiés", "Créer 5 feuilles", "Une vue par feuille" })
+        {
+            Assert.Contains(text, summary);
+        }
+        foreach (var text in new[] { "125", "322", "1097", "2234", "vues modifiées", "Nom technique" })
+        {
+            Assert.DoesNotContain(text, summary);
+        }
+
+        node["presentation_status"] = "Delivered";
+        node["lines"] = new JsonArray("Modification proposée", "Impact observé · notifications Revit, effets non confirmés",
+            "2234 éléments supprimés");
+        Assert.Contains("suppression", Summary());
+        node["added_count"] = 0;
+        node["deleted_count"] = 0;
+        node["lines"] = new JsonArray("Modification proposée", "Impact observé · notifications Revit, effets non confirmés",
+            "Notifications de modification · vues · 1097");
+        Assert.Contains("sans modification de propriété confirmée", Summary());
+        Assert.DoesNotContain("1097", Summary());
+    }
+
+    [Fact]
     public void Delivered_preview_keeps_proposal_and_warnings_but_leaves_sampling_in_the_card()
     {
         var lines = new JsonArray("Modification proposée", "Mesuré · Tags · Texte de l’étiquette (×8)",
