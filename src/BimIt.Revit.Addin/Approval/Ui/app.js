@@ -10,10 +10,11 @@
   var buttons = [approve, reject, cancel];
   var sessionRef = "";
   var pending = false;
+  var noAction = false;
 
   function setEnabled(enabled) {
     for (var index = 0; index < buttons.length; index++) {
-      buttons[index].disabled = !enabled;
+      buttons[index].disabled = !enabled || (noAction && buttons[index] === approve);
     }
   }
 
@@ -54,6 +55,7 @@
   }
 
   function renderReview(message) {
+    noAction = message.reviewKind === "csharp_write" && message.noAction === true;
     sessionRef = typeof message.sessionRef === "string" ? message.sessionRef : "";
     pending = false;
     items.textContent = "";
@@ -106,7 +108,7 @@
     var article = document.createElement("article");
     if (!message.proposedOperation) {
       var heading = document.createElement("h2");
-      heading.textContent = message.title || "Modification proposée";
+      heading.textContent = noAction ? "Aucune modification à approuver" : message.title || "Modification proposée";
       article.appendChild(heading);
     }
     renderWriteImpact(article, message, false, addBulletLines);
@@ -313,6 +315,7 @@
   }
 
   function send(type) {
+    if (noAction && type === "approveCurrent") return;
     if (!sessionRef || pending || !window.chrome || !window.chrome.webview) {
       return;
     }

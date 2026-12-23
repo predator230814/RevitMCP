@@ -1247,6 +1247,13 @@ code.path {
   border-color: var(--accent);
 }
 
+#approval-approve:disabled {
+  background: var(--chip);
+  color: var(--muted);
+  border-color: transparent;
+  cursor: not-allowed;
+}
+
 .badge {
   font-size: 10px;
   letter-spacing: 0.06em;

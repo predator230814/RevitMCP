@@ -40,6 +40,14 @@
   white-space: pre-wrap;
   font-weight: 600;
 }
+.impact-note {
+  display: block;
+  margin-block: 6px;
+  padding: 6px 9px;
+  font-size: 13px;
+  background: color-mix(in srgb, currentColor 6%, transparent);
+  border-left: 3px solid var(--muted, #777);
+}
 .impact-alert {
   display: block;
   margin-block: 6px;

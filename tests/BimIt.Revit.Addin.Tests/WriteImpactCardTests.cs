@@ -94,7 +94,7 @@ public sealed class WriteImpactCardTests
 
         if (applied)
         {
-            Assert.Contains("non revérifiées", visible);
+            Assert.Contains("non revérifiées", all);
             Assert.DoesNotContain(preview.RollbackLine, all);
         }
     }
@@ -227,7 +227,7 @@ public sealed class WriteImpactCardTests
         Assert.Contains("Proposition du script · non vérifiée Supprimer 95 feuilles.", result.Visible);
         Assert.DoesNotContain("2234", result.Visible);
         Assert.DoesNotContain("éléments associés", result.Visible);
-        Assert.Contains("portée exacte des suppressions est inconnue", result.Visible);
+        Assert.Contains(applied ? "portée exacte des suppressions est inconnue" : "Portée des suppressions à confirmer", result.Visible);
         Assert.Contains(removal.ToLines(), line => line.StartsWith("Aperçu partiel · identification incomplète", StringComparison.Ordinal));
         Assert.Contains("Check dependent views", result.Visible);
         Assert.Contains("Aperçu partiel", result.Visible);
@@ -236,7 +236,7 @@ public sealed class WriteImpactCardTests
         if (applied)
         {
             Assert.Contains("Décompte vérifié · créations 0 · suppressions 2234", result.All);
-            Assert.Contains("Résultat fonctionnel non vérifié", result.Visible);
+            Assert.Contains("Résultat fonctionnel non vérifié", result.All);
             Assert.Contains("Détails proposés par le script · non vérifiés", result.All);
             Assert.DoesNotContain(removal.RollbackLine, result.All);
         }
@@ -326,6 +326,55 @@ public sealed class WriteImpactCardTests
         }
     }
 
+    [Theory]
+    [InlineData("Approval")]
+    [InlineData("Assistant")]
+    public void Live_comments_result_shows_one_historical_pair_without_duplicate_claims(string surface)
+    {
+        const string proposal = """
+            {"title":"Modifier le paramètre Commentaires du luminaire sélectionné","details":{
+            "Élément ciblé":"L10C","Paramètre":"Commentaires d'instance (intégré)","Valeur proposée":"BIM-IT-166-TEST-05"}}
+            """;
+        var delta = new ElementEvidence(EvidenceState.Measured, false, [
+            new(ImpactField.Comments, new ImpactValue.Text(null), new ImpactValue.Text("BIM-IT-166-TEST-05"))]);
+        GeneratedWritePreview Build(string json) => GeneratedWritePreviewBuilder.Build([],
+            [new() { Category = "Luminaires", Name = "L10C" }, new()], [], json, true,
+            evidence: [delta, ElementEvidence.Unknown]);
+        var preview = Build(proposal);
+        var card = Render(surface, preview);
+        Assert.Equal(1, card.Visible.Split("Proposition du script").Length - 1);
+        Assert.Contains("Aperçu partiel", card.Visible);
+        var result = Render(surface, preview, true);
+        Assert.Contains("Luminaire « L10C » · Commentaires Avant Sans valeur Après « BIM-IT-166-TEST-05 »", result.Visible);
+        Assert.Contains("Valeurs mesurées dans l’aperçu.", result.Visible);
+        Assert.DoesNotContain("Proposition du script", result.Visible);
+        Assert.DoesNotContain("non vérifié", result.Visible);
+        Assert.DoesNotContain("Aperçu partiel", result.Visible);
+        Assert.Contains("Aperçu partiel", result.All);
+        Assert.Contains("non revérifiées", result.All);
+        Assert.Contains("Valeur proposée", result.All);
+        var conflict = Build(proposal.Replace("L10C", "Autre", StringComparison.Ordinal));
+        Assert.Contains("Autre", Render(surface, conflict, true).Visible);
+    }
+
+    [Theory]
+    [InlineData("Approval")]
+    [InlineData("Assistant")]
+    public void No_action_disables_approval_but_unknown_modification_is_not_a_no_op(string surface)
+    {
+        var empty = GeneratedWritePreviewBuilder.Build([], [], [], null, true);
+        var failed = GeneratedWritePreviewBuilder.Build([], [new()], [],
+            """{"summary":"Aucun placement proposé.","warnings":["Espace insuffisant"]}""", true);
+        Assert.True(empty.NoAction);
+        Assert.True(failed.NoAction);
+        Assert.Contains("Aucune modification à approuver.", empty.ToLines());
+        var emptyCard = Render(surface, empty);
+        Assert.Contains("Aucun élément créé, modifié ou supprimé", emptyCard.Visible);
+        Assert.Contains("Espace insuffisant", Render(surface, failed).Visible);
+        Assert.False(GeneratedWritePreviewBuilder.Build([], [new()], [], null, true).NoAction);
+        Assert.False(GeneratedWritePreviewBuilder.Build([], [], [new()], null, true).NoAction);
+    }
+
     private static (string Visible, string All) Render(string surface, GeneratedWritePreview preview, bool applied = false)
     {
         var engine = new Engine(options => options.MaxStatements(100_000));
@@ -377,6 +426,7 @@ public sealed class WriteImpactCardTests
         {
             engine.Execute(app);
             engine.Execute("receive({data});");
+            if (!applied) Assert.Equal(preview.NoAction, engine.Evaluate("cache.approve.disabled").AsBoolean());
         }
         else if (applied)
         {
@@ -388,9 +438,19 @@ public sealed class WriteImpactCardTests
         }
         else
         {
-            engine.Execute(app[app.IndexOf("function fillCSharpPreview(", StringComparison.Ordinal)..
+            engine.Execute(app[app.IndexOf("function renderApproval(", StringComparison.Ordinal)..
                 app.IndexOf("function formatApprovalValue(", StringComparison.Ordinal)]);
-            engine.Execute("fillCSharpPreview(main, data); main.appendChild(document.getElementById('approval-details-toggle')); const extra = node('details'); fillApprovalDetails(extra, data); main.appendChild(extra);");
+            engine.Execute("""
+                let approvalExpanded, approvalSession;
+                function escapeHtml(text) { return text; }
+                cache.approval = {};
+                cache['approval-preview'] = main;
+                const extra = cache['approval-details'] = node('details');
+                renderApproval(data);
+                main.appendChild(document.getElementById('approval-details-toggle'));
+                main.appendChild(extra);
+                """);
+            Assert.Equal(preview.NoAction, engine.Evaluate("cache['approval-approve'].disabled").AsBoolean());
         }
 
         var visible = engine.Evaluate("content(main, 0)").AsString();

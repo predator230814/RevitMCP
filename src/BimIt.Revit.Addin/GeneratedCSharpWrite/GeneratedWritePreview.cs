@@ -53,6 +53,8 @@ internal sealed class GeneratedWritePreview
     public int ModifiedCount { get; init; }
     public int DeletedCount { get; init; }
     public string? DeletionScope { get; init; }
+    public bool UnidentifiedDeletionsOnly { get; init; }
+    public bool NoAction { get; init; }
     public bool Incomplete { get; init; }
     public IReadOnlyList<string> DisplayLimits { get; init; } = [];
     public string? ProposedOperation { get; init; }
@@ -144,6 +146,7 @@ internal sealed class GeneratedWritePreview
     public IReadOnlyList<string> ToLines()
     {
         var lines = new List<string> { Title };
+        if (NoAction) lines.Add("Aucune modification à approuver.");
         if (DeletionScope is not null)
         {
             lines.Add("Suppressions détectées dans l’aperçu. " + DeletionScope);
@@ -327,6 +330,12 @@ internal static class GeneratedWritePreviewBuilder
             ModifiedCount = modifiedCount,
             DeletedCount = totalDeleted ?? deleted.Count,
             DeletionScope = DescribeDeletions(deleted, totalDeleted ?? deleted.Count, unidentified),
+            UnidentifiedDeletionsOnly = unidentified > 0 && unidentified == deleted.Count && (totalCreated ?? created.Count) == 0,
+            // Modification notifications alone do not establish a no-op. A failed
+            // placement may create and remove a temporary viewport during preview.
+            NoAction = (totalCreated ?? created.Count) == 0 && (totalDeleted ?? deleted.Count) == 0 &&
+                presentation.Rows.Count == 0 && (modifiedCount == 0 ||
+                    proposal.Summary is "Aucun placement proposé." or "No placement proposed."),
             ProposedOperation = operation.Text,
             CreationProposed = operation.Creation,
             DisplayLimits = limits,

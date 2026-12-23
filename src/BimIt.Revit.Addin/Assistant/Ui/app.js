@@ -342,11 +342,12 @@ function renderApproval(approval) {
   const context = approvalContext(approval);
   node.hidden = false;
   const previewSlot = approval.reviewKind === "csharp_write" ? `<div id="approval-preview" class="approval-preview"></div>` : "";
-  const guidance = approval.reviewKind === "csharp_write"
+  const noAction = approval.reviewKind === "csharp_write" && approval.noAction === true;
+  const guidance = noAction ? "Fermez cet aperçu avec Reject ou Cancel." : approval.reviewKind === "csharp_write"
     ? "Approve this exact preview. BIM-IT will apply it immediately."
     : "Approve this exact preview. Changes are applied only through the existing controlled apply path.";
-  const heading = previewSlot && approval.proposedOperation ? "" : `<p class="approval-summary">${escapeHtml(summary)}</p>`;
-  node.innerHTML = `<p class="approval-kicker">Trusted Revit preview</p><h2>Approval required</h2>${heading}${context ? `<p class="sub">${escapeHtml(context)}</p>` : ""}${previewSlot}<p class="sub">${guidance}</p><button id="approval-details-toggle" type="button">View details</button><div id="approval-details" class="approval-details"${approvalExpanded ? "" : " hidden"}></div><div class="approval-actions"><button id="approval-cancel" type="button">Cancel</button><button id="approval-reject" type="button">Reject</button><button id="approval-approve" type="button">Approve</button></div>`;
+  const heading = noAction || (previewSlot && approval.proposedOperation) ? "" : `<p class="approval-summary">${escapeHtml(summary)}</p>`;
+  node.innerHTML = `<p class="approval-kicker">Trusted Revit preview</p><h2>${noAction ? "Aucune modification à approuver" : "Approval required"}</h2>${heading}${context ? `<p class="sub">${escapeHtml(context)}</p>` : ""}${previewSlot}<p class="sub">${guidance}</p><button id="approval-details-toggle" type="button">View details</button><div id="approval-details" class="approval-details"${approvalExpanded ? "" : " hidden"}></div><div class="approval-actions"><button id="approval-cancel" type="button">Cancel</button><button id="approval-reject" type="button">Reject</button><button id="approval-approve" type="button">Approve</button></div>`;
   const details = document.getElementById("approval-details");
   const preview = document.getElementById("approval-preview");
   if (preview) {
@@ -360,7 +361,10 @@ function renderApproval(approval) {
   const sessionRef = approval.sessionRef;
   document.getElementById("approval-cancel").addEventListener("click", () => post({ type: "dismissCurrent", sessionRef }));
   document.getElementById("approval-reject").addEventListener("click", () => post({ type: "rejectCurrent", sessionRef }));
-  document.getElementById("approval-approve").addEventListener("click", () => {
+  const approveButton = document.getElementById("approval-approve");
+  approveButton.disabled = noAction;
+  approveButton.addEventListener("click", () => {
+    if (noAction) return;
     setApprovalActionsEnabled(false);
     post({ type: "approveCurrent", sessionRef });
   });

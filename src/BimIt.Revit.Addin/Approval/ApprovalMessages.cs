@@ -294,6 +294,8 @@ internal static class ApprovalReviewJson
             ["modifiedCount"] = preview.ModifiedCount,
             ["deletedCount"] = preview.DeletedCount,
             ["deletionScope"] = preview.DeletionScope,
+            ["unidentifiedDeletionsOnly"] = preview.UnidentifiedDeletionsOnly,
+            ["noAction"] = preview.NoAction,
             ["proposedOperation"] = preview.ProposedOperation,
             ["creationProposed"] = preview.CreationProposed,
             ["incomplete"] = preview.Incomplete,
