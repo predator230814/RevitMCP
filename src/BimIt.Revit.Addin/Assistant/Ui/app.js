@@ -10,6 +10,9 @@ const selectableProviderId = "github-copilot";
 // the strings the page fills from runtime state. A future fr-CA catalog can
 // replace both. This slice does not translate them.
 const assistantCopy = {
+  copyResponse: "Copy response as Markdown",
+  copied: "Copied",
+  copyFailed: "Copy failed",
   providerState: {
     not_configured: "Not configured",
     starting: "Starting",
@@ -138,7 +141,41 @@ function transcriptRow(message, turn, diagnostic) {
     ? `<p class="plain">${escapeHtml(message.body || "")}</p>`
     : `<div class="rich">${renderAssistantMarkdown(message.body || "")}</div>`;
   const activity = diagnostic ? activityHistory(message, turn) : skillSummary(message);
-  return `<li class="msg ${role}"><h3>${escapeHtml(message.title || "")}</h3>${body}${used}${activity}</li>`;
+  const copy = message.role === "assistant" && typeof message.body === "string" && message.body.trim()
+    ? `<div class="copy-response">
+         <button type="button" class="icon-button" data-copy-turn="${turn}" aria-label="${assistantCopy.copyResponse}" title="${assistantCopy.copyResponse}">
+           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+             <rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v10a1 1 0 0 0 1 1h1"/>
+           </svg>
+         </button>
+         <span role="status"></span>
+       </div>` : "";
+  return `<li class="msg ${role}"><h3>${escapeHtml(message.title || "")}</h3>${body}${copy}${used}${activity}</li>`;
+}
+
+function bindResponseCopies(messages) {
+  for (const button of timeline.querySelectorAll("button[data-copy-turn]")) {
+    // Capture only the original Markdown for this snapshot, never rendered or diagnostic text.
+    const body = messages[button.dataset.copyTurn].body;
+    const status = button.nextElementSibling;
+    let reset;
+    let pending = false;
+    button.addEventListener("click", async event => {
+      if (!event.isTrusted || pending) return;
+      pending = true;
+      window.clearTimeout(reset);
+      status.textContent = "";
+      try {
+        await navigator.clipboard.writeText(body);
+        status.textContent = assistantCopy.copied;
+      } catch {
+        status.textContent = assistantCopy.copyFailed;
+      } finally {
+        pending = false;
+        reset = window.setTimeout(() => { status.textContent = ""; }, 2500);
+      }
+    });
+  }
 }
 
 function activityCard(activities, turn, diagnostic) {
@@ -236,6 +273,7 @@ function render(snapshot) {
   document.getElementById("diagnostics").setAttribute("aria-pressed", String(diagnostic));
   const expanded = expandedActivities(timeline, snapshot.conversationId, diagnostic);
   timeline.innerHTML = messages.map((message, turn) => transcriptRow(message, turn, diagnostic)).join("");
+  bindResponseCopies(messages);
   const errors = document.getElementById("connection-errors");
   errors.textContent = [status.error, status.providerError].filter(Boolean).join(" · ");
   errors.hidden = !errors.textContent;

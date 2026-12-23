@@ -368,6 +368,22 @@ main {
 }
 
 .msg.assistant { margin-right: 10%; }
+.copy-response {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0 -4px -4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.copy-response .icon-button {
+  width: 30px;
+  height: 30px;
+  background: transparent;
+  border-color: transparent;
+}
+.copy-response .icon-button:hover { background: var(--chip); color: var(--ink); }
+.copy-response svg { width: 17px; height: 17px; }
 
 .msg.error { border-color: var(--error); }
 .msg h3 {

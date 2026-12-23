@@ -310,6 +310,53 @@ public sealed class AssistantMarkdownTests
         Assert.Contains("unavailable", engine.Evaluate("pane.innerHTML").AsString());
     }
 
+    [Fact]
+    public void Only_completed_assistant_bodies_get_copy_controls_and_copy_the_original_markdown()
+    {
+        var engine = Page();
+        engine.Execute("""
+            const markdown = "# E301\r\n\r\n| View | Notes |\r\n| --- | --- |\r\n| **Lights** | `A` |\r\n\r\n<button>unsafe</button>";
+            const messages = [{role:"user",body:"User"}, {role:"assistant",title:"Title",body:markdown,
+              used:"Hidden tools",activities:[{label:"Metadata",state:"completed"}]}];
+            const feedback = {};
+            let click, reset;
+            const control = {dataset:{copyTurn:"1"}, nextElementSibling:feedback,
+              addEventListener(name, handler) { if (name === "click") click = handler; }};
+            timeline.querySelectorAll = selector => selector === "button[data-copy-turn]" ? [control] : [];
+            const writes = [];
+            const navigator = {clipboard:{writeText(value) { writes.push(value); return Promise.resolve(); }}};
+            window.setTimeout = fn => { reset = fn; };
+            window.clearTimeout = () => {};
+            bindResponseCopies(messages);
+            click({isTrusted:false});
+            """);
+        Assert.True(engine.Evaluate("writes.length === 0").AsBoolean());
+        foreach (var expression in new[] { "messages[0]", "{role:'error',body:'Error'}", "{role:'assistant',body:' '}", "{body:'Other'}" })
+        {
+            Assert.DoesNotContain("data-copy-turn", engine.Evaluate($"transcriptRow({expression},0)").AsString());
+        }
+
+        Assert.DoesNotContain("data-copy-turn", engine.Evaluate("activityCard([],2,false)").AsString());
+        foreach (var mode in new[] { "false", "true" })
+        {
+            var html = engine.Evaluate($"transcriptRow(messages[1],1,{mode})").AsString();
+            Assert.Contains("data-copy-turn=\"1\"", html);
+            Assert.Contains("aria-label=\"Copy response as Markdown\"", html);
+            Assert.Contains("role=\"status\"", html);
+            Assert.Contains("&lt;button&gt;unsafe", html);
+        }
+
+        engine.Execute("click({isTrusted:true})");
+        Assert.True(engine.Evaluate("writes.length === 1 && writes[0] === markdown").AsBoolean());
+        Assert.Equal("Copied", engine.Evaluate("feedback.textContent").AsString());
+        engine.Execute("reset()");
+        Assert.Equal("", engine.Evaluate("feedback.textContent").AsString());
+        engine.Execute("navigator.clipboard.writeText = () => Promise.reject(Error('private reason')); click({isTrusted:true})");
+        Assert.Equal("Copy failed", engine.Evaluate("feedback.textContent").AsString());
+        engine.Execute("reset(); delete navigator.clipboard; click({isTrusted:true})");
+        Assert.Equal("Copy failed", engine.Evaluate("feedback.textContent").AsString());
+    }
+
     private static Engine Page()
     {
         var engine = new Engine();
