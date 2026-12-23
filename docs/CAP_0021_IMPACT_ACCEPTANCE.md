@@ -33,6 +33,33 @@ Also exercise a batch above 32 modified IDs, a long text value, an unsupported o
 
 ## Electrical documentation and Assistant UX
 
+### Live record — 2026-12-23, tests 1–8
+
+Partial acceptance on a disposable project in Revit 2026.5 (`26.5.10.38`), .NET 10.0.16. Loaded revision `819d40af71609eb88919fa012c8a50229c8e367c`, both UI bundles `2026-12-23.1`. The loaded paths, process ancestry and 29 SHA-256 entries matched the isolated build. The later column separators in `9e9fa62` passed Edge layout checks and still need live confirmation.
+
+| Loaded assembly | SHA-256 |
+|---|---|
+| Addin | `419ED2760D04DC04CE954073703FF8F4E9579404729CDAB6206CA99139BBE94B` |
+| Assistant | `88246A2F309D87C10D9DEB2214F6EF236DABAEC061BBBEAA4F88EEB76BFFEC6A` |
+| Server | `9BC81FAE9735862B6828EDABADDEAD6C2028D2E68A57CA85381EEE66B2122537` |
+
+| Test | Observations and independent checks |
+|---|---|
+| 1–3 • Startup, copy and tables | Mouse and Tab/Enter copies preserved Markdown in Notepad. Keyboard feedback appeared. No diagnostic metadata appeared. Synthetic table captures show numeric alignment, wrapping and a local scrollbar in the narrow pane. Keyboard scrolling and clipboard denial remain unconfirmed in Revit. |
+| 4 • Create 5 sheets with views | The card led with 5 sheets and showed partial coverage. Revit reported 125 creations, 1 modification notification and 0 deletions. After rejection, 95 sheets remained and none of the 5 test numbers existed. |
+| 5 • Delete 95 sheets | The collapsed card exposed 2,234 deletions and partial coverage. Categories of deleted objects were unavailable. The 1,097 modification notifications included 322 views. These counts cannot establish which views would survive. Rejected. All 95 sheets counted again. |
+| 6 • Place a view | 1 creation, 8 modification notifications, 0 deletions. Original sheet, view and viewport references matched after rejection. |
+| 7 • Place a schedule | General notes were already placed. Tested one additional existing room schedule. 1 creation, 2 modification notifications, 0 deletions. After rejection the original sheet references matched and the existing placement on the other sheet remained. |
+| 8 • Instance Comments | One measured change, 4 notifications, 0 creations and 0 deletions. One local approval. The result separated historical values from count verification. Independent readback of the original instance and parameter confirmed the synthetic value. One native Undo restored the original absent value (`has_value=false`). |
+
+Tests 4–7 used the inline card. Each rejection cleared the card and produced one rejection message. Tests 5 and 7 each logged an earlier execution failure before the successful rolled-back preview. Root causes remain unknown. No destructive proposal was approved.
+
+**Review findings.** Prefer digits and include placement in the proposed operation. Move routine creation totals into details. Describe modification notifications without implying confirmed changes. Keep destructive risks visible and distinguish placements from source views. Some singular category labels use plural wording. Screenshots remain local to avoid publishing project identifiers.
+
+**Still open.** Dedicated pane, live retest of the revised table layout, and live controls for misleading or absent descriptions. The dedicated pane is a fallback when the Assistant cannot be shown. Closing the Assistant alone reopens it on the next review. Record any simulated failure separately from production-build evidence.
+
+### Remaining checklist and retest procedure
+
 Pending live validation. Use a disposable project with synthetic sheets, views and schedules. Record the commit, Revit build, loaded DLL and both UI revisions (`2026-12-23.1` on reviewed build `819d40a`). Retest table dividers separately on Assistant `2026-12-23.2` with the approval pane still at `2026-12-23.1`. Run the preview checks in the inline Assistant and the dedicated approval pane. Reject previews unless performing the separate reversible apply check.
 
 The renderer can promote a bounded top-level title or summary that starts with a recognized English or French action and fits the broad host activity. This check cannot validate the objects, quantities or meaning of the claim. The pilot counts below are synthetic test cases. Reconcile live totals with the actual model.
