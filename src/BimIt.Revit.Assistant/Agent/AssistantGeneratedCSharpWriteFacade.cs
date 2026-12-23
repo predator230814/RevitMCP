@@ -381,8 +381,7 @@ internal sealed class AssistantGeneratedCSharpWriteFacade
             ["status"] = status,
             ["approval_required"] = approvalRequired,
             ["presentation"] = presentationName,
-            ["summary"] = string.Join("\n", presentation is null or "Started" or "AlreadyActive" or "Delivered" or "Requested"
-                ? ConversationLines(node, lines) : lines),
+            ["summary"] = string.Join("\n", ConversationLines(node, lines)),
         };
         var intent = Text(node["intent_ref"]);
         if (!string.IsNullOrWhiteSpace(intent))
@@ -397,107 +396,100 @@ internal sealed class AssistantGeneratedCSharpWriteFacade
         };
     }
 
-    // Only shorten the model-facing copy. Host totals, never a script label,
-    // determine whether to warn about destructive activity.
+    // Keep host observations separate from unverified script details. Never
+    // infer the scope of deletions from an operation title or a modified view.
     private static IEnumerable<string> ConversationLines(JsonObject preview, string[] lines)
     {
         const string raw = "Impact observé · notifications Revit, effets non confirmés";
         var start = Array.IndexOf(lines, raw);
-        if (start > 0 && lines[0] == "Modification proposée" &&
-            preview["added_count"] is JsonValue added && added.TryGetValue<int>(out var creations) && creations >= 0 &&
-            preview["modified_count"] is JsonValue modified && modified.TryGetValue<int>(out var changes) && changes >= 0 &&
-            preview["deleted_count"] is JsonValue deleted && deleted.TryGetValue<int>(out var deletions) && deletions >= 0)
-        {
-            var summary = new List<string> { lines[0] };
-            if (deletions > 0)
-            {
-                summary.Add("Risque de suppression confirmé par l’aperçu Revit. Des éléments associés peuvent aussi être concernés. " +
-                    "La portée exacte des suppressions reste à vérifier.");
-            }
-
-            if (creations > 0)
-            {
-                summary.Add("Créations observées dans l’aperçu Revit.");
-            }
-
-            var measured = false;
-            var uncertain = false;
-            var proposal = false;
-            foreach (var line in lines[1..start])
-            {
-                proposal |= line == "Détails proposés par le script · non vérifiés";
-                if (proposal || line.StartsWith("Avertissement du script · ", StringComparison.Ordinal))
-                {
-                    if (!line.StartsWith("Type conservé: ", StringComparison.Ordinal) &&
-                        !line.StartsWith("Type (nom conservé): ", StringComparison.Ordinal))
-                    {
-                        summary.Add(line);
-                    }
-                }
-                else if (line.StartsWith("Mesuré · ", StringComparison.Ordinal))
-                {
-                    measured = true;
-                    var sample = line.LastIndexOf(" (×", StringComparison.Ordinal);
-                    summary.Add(sample < 0 ? line : line[..sample]);
-                }
-                else if (line.StartsWith("Impact indéterminé", StringComparison.Ordinal) ||
-                    line.StartsWith("Comparaison incomplète", StringComparison.Ordinal) ||
-                    line.StartsWith("Liste tronquée", StringComparison.Ordinal))
-                {
-                    uncertain = true;
-                }
-            }
-
-            if (uncertain)
-            {
-                summary.Add("Aperçu partiel. Certains effets restent indéterminés.");
-            }
-
-            if (!measured && changes > 0)
-            {
-                summary.Add("Notifications Revit sans modification de propriété confirmée.");
-            }
-            else if (creations == 0 && changes == 0 && deletions == 0)
-            {
-                summary.Add("Aucun changement observé dans l’aperçu Revit.");
-            }
-
-            return summary;
-        }
-
-        // Older hosts without structured totals: keep structural effects in full.
-        if (start < 1 || start + 1 >= lines.Length ||
-            !lines[0].Equals("Modification proposée", StringComparison.Ordinal) ||
-            !lines[1].StartsWith("Mesuré · ", StringComparison.Ordinal) ||
-            !lines[start + 1].StartsWith("Notifications Revit · créations 0, modifications ", StringComparison.Ordinal) ||
-            !lines[start + 1].EndsWith(", suppressions 0", StringComparison.Ordinal))
+        if (lines.Length == 0 || lines[0] != "Modification proposée")
         {
             return lines;
         }
+        if (start < 0) start = lines.Length;
 
-        var end = Array.IndexOf(lines, "0 élément supprimé", start + 1);
-        if (end < 0 || lines.Any(line => line.StartsWith("Liste tronquée", StringComparison.Ordinal)))
+        int? Count(string key) => preview[key] is JsonValue value &&
+            value.TryGetValue<int>(out var count) && count >= 0 ? count : null;
+        var creations = Count("added_count");
+        var changes = Count("modified_count");
+        var deletions = Count("deleted_count");
+        var summary = new List<string> { lines[0] };
+        var claims = new List<string>();
+        var measured = false;
+        var uncertain = false;
+        string? partial = null;
+        string? scope = null;
+        var proposal = false;
+        foreach (var line in lines[1..start])
         {
-            return lines;
+            proposal |= line == "Détails proposés par le script · non vérifiés";
+            if (proposal || line.StartsWith("Avertissement du script · ", StringComparison.Ordinal))
+            {
+                if (!line.StartsWith("Type conservé: ", StringComparison.Ordinal) &&
+                    !line.StartsWith("Type (nom conservé): ", StringComparison.Ordinal))
+                {
+                    claims.Add(line);
+                }
+            }
+            else if (line.StartsWith("Suppressions détectées dans l’aperçu.", StringComparison.Ordinal))
+            {
+                scope = line;
+            }
+            else if (line.StartsWith("Aperçu partiel · ", StringComparison.Ordinal))
+            {
+                partial = line;
+            }
+            else if (line.StartsWith("Mesuré · ", StringComparison.Ordinal))
+            {
+                measured = true;
+                var sample = line.LastIndexOf(" (×", StringComparison.Ordinal);
+                var label = sample < 0 ? line : line[..sample];
+                summary.Add(sample >= 0 && label.EndsWith(" · Texte de l’étiquette", StringComparison.Ordinal)
+                    ? "Le texte de plusieurs étiquettes change dans l’aperçu." : label);
+            }
+            else if (line.StartsWith("Étiquettes · ", StringComparison.Ordinal))
+            {
+                summary.Add(line);
+            }
+            else if (line.StartsWith("Impact indéterminé", StringComparison.Ordinal) ||
+                line.StartsWith("Comparaison incomplète", StringComparison.Ordinal) ||
+                line.StartsWith("Liste tronquée", StringComparison.Ordinal))
+            {
+                uncertain = true;
+            }
         }
 
-        return lines.Where((line, index) =>
-            (index != start && index != start + 1 && index != end) &&
-            !(index > start + 1 && index < end &&
-              (line.EndsWith(" modifié", StringComparison.Ordinal) || line.EndsWith(" modifiés", StringComparison.Ordinal) ||
-               line.EndsWith(" modifiée", StringComparison.Ordinal) || line.EndsWith(" modifiées", StringComparison.Ordinal))) &&
-            !line.StartsWith("Impact indéterminé · signal Revit", StringComparison.Ordinal) &&
-            !line.StartsWith("Comparaison incomplète", StringComparison.Ordinal) &&
-            !line.StartsWith("Comparaison limitée aux champs contrôlés.", StringComparison.Ordinal) &&
-            !line.StartsWith("Notifications sans différence sur les champs comparés", StringComparison.Ordinal) &&
-            !line.StartsWith("Variation de profondeur des étiquettes", StringComparison.Ordinal) &&
-            !line.StartsWith("Étiquettes · tracé des repères", StringComparison.Ordinal) &&
-            !line.StartsWith("Type conservé: ", StringComparison.Ordinal) &&
-            !line.StartsWith("Type (nom conservé): ", StringComparison.Ordinal))
-            .Select(line => line.StartsWith("Mesuré · ", StringComparison.Ordinal) &&
-                line.Contains(" · Texte de l’étiquette (×", StringComparison.Ordinal)
-                    ? "Le texte de plusieurs étiquettes change dans l’aperçu."
-                    : line);
+        if (scope is not null || deletions > 0)
+        {
+            summary.Insert(1, scope ?? "Risque de suppression confirmé par l’aperçu Revit. La portée exacte des suppressions est inconnue.");
+        }
+        else if (deletions is null && !lines.Skip(start + 1).Contains("0 élément supprimé"))
+        {
+            summary.Insert(1, "Risque de suppression · portée à vérifier dans les détails.");
+        }
+        if (creations > 0)
+        {
+            summary.Add("Créations observées dans l’aperçu Revit.");
+        }
+        if (partial is not null || uncertain)
+        {
+            summary.Add(partial ?? "Aperçu partiel. Certains effets restent indéterminés.");
+        }
+        if (!measured && changes > 0)
+        {
+            summary.Add("Notifications Revit sans modification de propriété confirmée.");
+        }
+        else if (creations == 0 && changes == 0 && deletions == 0)
+        {
+            summary.Add("Aucun changement observé dans l’aperçu Revit.");
+        }
+
+        if (deletions is null && lines[^1].StartsWith("Contexte figé au preview", StringComparison.Ordinal))
+        {
+            summary.Add(lines[^1]);
+        }
+        summary.AddRange(claims);
+        return summary;
     }
 
     private static IReadOnlyDictionary<string, object?> Fail(AssistantToolCall call)

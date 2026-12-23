@@ -105,7 +105,9 @@ public sealed class AssistantGeneratedCSharpWriteFacadeTests
         Assert.Contains("shared by all instances of that type", prompt);
         Assert.Contains("Omit unchanged properties, including the type name", prompt);
         Assert.Contains("Preserve material warnings, creations, deletions", prompt);
-        Assert.Contains("sample counts and generic comparison limits in technical details", prompt);
+        Assert.Contains("API totals and raw notifications exclusively in expandable technical details", prompt);
+        Assert.Contains("script warnings and partial preview limits", prompt);
+        Assert.Contains("including incomplete identification", prompt);
         Assert.Contains("Never infer a total affected count from a sample", prompt);
         Assert.DoesNotContain("Describe the summary.", prompt);
         Assert.DoesNotContain("Describe the returned lines to the person.", prompt);
@@ -183,10 +185,41 @@ public sealed class AssistantGeneratedCSharpWriteFacadeTests
         }
 
         node["presentation_status"] = "Busy";
-        Assert.Contains("193", Summary());
+        Assert.DoesNotContain("193", Summary());
         node["presentation_status"] = "Started";
         lines[11] = "Notifications Revit · créations 0, modifications 193, suppressions 1";
-        Assert.Contains("suppressions 1", Summary());
+        lines[12] = "1 élément supprimé";
+        lines.RemoveAt(13);
+        Assert.Contains("Risque de suppression", Summary());
+        Assert.DoesNotContain("suppressions 1", Summary());
+    }
+
+    [Theory]
+    [InlineData("Requested")]
+    [InlineData("Delivered")]
+    [InlineData("Unavailable")]
+    public void Identification_limits_and_script_warnings_survive_without_modification_signals(string status)
+    {
+        var node = new JsonObject
+        {
+            ["presentation_status"] = status, ["added_count"] = 0, ["modified_count"] = 0, ["deleted_count"] = 2234,
+            ["lines"] = new JsonArray("Modification proposée",
+                "Suppressions détectées dans l’aperçu. Catégories identifiées dans l’aperçu · Murs. La portée exacte des suppressions est inconnue.",
+                "Aperçu partiel · identification incomplète des éléments.", "Supprimer 2233 éléments",
+                "Avertissement du script · Vérifier les dépendances", "Détails proposés par le script · non vérifiés",
+                "Opération: Supprimer 95 feuilles", "Impact observé · notifications Revit, effets non confirmés",
+                "2233 éléments supprimés", "Suppressions · Murs · 1"),
+        };
+        var input = new Dictionary<string, object?> { ["result"] = node };
+        var summary = Assert.IsType<JsonObject>(
+            AssistantGeneratedCSharpWriteFacade.ProjectPreviewForAssistant(input)["result"])["summary"]!.GetValue<string>();
+        Assert.Contains("Murs", summary);
+        Assert.Contains("portée exacte des suppressions est inconnue", summary);
+        Assert.Contains("Aperçu partiel · identification incomplète", summary);
+        Assert.Contains("Avertissement du script · Vérifier les dépendances", summary);
+        Assert.Contains("Supprimer 95 feuilles", summary);
+        Assert.DoesNotContain("223", summary);
+        Assert.DoesNotContain("éléments associés", summary);
     }
 
     [Fact]

@@ -79,6 +79,12 @@ The Assistant requests digits and all requested actions in the proposed title. T
 
 Automated checks passed for the post-pilot corrections. A live retest of this revision is pending. Include the 125-creation case, the contradictory deletion case and a grouped measurement in both panes. Verify the conversation keeps the practical scope and relevant warnings.
 
+### Final review adjustments — UI 2026-12-23.4
+
+Raw API totals, including deletions, belong exclusively in expandable details. Check both surfaces and the Assistant reply. A proposal to delete 95 sheets cannot identify other deleted objects. When deletion identities are incomplete, expect a short warning that the exact scope is unknown. Never infer that those objects are harmless dependencies. When available, check the observed deletion categories separately from modification signals. After apply, categories remain preview evidence only.
+
+Check the reply for script warnings and partial identification even when no modifications were reported. Include a case with missing names and a mixed deletion fixture with known and unknown categories. A script claim about a preserved view cannot override the host warning. Live verification of this revision is pending.
+
 ### Remaining checklist and retest procedure
 
 Use a disposable project with synthetic sheets, views and schedules. Record the commit, Revit build, loaded DLL and both UI revisions. Run the preview checks in the inline Assistant and the dedicated approval pane. Reject previews unless performing the separate reversible apply check.
