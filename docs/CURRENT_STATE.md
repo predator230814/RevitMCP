@@ -1,10 +1,10 @@
 # BIM-IT Revit MCP Current State
 
-_Last updated: 2026-12-21_
+_Last updated: 2026-12-23_
 
 ## Generated write impact presentation
 
-The first bounded [CAP-0021 evidence slice](adr/ADR-0039-bounded-write-impact-evidence.md) is proposed for review. The disposable investigation ran the nine controls twice. [Production live acceptance](CAP_0021_IMPACT_ACCEPTANCE.md) is pending.
+The [CAP-0021 evidence slice](adr/ADR-0039-bounded-write-impact-evidence.md) is on main. Both local reviews and successful apply results can display a short, explicitly unverified script proposal alongside host evidence. The Assistant can copy completed Markdown replies and scroll wide tables. [Live acceptance of these refinements](CAP_0021_IMPACT_ACCEPTANCE.md#electrical-documentation-and-assistant-ux) is pending.
 
 ## D.1.0 closeout and first natural-language functional test
 
