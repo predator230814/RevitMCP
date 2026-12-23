@@ -104,13 +104,15 @@
 
   function renderGeneratedCSharpWrite(message) {
     var article = document.createElement("article");
-    var heading = document.createElement("h2");
-    heading.textContent = message.title || "Modification proposée";
-    article.appendChild(heading);
+    if (!message.proposedOperation) {
+      var heading = document.createElement("h2");
+      heading.textContent = message.title || "Modification proposée";
+      article.appendChild(heading);
+    }
     renderWriteImpact(article, message, false, addBulletLines);
     var details = document.createElement("details");
     var detailsSummary = document.createElement("summary");
-    detailsSummary.textContent = impactDetailsTitle(message);
+    detailsSummary.textContent = "Détails techniques Revit";
     details.appendChild(detailsSummary);
     renderWriteImpact(details, message, true);
     addRows(details, message.verifiedRows);

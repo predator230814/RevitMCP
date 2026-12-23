@@ -291,7 +291,9 @@ internal static class ApprovalReviewJson
         => new()
         {
             ["createdCount"] = preview.CreatedCount,
+            ["modifiedCount"] = preview.ModifiedCount,
             ["deletedCount"] = preview.DeletedCount,
+            ["proposedOperation"] = preview.ProposedOperation,
             ["incomplete"] = preview.Incomplete,
             ["summary"] = preview.Summary,
             ["primaryLines"] = preview.CardActions,
@@ -309,7 +311,7 @@ internal static class ApprovalReviewJson
                 subject = row.Subject,
                 property = row.Property,
             }),
-            ["coverage"] = preview.Coverage,
+            ["coverage"] = preview.Coverage.Concat(preview.DisplayLimits),
             ["impactLines"] = preview.ImpactLines,
             ["proposedRows"] = Rows(preview.ProposedRows),
             ["verifiedRows"] = Rows(preview.VerifiedRows),

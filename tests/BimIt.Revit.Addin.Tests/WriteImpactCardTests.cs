@@ -25,7 +25,7 @@ public sealed class WriteImpactCardTests
             """{"title":"Script claim","warnings":["Warning A"]}""", true, evidence: [delta, ElementEvidence.Unknown]);
         var (visible, all) = Render(surface, preview);
         foreach (var text in new[] { "Commentaires", "Avant", "Before C", "Après", "After C",
-                     "Créer", "Supprimer", "Warning A", "Occurrence", preview.RollbackLine })
+                     "Créations dans l’aperçu Revit · 1", "Suppressions dans l’aperçu · 1", "Warning A", "Occurrence", preview.RollbackLine })
         {
             Assert.Contains(text, visible);
         }
@@ -76,7 +76,8 @@ public sealed class WriteImpactCardTests
         Assert.Contains("Différences mesurées dans l’aperçu (8)", all);
         Assert.Contains("éléments examinés", all);
         Assert.Contains("Check extent", visible);
-        Assert.Contains("Détails techniques Revit · Aperçu partiel", visible);
+        Assert.Contains("Détails techniques Revit", visible);
+        Assert.Contains("Aperçu partiel", visible);
         Assert.Equal(1, all.Split("Aperçu partiel").Length - 1);
         Assert.DoesNotContain("Comparaison incomplète", visible);
         Assert.Contains("Comparaison incomplète", all);
@@ -194,6 +195,76 @@ public sealed class WriteImpactCardTests
         Assert.Contains("Occurrence · Commentaires", duplicate.Visible);
         Assert.Contains("Détails techniques Revit", duplicate.Visible);
         Assert.DoesNotContain("Aperçu partiel", duplicate.All);
+    }
+
+    [Theory]
+    [InlineData("Approval", false)]
+    [InlineData("Assistant", false)]
+    [InlineData("Approval", true)]
+    [InlineData("Assistant", true)]
+    public void Sheet_operations_lead_with_unverified_scope_and_retain_host_totals(string surface, bool applied)
+    {
+        const string create = "Create five lighting sheets and place their views.";
+        var sheets = Enumerable.Range(1, 75).Select(i => new ObservedWriteObject { Name = $"Item {i}" }).ToArray();
+        var preview = GeneratedWritePreviewBuilder.Build(sheets, [], [],
+            System.Text.Json.JsonSerializer.Serialize(new { title = create }), true);
+        var card = Render(surface, preview, applied);
+        Assert.Contains("Proposition du script · non vérifiée " + create, card.Visible);
+        Assert.True(card.Visible.IndexOf(create, StringComparison.Ordinal) < card.Visible.IndexOf("75", StringComparison.Ordinal));
+        Assert.Contains("Aperçu partiel", card.Visible);
+        Assert.Contains("8 sur 75 créations", card.All);
+        Assert.Contains("créations 75 · modifications 0 · suppressions 0", card.All);
+        Assert.DoesNotContain(create, preview.Summary);
+
+        // All IDs fit in the census. Deleted objects can no longer be resolved.
+        var deleted = Enumerable.Repeat(new ObservedWriteObject(), 2234).ToArray();
+        var removal = GeneratedWritePreviewBuilder.Build([], [], deleted,
+            """{"title":"Supprimer 95 feuilles.","warnings":["Check dependent views"]}""", true);
+        var result = Render(surface, removal, applied);
+        Assert.Contains("Proposition du script · non vérifiée Supprimer 95 feuilles.", result.Visible);
+        Assert.Contains("2234 éléments Revit", result.Visible);
+        Assert.Contains("Check dependent views", result.Visible);
+        Assert.Contains("Aperçu partiel", result.Visible);
+        Assert.Contains("Catégorie inconnue pour 2234", result.All);
+        Assert.Contains("2234 éléments supprimés", result.All);
+        if (applied)
+        {
+            Assert.Contains("Décompte vérifié · créations 0 · suppressions 2234", result.All);
+            Assert.Contains("Opération et propriétés non revérifiées", result.Visible);
+            Assert.DoesNotContain(removal.RollbackLine, result.All);
+        }
+    }
+
+    [Theory]
+    [InlineData("Approval")]
+    [InlineData("Assistant")]
+    public void Placement_uses_bounded_top_level_claims_and_conflicts_fall_back_to_host_risk(string surface)
+    {
+        var item = new ObservedWriteObject { Name = "Sample", Category = "Objects" };
+        foreach (var claim in new[] { "Place a view on E301.", "Add general notes and room schedules to E300." })
+        {
+            var preview = GeneratedWritePreviewBuilder.Build([item], [], [],
+                System.Text.Json.JsonSerializer.Serialize(new { title = "Operation", summary = claim }), true);
+            var card = Render(surface, preview);
+            Assert.Contains("Proposition du script · non vérifiée " + claim, card.Visible);
+            Assert.DoesNotContain("Aperçu partiel", card.Visible);
+            Assert.DoesNotContain(claim, preview.ToLines());
+        }
+
+        foreach (var json in new string?[] { null, "invalid", """{"title":"Verified by Revit"}""",
+                     """{"title":"Place a view on E301.","details":{"Opération":"Delete 1 sheet"}}""",
+                     """{"title":"Delete <button>"}""", """{"title":"Delete \u202Euntrusted"}""" })
+        {
+            var preview = GeneratedWritePreviewBuilder.Build([item], [], [item], json, true, totalDeleted: 2234);
+            foreach (var applied in new[] { false, true })
+            {
+                var card = Render(surface, preview, applied);
+                Assert.DoesNotContain("Proposition du script", card.Visible);
+                Assert.Contains("2234 éléments Revit", card.Visible);
+                Assert.Contains("Aperçu partiel", card.Visible);
+                Assert.Contains("Liste tronquée", card.All);
+            }
+        }
     }
 
     private static (string Visible, string All) Render(string surface, GeneratedWritePreview preview, bool applied = false)

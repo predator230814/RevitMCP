@@ -111,8 +111,25 @@ function showMeasuredGroups(parent, rows) {
   }
 }
 
-function impactDetailsTitle(review) {
-  return review.incomplete ? "Détails techniques Revit · Aperçu partiel" : "Détails techniques Revit";
+function showOperation(parent, review, applied) {
+  if (review.proposedOperation) {
+    const proposal = impactLine(parent, "div", "", "impact-proposal");
+    impactLine(proposal, "div", "Proposition du script · non vérifiée", "impact-scope");
+    const heading = impactLine(proposal, "h2", "", "impact-operation");
+    impactLine(heading, "bdi", review.proposedOperation);
+  }
+  if (review.deletedCount > 0) {
+    const label = applied ? "Suppressions à l’application" : "Suppressions dans l’aperçu";
+    impactLine(parent, "strong", label + " · " + review.deletedCount +
+      (review.deletedCount === 1 ? " élément Revit" : " éléments Revit"), "impact-alert");
+  }
+  if (review.incomplete) {
+    impactLine(parent, "strong", "Aperçu partiel · voir les limites dans les détails", "impact-alert");
+  }
+  if (applied) {
+    impactLine(parent, "p", "Seuls les nombres de créations et de suppressions ont été vérifiés. " +
+      "Opération et propriétés non revérifiées après application.", "impact-scope");
+  }
 }
 
 function impactDisclosure(parent, title) {
@@ -133,9 +150,11 @@ function showImpactEvidence(parent, review) {
   }
 }
 
-function renderWriteImpact(parent, review, details, bullets) {
+function renderWriteImpact(parent, review, details, bullets, applied = false) {
   const rows = review.measuredRows || [];
   if (details) {
+    impactLine(parent, "p", "Aperçu Revit · créations " + review.createdCount +
+      " · modifications " + review.modifiedCount + " · suppressions " + review.deletedCount);
     showImpactEvidence(parent, review);
     const notes = [...(review.technicalLines || []), ...(review.coverage || [])];
     if (notes.length) {
@@ -145,18 +164,25 @@ function renderWriteImpact(parent, review, details, bullets) {
     return;
   }
 
-  showParameterProposal(parent, review.proposedRows || [], rows);
-  showMeasuredGroups(parent, rows);
-  const primary = review.primaryLines || [];
-  if (primary.length) {
-    bullets(parent, primary);
-  } else if (!rows.some(row => !row.technical)) {
-    impactLine(parent, "p", review.incomplete
-      ? "Revit a signalé une activité sans effet confirmé. Consultez les détails."
-      : "Aucune autre différence mesurée sur les champs comparés.");
-  }
+  showOperation(parent, review, applied);
   for (const warning of review.warnings || []) {
     impactLine(parent, "p", "Avertissement du script · " + warning, "impact-alert");
+  }
+  if (!review.proposedOperation && !review.deletedCount && review.createdCount && review.primaryLines?.length) {
+    impactLine(parent, "p", "Aperçu Revit · " + review.primaryLines[0]);
+  } else if (review.createdCount > 0) {
+    impactLine(parent, "p", "Créations dans l’aperçu Revit · " + review.createdCount, "impact-scope");
+  }
+  showParameterProposal(parent, review.proposedRows || [], rows);
+  showMeasuredGroups(parent, rows);
+  if (!review.createdCount && !review.deletedCount && !rows.some(row => !row.technical)) {
+    if (review.primaryLines?.length) {
+      bullets(parent, review.primaryLines);
+    } else {
+      impactLine(parent, "p", review.incomplete
+        ? "Revit a signalé une activité sans effet confirmé. Consultez les détails."
+        : "Aucune autre différence mesurée sur les champs comparés.");
+    }
   }
   if (review.rollbackLine) impactLine(parent, "p", review.rollbackLine, "impact-status");
 }
@@ -167,12 +193,9 @@ function renderAppliedImpact(parent, message, bullets) {
     bullets(parent, message.lines || []);
     return;
   }
-  impactLine(parent, "p", "Décompte vérifié · créations " + review.createdCount + " · suppressions " + review.deletedCount);
-  impactLine(parent, "p", "Aperçu approuvé · propriétés non revérifiées après application", "impact-scope");
-  renderWriteImpact(parent, review, false, bullets);
-  const extra = document.createElement("details");
-  impactLine(extra, "summary", impactDetailsTitle(review));
-  showImpactEvidence(extra, review);
+  renderWriteImpact(parent, review, false, bullets, true);
+  const extra = impactDisclosure(parent, "Détails techniques Revit");
+  impactLine(extra, "p", "Décompte vérifié · créations " + review.createdCount + " · suppressions " + review.deletedCount);
+  renderWriteImpact(extra, review, true);
   bullets(impactDisclosure(extra, "Vérifications et notifications Revit"), message.lines || []);
-  parent.appendChild(extra);
 }

@@ -50,8 +50,11 @@ internal sealed class GeneratedWritePreview
     public int ComparisonLineCount { get; init; }
     public IReadOnlyList<string> CardActions { get; init; } = [];
     public int CreatedCount { get; init; }
+    public int ModifiedCount { get; init; }
     public int DeletedCount { get; init; }
     public bool Incomplete { get; init; }
+    public IReadOnlyList<string> DisplayLimits { get; init; } = [];
+    public string? ProposedOperation { get; init; }
 
     public IReadOnlyList<string> Coverage { get; init; } = [];
 
@@ -91,6 +94,11 @@ internal sealed class GeneratedWritePreview
                 + " créé(s), "
                 + deleted.ToString(CultureInfo.InvariantCulture)
                 + " supprimé(s).");
+        }
+
+        if (observedModified is int modified)
+        {
+            lines.Add($"Notifications de modification à l’application · {modified} (non comparées à l’aperçu).");
         }
 
         lines.Add("Modèle lié non modifié");
@@ -289,6 +297,25 @@ internal static class GeneratedWritePreviewBuilder
             actions.Add(primary[0]);
         }
 
+        // The ID census may be complete even when the local review cannot identify
+        // deleted objects (read after deletion), or only lists a subset of names.
+        var limits = new List<string>();
+        if (created.Count > verifiedRows.Count)
+        {
+            limits.Add($"Noms affichés · {verifiedRows.Count} sur {totalCreated ?? created.Count} créations.");
+        }
+
+        var unidentified = deleted.Count(item => item.Kind == ObservedWriteKind.Element && string.IsNullOrWhiteSpace(item.Category));
+        if (unidentified > 0)
+        {
+            limits.Add($"Catégorie inconnue pour {unidentified} élément(s) supprimé(s).");
+        }
+
+        if (templateTotal > targets.Count)
+        {
+            limits.Add($"Noms de gabarits affichés · {targets.Count} sur {templateTotal}.");
+        }
+
         return new GeneratedWritePreview
         {
             Title = TitleText,
@@ -298,8 +325,11 @@ internal static class GeneratedWritePreviewBuilder
             ComparisonLineCount = comparisonLineCount,
             CardActions = actions,
             CreatedCount = totalCreated ?? created.Count,
+            ModifiedCount = modifiedCount,
             DeletedCount = totalDeleted ?? deleted.Count,
-            Incomplete = presentation.Incomplete ||
+            ProposedOperation = proposal.Operation(totalCreated ?? created.Count, modifiedCount, totalDeleted ?? deleted.Count),
+            DisplayLimits = limits,
+            Incomplete = presentation.Incomplete || limits.Count > 0 ||
                 modifiedCount > modified.Count || modifiedCount > ImpactBudget.MaxElements ||
                 totalCreated > created.Count || totalDeleted > deleted.Count,
             Coverage = presentation.Coverage,
@@ -517,9 +547,49 @@ internal static class GeneratedWritePreviewBuilder
 internal readonly record struct GeneratedWriteProposal(
     IReadOnlyList<GeneratedWriteRow> Rows,
     IReadOnlyList<string> Warnings,
-    string? LinkedSource)
+    string? LinkedSource,
+    string? Title = null,
+    string? Summary = null)
 {
     public static GeneratedWriteProposal Empty { get; } = new([], [], null);
+
+    // Presentation hint only. Never infer intent from category totals or let
+    // a free-form detail labelled "Opération" stand in for a top-level claim.
+    public string? Operation(int created, int modified, int deleted)
+    {
+        foreach (var text in new[] { Title, Summary })
+        {
+            if (string.IsNullOrEmpty(text) || text.Length > 120 ||
+                text.Any(c => char.IsControl(c) || char.GetUnicodeCategory(c) is
+                    UnicodeCategory.Format or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator))
+            {
+                continue;
+            }
+
+            var space = text.IndexOf(' ');
+            if (space <= 0)
+            {
+                continue;
+            }
+
+            var verb = text[..space].ToLowerInvariant();
+            var compatible = verb switch
+            {
+                "delete" or "remove" or "supprimer" or "suppression" => deleted > 0,
+                "create" or "add" or "place" or "créer" or "création" or "ajouter" or "ajout" or "placer" or "placement"
+                    => created > 0 && deleted == 0,
+                "change" or "set" or "update" or "rename" or "move" or "modifier" or "définir" or "renommer" or "déplacer"
+                    => modified > 0 && deleted == 0,
+                _ => false,
+            };
+            if (compatible)
+            {
+                return text;
+            }
+        }
+
+        return null;
+    }
 }
 
 internal static class GeneratedWriteProposalParser
@@ -549,7 +619,8 @@ internal static class GeneratedWriteProposalParser
             ReadDetails(root, rows);
             var warnings = ReadWarnings(root);
             TryString(root, "linked_source", out var linked);
-            return new GeneratedWriteProposal(rows, warnings, string.IsNullOrWhiteSpace(linked) ? null : linked);
+            TryString(root, "summary", out var summary);
+            return new GeneratedWriteProposal(rows, warnings, string.IsNullOrWhiteSpace(linked) ? null : linked, title, summary);
         }
         catch (JsonException)
         {

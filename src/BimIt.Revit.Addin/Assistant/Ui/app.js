@@ -307,7 +307,8 @@ function renderApproval(approval) {
   const guidance = approval.reviewKind === "csharp_write"
     ? "Approve this exact preview. BIM-IT will apply it immediately."
     : "Approve this exact preview. Changes are applied only through the existing controlled apply path.";
-  node.innerHTML = `<p class="approval-kicker">Trusted Revit preview</p><h2>Approval required</h2><p class="approval-summary">${escapeHtml(summary)}</p>${context ? `<p class="sub">${escapeHtml(context)}</p>` : ""}${previewSlot}<p class="sub">${guidance}</p><button id="approval-details-toggle" type="button">View details</button><div id="approval-details" class="approval-details"${approvalExpanded ? "" : " hidden"}></div><div class="approval-actions"><button id="approval-cancel" type="button">Cancel</button><button id="approval-reject" type="button">Reject</button><button id="approval-approve" type="button">Approve</button></div>`;
+  const heading = previewSlot && approval.proposedOperation ? "" : `<p class="approval-summary">${escapeHtml(summary)}</p>`;
+  node.innerHTML = `<p class="approval-kicker">Trusted Revit preview</p><h2>Approval required</h2>${heading}${context ? `<p class="sub">${escapeHtml(context)}</p>` : ""}${previewSlot}<p class="sub">${guidance}</p><button id="approval-details-toggle" type="button">View details</button><div id="approval-details" class="approval-details"${approvalExpanded ? "" : " hidden"}></div><div class="approval-actions"><button id="approval-cancel" type="button">Cancel</button><button id="approval-reject" type="button">Reject</button><button id="approval-approve" type="button">Approve</button></div>`;
   const details = document.getElementById("approval-details");
   const preview = document.getElementById("approval-preview");
   if (preview) {
@@ -404,7 +405,7 @@ function approvalContext(approval) {
 function fillCSharpPreview(parent, approval) {
   parent.textContent = "";
   renderWriteImpact(parent, approval, false, addPreviewBullets);
-  document.getElementById("approval-details-toggle").textContent = impactDetailsTitle(approval);
+  document.getElementById("approval-details-toggle").textContent = "Détails techniques Revit";
 }
 
 function fillApprovalDetails(details, approval) {
