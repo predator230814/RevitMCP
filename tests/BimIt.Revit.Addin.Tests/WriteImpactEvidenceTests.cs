@@ -103,6 +103,7 @@ public sealed class WriteImpactEvidenceTests
         var technical = lines.IndexOf("Notifications techniques Revit de l’aperçu");
         Assert.True(comparison > 0 && technical > comparison);
         Assert.Contains(lines.Take(comparison), line => line.Contains("Non vérifié après application"));
+        Assert.Contains("Notifications de modification à l’application · 3 (non comparées à l’aperçu).", lines);
         var measured = string.Join("\n", lines[comparison..technical]);
         Assert.Contains("Commentaires", measured);
         Assert.Contains("profondeur", measured);

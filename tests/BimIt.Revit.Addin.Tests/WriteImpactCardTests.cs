@@ -213,6 +213,8 @@ public sealed class WriteImpactCardTests
         Assert.True(card.Visible.IndexOf(create, StringComparison.Ordinal) < card.Visible.IndexOf("75", StringComparison.Ordinal));
         Assert.Contains("Aperçu partiel", card.Visible);
         Assert.Contains("8 sur 75 créations", card.All);
+        Assert.Contains("Item 8", card.All);
+        Assert.DoesNotContain("Item 9", card.All);
         Assert.Contains("créations 75 · modifications 0 · suppressions 0", card.All);
         Assert.DoesNotContain(create, preview.Summary);
 
@@ -230,7 +232,8 @@ public sealed class WriteImpactCardTests
         if (applied)
         {
             Assert.Contains("Décompte vérifié · créations 0 · suppressions 2234", result.All);
-            Assert.Contains("Opération et propriétés non revérifiées", result.Visible);
+            Assert.Contains("Résultat fonctionnel non vérifié", result.Visible);
+            Assert.Contains("Détails proposés par le script · non vérifiés", result.All);
             Assert.DoesNotContain(removal.RollbackLine, result.All);
         }
     }
@@ -248,7 +251,7 @@ public sealed class WriteImpactCardTests
             var card = Render(surface, preview);
             Assert.Contains("Proposition du script · non vérifiée " + claim, card.Visible);
             Assert.DoesNotContain("Aperçu partiel", card.Visible);
-            Assert.DoesNotContain(claim, preview.ToLines());
+            Assert.DoesNotContain(claim, string.Join("\n", preview.ToLines()));
         }
 
         foreach (var json in new string?[] { null, "invalid", """{"title":"Verified by Revit"}""",

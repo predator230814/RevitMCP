@@ -127,8 +127,8 @@ function showOperation(parent, review, applied) {
     impactLine(parent, "strong", "Aperçu partiel · voir les limites dans les détails", "impact-alert");
   }
   if (applied) {
-    impactLine(parent, "p", "Seuls les nombres de créations et de suppressions ont été vérifiés. " +
-      "Opération et propriétés non revérifiées après application.", "impact-scope");
+    impactLine(parent, "p", "Les nombres de créations et de suppressions correspondent à l’aperçu. " +
+      "Résultat fonctionnel non vérifié · propriétés non revérifiées après application.", "impact-scope");
   }
 }
 
@@ -197,5 +197,14 @@ function renderAppliedImpact(parent, message, bullets) {
   const extra = impactDisclosure(parent, "Détails techniques Revit");
   impactLine(extra, "p", "Décompte vérifié · créations " + review.createdCount + " · suppressions " + review.deletedCount);
   renderWriteImpact(extra, review, true);
+  if (review.verifiedRows?.length || review.targets?.length) {
+    const names = impactDisclosure(extra, "Noms relevés dans l’aperçu");
+    for (const row of review.verifiedRows || []) impactLine(names, "p", row.label + " · " + row.value);
+    bullets(names, review.targets || []);
+  }
+  if (review.proposedRows?.length) {
+    const claims = impactDisclosure(extra, "Détails proposés par le script · non vérifiés");
+    for (const row of review.proposedRows) impactLine(claims, "p", row.label + " · " + row.value);
+  }
   bullets(impactDisclosure(extra, "Vérifications et notifications Revit"), message.lines || []);
 }
