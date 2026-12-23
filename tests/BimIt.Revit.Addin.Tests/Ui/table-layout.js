@@ -10,7 +10,7 @@ for (const width of [320, 900]) {
     "Sheet | Schedule", "--- | ---", "E300 | " + longName, "",
     "Sheet | Schedule | Phase | Level | Quantity",
     "--- | --- | --- | --- | ---:",
-    "E301 | General notes | Existing | Ground | 2"
+    "E301 | Plans d’éclairage et commandes — niveau rez-de-chaussée | Existing | Ground | 2"
   ].join("\n"));
   const [small, large] = panel.querySelectorAll(".table-scroll");
   const cell = small.querySelector("td:last-child");
@@ -18,7 +18,11 @@ for (const width of [320, 900]) {
   const fits = panel.scrollWidth === width && small.scrollWidth === small.clientWidth;
   const wraps = cell.scrollWidth === cell.clientWidth && cell.clientHeight > 2 * parseFloat(getComputedStyle(cell).lineHeight);
   const scrolls = width === 320 ? large.scrollLeft > 0 : large.scrollWidth === large.clientWidth;
-  results.push(width + "px " + (fits && wraps && scrolls ? "PASS" : "FAIL") +
+  const dividers = [...large.querySelectorAll("th, td")].every(cell =>
+    getComputedStyle(cell).borderInlineStartWidth === (cell.cellIndex ? "1px" : "0px"));
+  const labelWidth = large.querySelector("td:nth-child(2)").clientWidth;
+  results.push(width + "px " + (fits && wraps && scrolls && dividers && labelWidth >= 150 ? "PASS" : "FAIL") +
+    " (dividers " + dividers + ", label " + labelWidth + ")" +
     " (panel " + panel.scrollWidth + ", wrapped cell height " + cell.clientHeight +
     ", table " + large.scrollWidth + " in " + large.clientWidth + ")");
 }

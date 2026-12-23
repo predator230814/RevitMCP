@@ -425,6 +425,8 @@ main {
   line-height: 1.45;
   font-variant-numeric: tabular-nums;
 }
+/* Leave room for long labels when a many-column table already needs scrolling. */
+.msg table:has(th:nth-child(5)) { min-width: 37rem; }
 .msg th, .msg td {
   min-width: 6rem;
   max-width: 24rem;
@@ -440,6 +442,7 @@ main {
   background: var(--chip);
   border-bottom: 1px solid var(--line);
 }
+.msg th + th, .msg td + td { border-inline-start: 1px solid var(--line); }
 .msg tbody tr + tr td { border-top: 1px solid var(--line); }
 .msg tbody tr:hover { background: color-mix(in srgb, var(--accent) 7%, transparent); }
 .msg .align-right { text-align: right; }

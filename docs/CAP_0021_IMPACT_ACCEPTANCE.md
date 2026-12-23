@@ -33,7 +33,7 @@ Also exercise a batch above 32 modified IDs, a long text value, an unsupported o
 
 ## Electrical documentation and Assistant UX
 
-Pending live validation. Use a disposable project with synthetic sheets, views and schedules. Record the commit, Revit build, loaded DLL and both UI revisions (`2026-12-23.1`). Run the preview checks in the inline Assistant and the dedicated approval pane. Reject previews unless performing the separate reversible apply check.
+Pending live validation. Use a disposable project with synthetic sheets, views and schedules. Record the commit, Revit build, loaded DLL and both UI revisions (`2026-12-23.1` on reviewed build `819d40a`). Retest table dividers separately on Assistant `2026-12-23.2` with the approval pane still at `2026-12-23.1`. Run the preview checks in the inline Assistant and the dedicated approval pane. Reject previews unless performing the separate reversible apply check.
 
 The renderer can promote a bounded top-level title or summary that starts with a recognized English or French action and fits the broad host activity. This check cannot validate the objects, quantities or meaning of the claim. The pilot counts below are synthetic test cases. Reconcile live totals with the actual model.
 
