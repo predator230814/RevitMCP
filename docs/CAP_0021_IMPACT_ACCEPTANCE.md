@@ -83,7 +83,28 @@ Automated checks passed for the post-pilot corrections. A live retest of this re
 
 Raw API totals, including deletions, belong exclusively in expandable details. Check both surfaces and the Assistant reply. A proposal to delete 95 sheets cannot identify other deleted objects. When deletion identities are incomplete, expect a short warning that the exact scope is unknown. Never infer that those objects are harmless dependencies. When available, check the observed deletion categories separately from modification signals. After apply, categories remain preview evidence only.
 
-Check the reply for script warnings and partial identification even when no modifications were reported. Include a case with missing names and a mixed deletion fixture with known and unknown categories. A script claim about a preserved view cannot override the host warning. Live verification of this revision is pending.
+Check the reply for script warnings and partial identification even when no modifications were reported. Include a case with missing names and a mixed deletion fixture with known and unknown categories. A script claim about a preserved view cannot override the host warning.
+
+### Targeted live retest — UI 2026-12-23.4
+
+Revit 26.5.10.38 loaded the add-in, Assistant and its server from commit `383050de9ce28cd76eeab86d87afe4cf260bc657`. All 29 assembly, executable and UI hashes matched the isolated build. Both bundles referenced revision .4. The reviewer used a disposable copy and the inline card.
+
+| Scenario | Observed result |
+|---|---|
+| Create 5 sheets and place views | On retry the title described both actions. Details showed 125 creations, 1 modification notification and 0 deletions. Rejected. |
+| Delete 95 sheets | The scope warning and partial notice overlapped. Details showed 2,234 deletions and 1,097 modification notifications. Rejected. Independent readback found 95 sheets. |
+| Place an existing drawing view | Fixed position preview succeeded after three failures. Details showed 1 creation, 8 modification notifications and 0 deletions. The script counted the view and its label as separate obstacles. Rejected. |
+| Place an existing schedule | 1 creation, 2 modification notifications and 0 deletions. Rejected. Independent readback confirmed the original placement and no new placement. |
+| Edit instance Comments | The first script compared a localized category to its English name. The retry used built-in identifiers. One local approval, 4 notifications and no creations or deletions. Independent readback on the same occurrence confirmed the synthetic text. One native Undo restored the absent value. |
+
+The first sheet request timed out after 120 seconds. The host later delivered an empty preview. Its script compared instance IDs with type IDs. The cause of the delay remains open. The unsuccessful placement attempts used an exact match for a partial name, treated the entire title block as occupied, then failed policy validation. No failed placement was approved. The policy rejection preceded any transaction.
+
+### Focused retest — UI 2026-12-23.5 (pending)
+
+- [ ] In both surfaces, verify that a zero-activity preview and a failed placement reporting `Aucun placement proposé.` with only modification notifications disable Approve. Reject or dismiss and confirm a valid subsequent preview can be approved. Notifications alone do not establish a no-op.
+- [ ] Preview sheet deletion and reject. Expect a single short scope notice when all deleted categories are unknown. Test a conflicting title and an identified additional deletion separately. Keep unexpected effects and script warnings visible. Confirm totals remain in details.
+- [ ] On the disposable copy, check the Comments preview for one proposal label. After one reversible approval the named instance, field and historical pair should appear once. Check the preview caption, limitations and evidence in details, independently read back the value, undo once and confirm restoration.
+- [ ] Check localized selection and view-code lookup. Check that replies omit irrelevant inventories and describe failures in plain language. Prompt changes do not guarantee script correctness or prevent late delivery. Reject any late review.
 
 ### Remaining checklist and retest procedure
 
