@@ -108,9 +108,34 @@ public sealed class AssistantGeneratedCSharpWriteFacadeTests
         Assert.Contains("API totals and raw notifications exclusively in expandable technical details", prompt);
         Assert.Contains("script warnings and partial preview limits", prompt);
         Assert.Contains("including incomplete identification", prompt);
+        Assert.Contains("Omit unrelated inventory totals", prompt);
+        Assert.Contains("A request timeout does not establish expiration", prompt);
+        Assert.Contains("built-in category and parameter identifiers", prompt);
+        Assert.Contains("unique delimited prefix", prompt);
+        Assert.Contains("full-sheet bounds are not a solid obstacle", prompt);
         Assert.Contains("Never infer a total affected count from a sample", prompt);
         Assert.DoesNotContain("Describe the summary.", prompt);
         Assert.DoesNotContain("Describe the returned lines to the person.", prompt);
+    }
+
+    [Fact]
+    public void Failed_placement_is_not_an_invitation_to_approve_even_with_notifications()
+    {
+        var node = new JsonObject
+        {
+            ["presentation_status"] = "Delivered", ["added_count"] = 0, ["modified_count"] = 8, ["deleted_count"] = 0,
+            ["lines"] = new JsonArray("Modification proposée", "Aucune modification à approuver.",
+                "Aperçu partiel · certains effets restent indéterminés.", "Avertissement du script · Espace insuffisant",
+                "Impact observé · notifications Revit, effets non confirmés", "Notifications de modification · vues · 8"),
+        };
+        var input = new Dictionary<string, object?> { ["result"] = node };
+        var result = Assert.IsType<JsonObject>(AssistantGeneratedCSharpWriteFacade.ProjectPreviewForAssistant(input)["result"]);
+        Assert.False(result["approval_required"]!.GetValue<bool>());
+        var summary = result["summary"]!.GetValue<string>();
+        Assert.StartsWith("Aucune modification à approuver.", summary);
+        Assert.Contains("Espace insuffisant", summary);
+        Assert.Contains("Aperçu partiel", summary);
+        Assert.DoesNotContain("8", summary);
     }
 
     [Fact]

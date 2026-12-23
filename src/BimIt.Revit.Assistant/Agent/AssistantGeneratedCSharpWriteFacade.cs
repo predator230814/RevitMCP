@@ -379,7 +379,7 @@ internal sealed class AssistantGeneratedCSharpWriteFacade
         var projected = new JsonObject
         {
             ["status"] = status,
-            ["approval_required"] = approvalRequired,
+            ["approval_required"] = approvalRequired && !NoAction(lines),
             ["presentation"] = presentationName,
             ["summary"] = string.Join("\n", ConversationLines(node, lines)),
         };
@@ -395,6 +395,9 @@ internal sealed class AssistantGeneratedCSharpWriteFacade
             ["result"] = projected,
         };
     }
+
+    private static bool NoAction(string[] lines) => lines.Length >= 2 &&
+        lines[0] == "Modification proposée" && lines[1] == "Aucune modification à approuver.";
 
     // Keep host observations separate from unverified script details. Never
     // infer the scope of deletions from an operation title or a modified view.
@@ -413,7 +416,7 @@ internal sealed class AssistantGeneratedCSharpWriteFacade
         var creations = Count("added_count");
         var changes = Count("modified_count");
         var deletions = Count("deleted_count");
-        var summary = new List<string> { lines[0] };
+        var summary = new List<string> { NoAction(lines) ? lines[1] : lines[0] };
         var claims = new List<string>();
         var measured = false;
         var uncertain = false;
@@ -479,7 +482,7 @@ internal sealed class AssistantGeneratedCSharpWriteFacade
         {
             summary.Add("Notifications Revit sans modification de propriété confirmée.");
         }
-        else if (creations == 0 && changes == 0 && deletions == 0)
+        else if (!NoAction(lines) && creations == 0 && changes == 0 && deletions == 0)
         {
             summary.Add("Aucun changement observé dans l’aperçu Revit.");
         }
