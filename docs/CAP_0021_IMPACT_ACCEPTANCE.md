@@ -71,6 +71,14 @@ Revit 26.5.10.38 loaded an isolated `live166-fallback` build based on `9e9fa6260
 
 Live checks still open include missing or misleading descriptions, keyboard scrolling and clipboard denial. The fallback run establishes behavior under simulated primary unavailability.
 
+### Post-pilot corrections — UI 2026-12-23.3
+
+The live records above describe earlier builds. Both local surfaces now keep element totals in technical details, including after apply. An observed deletion always triggers a visible warning, even with no script description or a conflicting creation title. The warning does not assert which source views survived. A placement and its source view are distinct. Unexpected creations, script warnings, partial coverage and measured property differences also remain visible.
+
+The Assistant requests digits and all requested actions in the proposed title. The local formatter handles common small sheet quantities and the explicit French one-view-per-sheet placement detail. It never converts element totals to sheet counts. Original claims remain available in details. For recognized previews with structured counts, the conversation receives qualitative host signals separately from script claims. Modification notifications alone cannot establish a property change.
+
+Automated checks passed for the post-pilot corrections. A live retest of this revision is pending. Include the 125-creation case, the contradictory deletion case and a grouped measurement in both panes. Verify the conversation keeps the practical scope and relevant warnings.
+
 ### Remaining checklist and retest procedure
 
 Use a disposable project with synthetic sheets, views and schedules. Record the commit, Revit build, loaded DLL and both UI revisions. Run the preview checks in the inline Assistant and the dedicated approval pane. Reject previews unless performing the separate reversible apply check.
@@ -78,7 +86,7 @@ Use a disposable project with synthetic sheets, views and schedules. Record the 
 The renderer can promote a bounded top-level title or summary that starts with a recognized English or French action and fits the broad host activity. This check cannot validate the objects, quantities or meaning of the claim. The pilot counts below are synthetic test cases. Reconcile live totals with the actual model.
 
 - [ ] **Create and place.** Preview five lighting sheets with views, a view on E301, and general notes and room schedules on E300. Confirm the operation leads under the unverified script label. Five sheets and 75 Revit creations can coexist. Check totals, grouped notifications and the named sample in details.
-- [ ] **Destructive preview only.** Preview removal of 95 disposable sheets. Check the full deletion count (2,234 in the fixture) and warnings before opening details. Repeat with a missing title and with a creation title masking deletions. Confirm deletions remain prominent. Reject and check the sheets still exist.
+- [ ] **Destructive preview only.** Preview removal of 95 disposable sheets. Check the warning before opening details. Confirm the full deletion count (2,234 in the fixture) appears in details only. Repeat with a missing title and with a creation title masking deletions. Confirm the warning remains prominent. Reject and check the sheets still exist.
 - [ ] **Coverage.** Check one partial notice for unidentified deletions, more than eight named creations, and an edit beyond the 32-element comparison budget. Inspect the reason and unknown counts. A complete ID list can still lack names or categories, since deleted elements are described after deletion. Verify a fully measured single edit has no partial notice.
 - [ ] **Apply and undo.** Inspect one reversible Comments edit, then approve locally. Confirm the result separates the proposed operation, historical values and verified creation/deletion counts. Check observed modification notifications and limits in details. Read back the actual value and undo once. Confirm the result cannot approve again.
 - [ ] **Copy.** With Diagnostics on and off, use the mouse and keyboard on two different replies. Paste into a plain-text editor. Check original headings, lists, fences, pipes and line breaks, with no title, activity or tool metadata. Confirm brief feedback, no copy action on user or in-progress rows, and a quiet failure if clipboard access is unavailable.
