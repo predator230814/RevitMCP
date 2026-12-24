@@ -32,11 +32,14 @@ function renderAssistantMarkdown(source) {
       continue;
     }
     if (isTableStart(lines, index)) {
-      const width = splitRow(lines[index]).length;
-      let table = "<div class=\"table-scroll\"><table><thead><tr>" + cells(splitRow(lines[index]), "th", width) + "</tr></thead><tbody>";
+      const headers = splitRow(lines[index]);
+      const alignments = splitRow(lines[index + 1]).map(marker =>
+        marker.endsWith(":") ? (marker.startsWith(":") ? "center" : "right") : "");
+      let table = '<div class="table-scroll" role="region" aria-label="Response table" tabindex="0"><table><thead><tr>' +
+        cells(headers, "th", headers.length, alignments) + "</tr></thead><tbody>";
       index += 2;
       while (index < lines.length && isTableRow(lines[index])) {
-        table += "<tr>" + cells(splitRow(lines[index]), "td", width) + "</tr>";
+        table += "<tr>" + cells(splitRow(lines[index]), "td", headers.length, alignments) + "</tr>";
         index += 1;
       }
       html += table + "</tbody></table></div>";
@@ -111,11 +114,13 @@ function splitRow(line) {
   return parts;
 }
 
-function cells(values, tag, width) {
+function cells(values, tag, width, alignments) {
   let html = "";
   const count = Math.max(width, values.length);
   for (let index = 0; index < count; index += 1) {
-    html += "<" + tag + ">" + renderInline(values[index] || "") + "</" + tag + ">";
+    const scope = tag === "th" ? ' scope="col"' : "";
+    const alignment = alignments[index] ? ' class="align-' + alignments[index] + '"' : "";
+    html += "<" + tag + scope + alignment + ">" + renderInline(values[index] || "") + "</" + tag + ">";
   }
   return html;
 }

@@ -344,6 +344,13 @@ internal sealed class RevitGeneratedWritePreviewHost : IGeneratedWritePreviewHos
         return new ObservedWriteObject
         {
             Kind = kind,
+            SheetObject = element switch
+            {
+                ViewSheet => SheetObjectKind.Sheet,
+                Viewport => SheetObjectKind.Viewport,
+                ScheduleSheetInstance => SheetObjectKind.SchedulePlacement,
+                _ => SheetObjectKind.None,
+            },
             Name = name,
             Category = category,
             IsTag = element is IndependentTag,

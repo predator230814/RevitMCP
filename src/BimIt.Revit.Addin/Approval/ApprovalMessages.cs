@@ -291,7 +291,13 @@ internal static class ApprovalReviewJson
         => new()
         {
             ["createdCount"] = preview.CreatedCount,
+            ["modifiedCount"] = preview.ModifiedCount,
             ["deletedCount"] = preview.DeletedCount,
+            ["deletionScope"] = preview.DeletionScope,
+            ["unidentifiedDeletionsOnly"] = preview.UnidentifiedDeletionsOnly,
+            ["noAction"] = preview.NoAction,
+            ["proposedOperation"] = preview.ProposedOperation,
+            ["creationProposed"] = preview.CreationProposed,
             ["incomplete"] = preview.Incomplete,
             ["summary"] = preview.Summary,
             ["primaryLines"] = preview.CardActions,
@@ -309,7 +315,7 @@ internal static class ApprovalReviewJson
                 subject = row.Subject,
                 property = row.Property,
             }),
-            ["coverage"] = preview.Coverage,
+            ["coverage"] = preview.Coverage.Concat(preview.DisplayLimits),
             ["impactLines"] = preview.ImpactLines,
             ["proposedRows"] = Rows(preview.ProposedRows),
             ["verifiedRows"] = Rows(preview.VerifiedRows),
@@ -329,6 +335,7 @@ internal static class ApprovalReviewJson
             return JsonSerializer.Serialize(new Dictionary<string, object?>
             {
                 ["type"] = "generatedCSharpWritePhase",
+                ["creationTopic"] = result.Kind == ApprovalUiDispatchKind.Applied ? appliedPreview?.CreationTopic : null,
                 ["preview"] = result.Kind == ApprovalUiDispatchKind.Applied && appliedPreview != null
                     ? LocalImpact(appliedPreview) : null,
                 ["phase"] = result.Kind switch

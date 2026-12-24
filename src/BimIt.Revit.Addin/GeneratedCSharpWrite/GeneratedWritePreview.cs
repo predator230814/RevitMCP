@@ -11,8 +11,11 @@ internal enum ObservedWriteKind
     ParameterFilter = 3,
 }
 
+internal enum SheetObjectKind { None, Sheet, Viewport, SchedulePlacement }
+
 internal sealed class ObservedWriteObject
 {
+    public SheetObjectKind SheetObject { get; init; }
     public ObservedWriteKind Kind { get; init; }
 
     public string? Name { get; init; }
@@ -37,9 +40,9 @@ internal sealed class GeneratedWritePreview
     public required IReadOnlyList<string> PrimaryLines { get; init; }
 
     /// <summary>
-    /// Phrase-style bullets ("N éléments modifiés") for every observed created, modified, and
+    /// Technical groups for every observed created, modified, and
     /// deleted element. Shown under "Impact observé" in both approval UIs and included in the
-    /// MCP preview <c>lines</c> and the Assistant summary.
+    /// MCP preview <c>lines</c>. The Assistant projects qualitative signals separately.
     /// </summary>
     public required IReadOnlyList<string> ImpactLines { get; init; }
 
@@ -50,8 +53,16 @@ internal sealed class GeneratedWritePreview
     public int ComparisonLineCount { get; init; }
     public IReadOnlyList<string> CardActions { get; init; } = [];
     public int CreatedCount { get; init; }
+    public int ModifiedCount { get; init; }
     public int DeletedCount { get; init; }
+    public string? DeletionScope { get; init; }
+    public bool UnidentifiedDeletionsOnly { get; init; }
+    public bool NoAction { get; init; }
     public bool Incomplete { get; init; }
+    public IReadOnlyList<string> DisplayLimits { get; init; } = [];
+    public string? ProposedOperation { get; init; }
+    public bool CreationProposed { get; init; }
+    public string? CreationTopic { get; init; }
 
     public IReadOnlyList<string> Coverage { get; init; } = [];
 
@@ -85,12 +96,12 @@ internal sealed class GeneratedWritePreview
         };
         if (observedAdded is int added && observedDeleted is int deleted)
         {
-            lines.Add(
-                "Observé à l'application : "
-                + added.ToString(CultureInfo.InvariantCulture)
-                + " créé(s), "
-                + deleted.ToString(CultureInfo.InvariantCulture)
-                + " supprimé(s).");
+            lines.Add($"Observations à l’application · créations {added} · suppressions {deleted}");
+        }
+
+        if (observedModified is int modified)
+        {
+            lines.Add($"Notifications de modification à l’application · {modified} (non comparées à l’aperçu).");
         }
 
         lines.Add("Modèle lié non modifié");
@@ -139,6 +150,17 @@ internal sealed class GeneratedWritePreview
     public IReadOnlyList<string> ToLines()
     {
         var lines = new List<string> { Title };
+        if (NoAction) lines.Add("Aucune modification à approuver.");
+        if (DeletionScope is not null)
+        {
+            lines.Add("Suppressions détectées dans l’aperçu. " + DeletionScope);
+        }
+        if (Incomplete)
+        {
+            lines.Add(DisplayLimits.Count > 0
+                ? "Aperçu partiel · identification incomplète des éléments."
+                : "Aperçu partiel · certains effets restent indéterminés.");
+        }
         lines.AddRange(PrimaryLines);
         lines.AddRange(Coverage);
         foreach (var warning in Warnings)
@@ -225,7 +247,10 @@ internal static class GeneratedWritePreviewBuilder
         }
 
         impact.AddRange(Phrases(createdGroups, "créé"));
-        impact.AddRange(Phrases(modifiedGroups, "modifié"));
+        foreach (var (category, count) in modifiedGroups)
+        {
+            impact.Add($"Notifications de modification · {Plural(category, count)} · {count}");
+        }
         impact.AddRange(Phrases(deletedGroups, "supprimé"));
         if (deletedGroups.Count == 0 && totalDeleted is null or 0)
         {
@@ -268,18 +293,6 @@ internal static class GeneratedWritePreviewBuilder
         primary.AddRange(createdGroups.Select(group => Capitalize(Clause("créer", group.Key, group.Value))));
         primary.AddRange(deletedGroups.Select(group => Capitalize(Clause("supprimer", group.Key, group.Value))));
         var actions = new List<string>();
-        void AddActionCount(string verb, int count, List<KeyValuePair<string, int>> groups)
-        {
-            if (count > 0)
-            {
-                actions.Add(count == 1 && groups.Count == 1
-                    ? Clause(verb, groups[0].Key, count)
-                    : $"{verb} {count} {Plural("élément", count)}");
-            }
-        }
-
-        AddActionCount("Créer", totalCreated ?? created.Count, createdGroups);
-        AddActionCount("Supprimer", totalDeleted ?? deleted.Count, deletedGroups);
         AddTruncationNote(primary, "créés", created.Count, totalCreated);
         AddTruncationNote(primary, "modifiés", modified.Count, totalModified);
         AddTruncationNote(primary, "supprimés", deleted.Count, totalDeleted);
@@ -289,6 +302,26 @@ internal static class GeneratedWritePreviewBuilder
             actions.Add(primary[0]);
         }
 
+        // The ID census may be complete even when the local review cannot identify
+        // deleted objects (read after deletion), or only lists a subset of names.
+        var limits = new List<string>();
+        if (created.Count > verifiedRows.Count)
+        {
+            limits.Add($"Noms affichés · {verifiedRows.Count} sur {totalCreated ?? created.Count} créations.");
+        }
+
+        var unidentified = deleted.Count(item => item.Kind == ObservedWriteKind.Element && string.IsNullOrWhiteSpace(item.Category));
+        if (unidentified > 0)
+        {
+            limits.Add($"Suppressions de catégorie inconnue · {unidentified}.");
+        }
+
+        if (templateTotal > targets.Count)
+        {
+            limits.Add($"Noms de gabarits affichés · {targets.Count} sur {templateTotal}.");
+        }
+
+        var operation = proposal.Operation(totalCreated ?? created.Count, modifiedCount, totalDeleted ?? deleted.Count);
         return new GeneratedWritePreview
         {
             Title = TitleText,
@@ -298,8 +331,20 @@ internal static class GeneratedWritePreviewBuilder
             ComparisonLineCount = comparisonLineCount,
             CardActions = actions,
             CreatedCount = totalCreated ?? created.Count,
+            ModifiedCount = modifiedCount,
             DeletedCount = totalDeleted ?? deleted.Count,
-            Incomplete = presentation.Incomplete ||
+            DeletionScope = DescribeDeletions(deleted, totalDeleted ?? deleted.Count, unidentified),
+            UnidentifiedDeletionsOnly = unidentified > 0 && unidentified == deleted.Count && (totalCreated ?? created.Count) == 0,
+            // Modification notifications alone do not establish a no-op. A failed
+            // placement may create and remove a temporary viewport during preview.
+            NoAction = (totalCreated ?? created.Count) == 0 && (totalDeleted ?? deleted.Count) == 0 &&
+                presentation.Rows.Count == 0 && (modifiedCount == 0 ||
+                    proposal.Summary is "Aucun placement proposé." or "No placement proposed."),
+            ProposedOperation = operation.Text,
+            CreationProposed = operation.Creation,
+            CreationTopic = CreationTopic(created),
+            DisplayLimits = limits,
+            Incomplete = presentation.Incomplete || limits.Count > 0 ||
                 modifiedCount > modified.Count || modifiedCount > ImpactBudget.MaxElements ||
                 totalCreated > created.Count || totalDeleted > deleted.Count,
             Coverage = presentation.Coverage,
@@ -380,6 +425,40 @@ internal static class GeneratedWritePreviewBuilder
         return char.ToUpper(text[0], CultureInfo.GetCultureInfo("fr-FR")) + text[1..];
     }
 
+    // Use only observed preview classes to describe the operation, never the script's
+    // title, claimed quantities or localized category names.
+    private static string? CreationTopic(IReadOnlyList<ObservedWriteObject> created)
+    {
+        var sheets = created.Any(item => item.SheetObject == SheetObjectKind.Sheet);
+        var views = created.Any(item => item.SheetObject == SheetObjectKind.Viewport);
+        var schedules = created.Any(item => item.SheetObject == SheetObjectKind.SchedulePlacement);
+        if (sheets) return views ? "Création de feuilles et placement de vues." : "Création de feuilles.";
+        if (views && schedules) return "Placement de vues et de nomenclatures.";
+        if (views) return "Placement de vue sur feuille.";
+        if (schedules) return "Placement de nomenclature sur feuille.";
+        return null;
+    }
+
+    private static string? DescribeDeletions(IReadOnlyList<ObservedWriteObject> deleted, int total, int unidentified)
+    {
+        if (total == 0) return null;
+
+        // A sheet or schedule is also a Revit View. Prefer its observed category.
+        // Neither a proposal nor a modification notification identifies a deletion.
+        var categories = deleted.Select(item =>
+                item.Kind is ObservedWriteKind.Element or ObservedWriteKind.View && !string.IsNullOrWhiteSpace(item.Category)
+                    ? item.Category.Trim() : Singular(item))
+            .Where(label => label != "élément")
+            .Distinct(StringComparer.OrdinalIgnoreCase).Take(4).ToArray();
+        var scope = categories.Length == 0 ? "" :
+            "Catégories identifiées dans l’aperçu · " + string.Join(", ", categories.Take(3)) + (categories.Length > 3 ? "…" : ".");
+        if (unidentified > 0 || total > deleted.Count || categories.Length == 0)
+        {
+            scope += " La portée exacte des suppressions est inconnue.";
+        }
+        return scope.Trim();
+    }
+
     private static void CollectTargets(IReadOnlyList<ObservedWriteObject> items, List<string> targets)
     {
         foreach (var item in items)
@@ -413,6 +492,15 @@ internal static class GeneratedWritePreviewBuilder
     {
         foreach (var group in groups)
         {
+            // A localized Revit category is a label, often already plural. Do not
+            // attach a guessed gender or a singular participle to that label.
+            if (!IsKnownKind(group.Key) && group.Key != "élément")
+            {
+                var action = participle == "créé" ? "Créations" : "Suppressions";
+                yield return $"{action} · {group.Key} · {group.Value}";
+                continue;
+            }
+
             yield return group.Value.ToString(CultureInfo.InvariantCulture)
                 + " "
                 + Plural(group.Key, group.Value)
@@ -421,11 +509,16 @@ internal static class GeneratedWritePreviewBuilder
         }
     }
 
-    private static string Clause(string verb, string singular, int count)
+    internal static string Clause(string verb, string singular, int count)
     {
         if (count == 1 && singular is "Etiquettes pour luminaires" or "Étiquettes pour luminaires")
         {
             return verb + " une étiquette de luminaire";
+        }
+
+        if (!IsKnownKind(singular) && singular != "élément")
+        {
+            return $"{verb} · {singular} · {count}";
         }
 
         return verb + " " + count.ToString(CultureInfo.InvariantCulture) + " " + Plural(singular, count);
@@ -517,9 +610,83 @@ internal static class GeneratedWritePreviewBuilder
 internal readonly record struct GeneratedWriteProposal(
     IReadOnlyList<GeneratedWriteRow> Rows,
     IReadOnlyList<string> Warnings,
-    string? LinkedSource)
+    string? LinkedSource,
+    string? Title = null,
+    string? Summary = null)
 {
     public static GeneratedWriteProposal Empty { get; } = new([], [], null);
+
+    // Presentation hint only. Never infer intent from category totals or let
+    // a free-form detail labelled "Opération" stand in for a top-level claim.
+    public (string? Text, bool Creation) Operation(int created, int modified, int deleted)
+    {
+        foreach (var text in new[] { Title, Summary })
+        {
+            if (string.IsNullOrEmpty(text) || text.Length > 120 ||
+                text.Any(c => char.IsControl(c) || char.GetUnicodeCategory(c) is
+                    UnicodeCategory.Format or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator))
+            {
+                continue;
+            }
+
+            var space = text.IndexOf(' ');
+            if (space <= 0)
+            {
+                continue;
+            }
+
+            var verb = text[..space].ToLowerInvariant();
+            var creation = verb is "create" or "add" or "place" or "créer" or "création" or "ajouter" or "ajout" or "placer" or "placement";
+            var compatible = verb switch
+            {
+                "delete" or "remove" or "supprimer" or "suppression" => deleted > 0,
+                "change" or "set" or "update" or "rename" or "move" or "modifier" or "définir" or "renommer" or "déplacer"
+                    => modified > 0 && deleted == 0,
+                _ => creation && created > 0 && deleted == 0,
+            };
+            if (compatible)
+            {
+                return (FormatOperation(text), creation);
+            }
+        }
+
+        return (null, false);
+    }
+
+    private string FormatOperation(string text)
+    {
+        // Only normalize a leading quantity of sheets. Never rewrite names or
+        // derive a business quantity from the host element totals.
+        var words = text.Split(' ', 4);
+        if (words.Length < 3 || (words[2].TrimEnd('.').ToLowerInvariant() is not ("feuilles" or "sheets") &&
+            !text.Contains(" lighting sheets", StringComparison.OrdinalIgnoreCase)))
+        {
+            return text;
+        }
+
+        words[1] = words[1].ToLowerInvariant() switch
+        {
+            "deux" or "two" => "2", "trois" or "three" => "3", "quatre" or "four" => "4",
+            "cinq" or "five" => "5", "six" => "6", "sept" or "seven" => "7",
+            "huit" or "eight" => "8", "neuf" or "nine" => "9", "dix" or "ten" => "10",
+            _ => words[1],
+        };
+        var title = string.Join(" ", words);
+        var placements = Rows.Where(row => row.Label.Equals("Placement", StringComparison.OrdinalIgnoreCase)).ToArray();
+        if (title.StartsWith("Créer ", StringComparison.OrdinalIgnoreCase) &&
+            !title.Contains("vue", StringComparison.OrdinalIgnoreCase) &&
+            placements.Length == 1 &&
+            placements[0].Value.TrimEnd('.') is "Une vue par feuille" or "Une vue par feuille, centrée sur la feuille")
+        {
+            var combined = title.TrimEnd('.') + " et placer leurs vues";
+            if (combined.Length <= 120)
+            {
+                return combined;
+            }
+        }
+
+        return title;
+    }
 }
 
 internal static class GeneratedWriteProposalParser
@@ -549,7 +716,8 @@ internal static class GeneratedWriteProposalParser
             ReadDetails(root, rows);
             var warnings = ReadWarnings(root);
             TryString(root, "linked_source", out var linked);
-            return new GeneratedWriteProposal(rows, warnings, string.IsNullOrWhiteSpace(linked) ? null : linked);
+            TryString(root, "summary", out var summary);
+            return new GeneratedWriteProposal(rows, warnings, string.IsNullOrWhiteSpace(linked) ? null : linked, title, summary);
         }
         catch (JsonException)
         {

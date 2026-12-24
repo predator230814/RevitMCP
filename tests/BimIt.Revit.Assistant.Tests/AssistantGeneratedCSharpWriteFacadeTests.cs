@@ -105,10 +105,80 @@ public sealed class AssistantGeneratedCSharpWriteFacadeTests
         Assert.Contains("shared by all instances of that type", prompt);
         Assert.Contains("Omit unchanged properties, including the type name", prompt);
         Assert.Contains("Preserve material warnings, creations, deletions", prompt);
-        Assert.Contains("sample counts and generic comparison limits in technical details", prompt);
+        Assert.Contains("API totals and raw notifications exclusively in expandable technical details", prompt);
+        Assert.Contains("script warnings and partial preview limits", prompt);
+        Assert.Contains("including incomplete identification", prompt);
+        Assert.Contains("Omit unrelated inventory totals", prompt);
+        Assert.Contains("A request timeout does not establish expiration", prompt);
+        Assert.Contains("built-in category and parameter identifiers", prompt);
+        Assert.Contains("unique delimited prefix", prompt);
+        Assert.Contains("full-sheet bounds are not a solid obstacle", prompt);
         Assert.Contains("Never infer a total affected count from a sample", prompt);
         Assert.DoesNotContain("Describe the summary.", prompt);
         Assert.DoesNotContain("Describe the returned lines to the person.", prompt);
+    }
+
+    [Fact]
+    public void Failed_placement_is_not_an_invitation_to_approve_even_with_notifications()
+    {
+        var node = new JsonObject
+        {
+            ["presentation_status"] = "Delivered", ["added_count"] = 0, ["modified_count"] = 8, ["deleted_count"] = 0,
+            ["lines"] = new JsonArray("Modification proposée", "Aucune modification à approuver.",
+                "Aperçu partiel · certains effets restent indéterminés.", "Avertissement du script · Espace insuffisant",
+                "Impact observé · notifications Revit, effets non confirmés", "Notifications de modification · vues · 8"),
+        };
+        var input = new Dictionary<string, object?> { ["result"] = node };
+        var result = Assert.IsType<JsonObject>(AssistantGeneratedCSharpWriteFacade.ProjectPreviewForAssistant(input)["result"]);
+        Assert.False(result["approval_required"]!.GetValue<bool>());
+        var summary = result["summary"]!.GetValue<string>();
+        Assert.StartsWith("Aucune modification à approuver.", summary);
+        Assert.Contains("Espace insuffisant", summary);
+        Assert.Contains("Aperçu partiel", summary);
+        Assert.DoesNotContain("8", summary);
+    }
+
+    [Fact]
+    public void Structural_preview_keeps_risks_separate_from_untrusted_claims_and_technical_counts()
+    {
+        var node = new JsonObject
+        {
+            ["presentation_status"] = "Requested", ["added_count"] = 125,
+            ["modified_count"] = 1097, ["deleted_count"] = 2234,
+            ["lines"] = new JsonArray("Modification proposée", "Mesuré · Lampes · Commentaires",
+                "Impact indéterminé · signal Revit « Modifier 322 vues »", "Créer 125 éléments", "Supprimer 2234 éléments",
+                "Avertissement du script · Vérifier les dépendances", "Détails proposés par le script · non vérifiés",
+                "Opération: Créer 5 feuilles", "Placement: Une vue par feuille",
+                "Impact observé · notifications Revit, effets non confirmés",
+                "Notifications Revit · créations 125, modifications 1097, suppressions 2234",
+                "322 vues modifiées", "2234 éléments supprimés", "Élément: Nom technique"),
+        };
+        var input = new Dictionary<string, object?> { ["result"] = node };
+        string Summary() => Assert.IsType<JsonObject>(
+            AssistantGeneratedCSharpWriteFacade.ProjectPreviewForAssistant(input)["result"])["summary"]!.GetValue<string>();
+        var before = node.ToJsonString();
+        var summary = Summary();
+        Assert.Equal(before, node.ToJsonString());
+        foreach (var text in new[] { "suppression", "Créations observées", "Commentaires", "Aperçu partiel",
+                     "Vérifier les dépendances", "non vérifiés", "Créer 5 feuilles", "Une vue par feuille" })
+        {
+            Assert.Contains(text, summary);
+        }
+        foreach (var text in new[] { "125", "322", "1097", "2234", "vues modifiées", "Nom technique" })
+        {
+            Assert.DoesNotContain(text, summary);
+        }
+
+        node["presentation_status"] = "Delivered";
+        node["lines"] = new JsonArray("Modification proposée", "Impact observé · notifications Revit, effets non confirmés",
+            "2234 éléments supprimés");
+        Assert.Contains("suppression", Summary());
+        node["added_count"] = 0;
+        node["deleted_count"] = 0;
+        node["lines"] = new JsonArray("Modification proposée", "Impact observé · notifications Revit, effets non confirmés",
+            "Notifications de modification · vues · 1097");
+        Assert.Contains("sans modification de propriété confirmée", Summary());
+        Assert.DoesNotContain("1097", Summary());
     }
 
     [Fact]
@@ -140,10 +210,41 @@ public sealed class AssistantGeneratedCSharpWriteFacadeTests
         }
 
         node["presentation_status"] = "Busy";
-        Assert.Contains("193", Summary());
+        Assert.DoesNotContain("193", Summary());
         node["presentation_status"] = "Started";
         lines[11] = "Notifications Revit · créations 0, modifications 193, suppressions 1";
-        Assert.Contains("suppressions 1", Summary());
+        lines[12] = "1 élément supprimé";
+        lines.RemoveAt(13);
+        Assert.Contains("Risque de suppression", Summary());
+        Assert.DoesNotContain("suppressions 1", Summary());
+    }
+
+    [Theory]
+    [InlineData("Requested")]
+    [InlineData("Delivered")]
+    [InlineData("Unavailable")]
+    public void Identification_limits_and_script_warnings_survive_without_modification_signals(string status)
+    {
+        var node = new JsonObject
+        {
+            ["presentation_status"] = status, ["added_count"] = 0, ["modified_count"] = 0, ["deleted_count"] = 2234,
+            ["lines"] = new JsonArray("Modification proposée",
+                "Suppressions détectées dans l’aperçu. Catégories identifiées dans l’aperçu · Murs. La portée exacte des suppressions est inconnue.",
+                "Aperçu partiel · identification incomplète des éléments.", "Supprimer 2233 éléments",
+                "Avertissement du script · Vérifier les dépendances", "Détails proposés par le script · non vérifiés",
+                "Opération: Supprimer 95 feuilles", "Impact observé · notifications Revit, effets non confirmés",
+                "2233 éléments supprimés", "Suppressions · Murs · 1"),
+        };
+        var input = new Dictionary<string, object?> { ["result"] = node };
+        var summary = Assert.IsType<JsonObject>(
+            AssistantGeneratedCSharpWriteFacade.ProjectPreviewForAssistant(input)["result"])["summary"]!.GetValue<string>();
+        Assert.Contains("Murs", summary);
+        Assert.Contains("portée exacte des suppressions est inconnue", summary);
+        Assert.Contains("Aperçu partiel · identification incomplète", summary);
+        Assert.Contains("Avertissement du script · Vérifier les dépendances", summary);
+        Assert.Contains("Supprimer 95 feuilles", summary);
+        Assert.DoesNotContain("223", summary);
+        Assert.DoesNotContain("éléments associés", summary);
     }
 
     [Fact]

@@ -10,6 +10,9 @@ const selectableProviderId = "github-copilot";
 // the strings the page fills from runtime state. A future fr-CA catalog can
 // replace both. This slice does not translate them.
 const assistantCopy = {
+  copyResponse: "Copy response as Markdown",
+  copied: "Copied",
+  copyFailed: "Copy failed",
   providerState: {
     not_configured: "Not configured",
     starting: "Starting",
@@ -138,7 +141,41 @@ function transcriptRow(message, turn, diagnostic) {
     ? `<p class="plain">${escapeHtml(message.body || "")}</p>`
     : `<div class="rich">${renderAssistantMarkdown(message.body || "")}</div>`;
   const activity = diagnostic ? activityHistory(message, turn) : skillSummary(message);
-  return `<li class="msg ${role}"><h3>${escapeHtml(message.title || "")}</h3>${body}${used}${activity}</li>`;
+  const copy = message.role === "assistant" && typeof message.body === "string" && message.body.trim()
+    ? `<div class="copy-response">
+         <button type="button" class="icon-button" data-copy-turn="${turn}" aria-label="${assistantCopy.copyResponse}" title="${assistantCopy.copyResponse}">
+           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+             <rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v10a1 1 0 0 0 1 1h1"/>
+           </svg>
+         </button>
+         <span role="status"></span>
+       </div>` : "";
+  return `<li class="msg ${role}"><h3>${escapeHtml(message.title || "")}</h3>${body}${copy}${used}${activity}</li>`;
+}
+
+function bindResponseCopies(messages) {
+  for (const button of timeline.querySelectorAll("button[data-copy-turn]")) {
+    // Capture only the original Markdown for this snapshot, never rendered or diagnostic text.
+    const body = messages[button.dataset.copyTurn].body;
+    const status = button.nextElementSibling;
+    let reset;
+    let pending = false;
+    button.addEventListener("click", async event => {
+      if (!event.isTrusted || pending) return;
+      pending = true;
+      window.clearTimeout(reset);
+      status.textContent = "";
+      try {
+        await navigator.clipboard.writeText(body);
+        status.textContent = assistantCopy.copied;
+      } catch {
+        status.textContent = assistantCopy.copyFailed;
+      } finally {
+        pending = false;
+        reset = window.setTimeout(() => { status.textContent = ""; }, 2500);
+      }
+    });
+  }
 }
 
 function activityCard(activities, turn, diagnostic) {
@@ -236,6 +273,7 @@ function render(snapshot) {
   document.getElementById("diagnostics").setAttribute("aria-pressed", String(diagnostic));
   const expanded = expandedActivities(timeline, snapshot.conversationId, diagnostic);
   timeline.innerHTML = messages.map((message, turn) => transcriptRow(message, turn, diagnostic)).join("");
+  bindResponseCopies(messages);
   const errors = document.getElementById("connection-errors");
   errors.textContent = [status.error, status.providerError].filter(Boolean).join(" · ");
   errors.hidden = !errors.textContent;
@@ -304,10 +342,12 @@ function renderApproval(approval) {
   const context = approvalContext(approval);
   node.hidden = false;
   const previewSlot = approval.reviewKind === "csharp_write" ? `<div id="approval-preview" class="approval-preview"></div>` : "";
-  const guidance = approval.reviewKind === "csharp_write"
+  const noAction = approval.reviewKind === "csharp_write" && approval.noAction === true;
+  const guidance = noAction ? "Fermez cet aperçu avec Reject ou Cancel." : approval.reviewKind === "csharp_write"
     ? "Approve this exact preview. BIM-IT will apply it immediately."
     : "Approve this exact preview. Changes are applied only through the existing controlled apply path.";
-  node.innerHTML = `<p class="approval-kicker">Trusted Revit preview</p><h2>Approval required</h2><p class="approval-summary">${escapeHtml(summary)}</p>${context ? `<p class="sub">${escapeHtml(context)}</p>` : ""}${previewSlot}<p class="sub">${guidance}</p><button id="approval-details-toggle" type="button">View details</button><div id="approval-details" class="approval-details"${approvalExpanded ? "" : " hidden"}></div><div class="approval-actions"><button id="approval-cancel" type="button">Cancel</button><button id="approval-reject" type="button">Reject</button><button id="approval-approve" type="button">Approve</button></div>`;
+  const heading = noAction || (previewSlot && approval.proposedOperation) ? "" : `<p class="approval-summary">${escapeHtml(summary)}</p>`;
+  node.innerHTML = `<p class="approval-kicker">Trusted Revit preview</p><h2>${noAction ? "Aucune modification à approuver" : "Approval required"}</h2>${heading}${context ? `<p class="sub">${escapeHtml(context)}</p>` : ""}${previewSlot}<p class="sub">${guidance}</p><button id="approval-details-toggle" type="button">View details</button><div id="approval-details" class="approval-details"${approvalExpanded ? "" : " hidden"}></div><div class="approval-actions"><button id="approval-cancel" type="button">Cancel</button><button id="approval-reject" type="button">Reject</button><button id="approval-approve" type="button">Approve</button></div>`;
   const details = document.getElementById("approval-details");
   const preview = document.getElementById("approval-preview");
   if (preview) {
@@ -321,7 +361,10 @@ function renderApproval(approval) {
   const sessionRef = approval.sessionRef;
   document.getElementById("approval-cancel").addEventListener("click", () => post({ type: "dismissCurrent", sessionRef }));
   document.getElementById("approval-reject").addEventListener("click", () => post({ type: "rejectCurrent", sessionRef }));
-  document.getElementById("approval-approve").addEventListener("click", () => {
+  const approveButton = document.getElementById("approval-approve");
+  approveButton.disabled = noAction;
+  approveButton.addEventListener("click", () => {
+    if (noAction) return;
     setApprovalActionsEnabled(false);
     post({ type: "approveCurrent", sessionRef });
   });
@@ -404,7 +447,7 @@ function approvalContext(approval) {
 function fillCSharpPreview(parent, approval) {
   parent.textContent = "";
   renderWriteImpact(parent, approval, false, addPreviewBullets);
-  document.getElementById("approval-details-toggle").textContent = impactDetailsTitle(approval);
+  document.getElementById("approval-details-toggle").textContent = "Détails techniques Revit";
 }
 
 function fillApprovalDetails(details, approval) {

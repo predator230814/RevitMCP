@@ -7,6 +7,12 @@
   border-left: 3px solid var(--muted, #777);
   overflow-wrap: anywhere;
 }
+.impact-operation {
+  display: block;
+  margin-top: 3px;
+  font-size: 16px;
+  font-weight: 650;
+}
 .impact-change {
   margin: 8px 0 12px;
   overflow-wrap: anywhere;
@@ -34,7 +40,18 @@
   white-space: pre-wrap;
   font-weight: 600;
 }
+.impact-note {
+  display: block;
+  margin-block: 6px;
+  padding: 6px 9px;
+  font-size: 13px;
+  background: color-mix(in srgb, currentColor 6%, transparent);
+  border-left: 3px solid var(--muted, #777);
+}
 .impact-alert {
+  display: block;
+  margin-block: 6px;
+  background: color-mix(in srgb, #d79a39 10%, transparent);
   padding: 6px 9px;
   border-left: 3px solid #d79a39;
   overflow-wrap: anywhere;

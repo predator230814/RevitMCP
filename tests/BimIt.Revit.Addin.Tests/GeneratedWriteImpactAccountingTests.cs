@@ -73,11 +73,11 @@ public sealed class GeneratedWriteImpactAccountingTests
         var lines = preview.AppliedSummaryLines(10, observedAdded: 0, observedDeleted: 0);
         var text = string.Join("\n", lines);
         var previewHeading = text.IndexOf("Notifications techniques Revit de l’aperçu", StringComparison.Ordinal);
-        var luminaire = text.IndexOf("1 Luminaires modifié", StringComparison.Ordinal);
+        var luminaire = text.IndexOf("Notifications de modification · Luminaires · 1", StringComparison.Ordinal);
         Assert.True(previewHeading >= 0 && luminaire > previewHeading);
         Assert.Contains("nombre d'éléments créés", text, StringComparison.Ordinal);
         Assert.Contains("ne sont pas une preuve", text, StringComparison.Ordinal);
-        Assert.Contains("Observé à l'application : 0 créé(s), 0 supprimé(s).", text, StringComparison.Ordinal);
+        Assert.Contains("Observations à l’application · créations 0 · suppressions 0", text, StringComparison.Ordinal);
         Assert.Contains("Annuler disponible via l'Undo Revit.", text, StringComparison.Ordinal);
     }
 

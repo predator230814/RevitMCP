@@ -631,7 +631,7 @@ public sealed class GeneratedWritePreviewTests
         Assert.DoesNotContain(preview.PrimaryLines, line => line.Contains("Résistance", StringComparison.Ordinal));
         Assert.DoesNotContain(preview.PrimaryLines, line => line.Contains("Modèle lié", StringComparison.Ordinal));
         Assert.Contains("1 filtre de vue créé", visible, StringComparison.Ordinal);
-        Assert.Contains("2 gabarits de vue modifiés", visible, StringComparison.Ordinal);
+        Assert.Contains("Notifications de modification · gabarits de vue · 2", visible, StringComparison.Ordinal);
         Assert.Contains("0 élément supprimé", visible, StringComparison.Ordinal);
         Assert.Contains("Filtre exemple", visible, StringComparison.Ordinal);
         Assert.Contains("Résistance demandée", visible, StringComparison.Ordinal);

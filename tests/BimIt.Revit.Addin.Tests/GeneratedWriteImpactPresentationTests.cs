@@ -30,7 +30,7 @@ public sealed class GeneratedWriteImpactPresentationTests
         Assert.Contains(preview.PrimaryLines, line => line.Contains("Luminaires", StringComparison.Ordinal) && line.Contains("3", StringComparison.Ordinal));
         Assert.DoesNotContain(preview.PrimaryLines, line => line.Contains("Aucun élément créé", StringComparison.Ordinal));
         Assert.Contains("Luminaires", preview.Summary, StringComparison.Ordinal);
-        Assert.Contains(preview.ImpactLines, line => line.Contains("Luminaires", StringComparison.Ordinal) && line.Contains("modifié", StringComparison.Ordinal));
+        Assert.Contains(preview.ImpactLines, line => line.Contains("Luminaires", StringComparison.Ordinal) && line.Contains("Notifications de modification", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -48,7 +48,7 @@ public sealed class GeneratedWriteImpactPresentationTests
 
         Assert.Contains(preview.PrimaryLines, line => line.Contains("Créer", StringComparison.Ordinal) && line.Contains("Etiquettes pour luminaires", StringComparison.Ordinal));
         Assert.DoesNotContain(preview.PrimaryLines, line => line.Contains("Aucun élément créé", StringComparison.Ordinal));
-        Assert.Contains(preview.ImpactLines, line => line.Contains("Etiquettes pour luminaires", StringComparison.Ordinal) && line.Contains("créé", StringComparison.Ordinal));
+        Assert.Contains(preview.ImpactLines, line => line.Contains("Etiquettes pour luminaires", StringComparison.Ordinal) && line.Contains("Créations ·", StringComparison.Ordinal));
         // Created tags must reach the MCP preview lines and, through them, the Assistant summary.
         Assert.Contains(preview.ToLines(), line => line.Contains("Etiquettes pour luminaires", StringComparison.Ordinal));
     }
@@ -67,7 +67,7 @@ public sealed class GeneratedWriteImpactPresentationTests
             otherDocumentsUnchanged: true);
 
         Assert.Contains(preview.PrimaryLines, line => line.Contains("Supprimer", StringComparison.OrdinalIgnoreCase) && line.Contains("Murs", StringComparison.Ordinal));
-        Assert.Contains(preview.ImpactLines, line => line.Contains("Murs", StringComparison.Ordinal) && line.Contains("supprimé", StringComparison.Ordinal));
+        Assert.Contains(preview.ImpactLines, line => line.Contains("Murs", StringComparison.Ordinal) && line.Contains("Suppressions ·", StringComparison.Ordinal));
         Assert.DoesNotContain(preview.ImpactLines, line => line.Contains("0 élément supprimé", StringComparison.Ordinal));
     }
 
