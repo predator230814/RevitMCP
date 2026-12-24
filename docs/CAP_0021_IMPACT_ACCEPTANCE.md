@@ -99,11 +99,13 @@ Revit 26.5.10.38 loaded the add-in, Assistant and its server from commit `383050
 
 The first sheet request timed out after 120 seconds. The host later delivered an empty preview. Its script compared instance IDs with type IDs. The cause of the delay remains open. The unsuccessful placement attempts used an exact match for a partial name, treated the entire title block as occupied, then failed policy validation. No failed placement was approved. The policy rejection preceded any transaction.
 
-### Focused retest — UI 2026-12-23.5 (pending)
+### Focused retest — UI 2026-12-24.1 (pending)
+
+This revision supersedes the .5 post-apply checklist. Only the host's successful apply outcome displays “Modification appliquée”. The short description uses observed preview classes or the measured field as the operation topic. It does not establish the final property value. Both surfaces keep material warnings visible. Failed and uncertain outcomes retain their failure presentation.
 
 - [ ] In both surfaces, verify that a zero-activity preview and a failed placement reporting `Aucun placement proposé.` with only modification notifications disable Approve. Reject or dismiss and confirm a valid subsequent preview can be approved. Notifications alone do not establish a no-op.
 - [ ] Preview sheet deletion and reject. Expect a single short scope notice when all deleted categories are unknown. Test a conflicting title and an identified additional deletion separately. Keep unexpected effects and script warnings visible. Confirm totals remain in details.
-- [ ] On the disposable copy, check the Comments preview for one proposal label. After one reversible approval the named instance, field and historical pair should appear once. Check the preview caption, limitations and evidence in details, independently read back the value, undo once and confirm restoration.
+- [ ] On the disposable copy, record initial instance Comments and check that the approval preview still shows the before/after pair. Approve one reversible edit locally. With details closed, expect a success heading and a short Comments description. Expand details and check the script proposal, historical pair, counts, evidence and verification limits. Independently read the same parameter, undo once and confirm restoration. Record the loaded revision and hashes.
 - [ ] Check localized selection and view-code lookup. Check that replies omit irrelevant inventories and describe failures in plain language. Prompt changes do not guarantee script correctness or prevent late delivery. Reject any late review.
 
 ### Remaining checklist and retest procedure
