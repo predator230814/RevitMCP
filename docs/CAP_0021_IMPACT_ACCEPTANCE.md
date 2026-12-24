@@ -99,13 +99,23 @@ Revit 26.5.10.38 loaded the add-in, Assistant and its server from commit `383050
 
 The first sheet request timed out after 120 seconds. The host later delivered an empty preview. Its script compared instance IDs with type IDs. The cause of the delay remains open. The unsuccessful placement attempts used an exact match for a partial name, treated the entire title block as occupied, then failed policy validation. No failed placement was approved. The policy rejection preceded any transaction.
 
-### Focused retest — UI 2026-12-24.1 (pending)
+### Focused retest — UI 2026-12-24.1
+
+**Passed on the inline Assistant surface.** Revit 26.5.10.38 loaded commit `f1cec6ae39398a591f052d84a38c3b7d60eac252` on a disposable copy. Both UI bundles referenced 2026-12-24.1. All 29 tracked hashes matched. The dedicated pane was covered by automated tests only on this revision.
+
+| Loaded assembly | SHA-256 |
+|---|---|
+| Addin | `B1DB7B457D7840AD1D4FD22FF451E656BB7B8F3806B3A02DBE6FF86432A6A7CC` |
+| Assistant | `205B8B37769478B4590F1E4C0AA246D2B790EF144768B41F7932C654D5BB4797` |
+| Server | `B29D26BBC1E4BC2FD9DF3367285224D90657C501C7955634E81ED54E5208671C` |
+
+The reviewer approved one instance Comments edit. Revit committed in 104 ms. The collapsed result showed the success heading, the operation description and the details disclosure. The script proposal, historical values, counts, evidence and verification limits were available inside. Independent reads of the same instance and parameter returned an absent value initially, `BIM-IT-166-FINAL` after application and an absent value again after one native Undo (`has_value=false`). This confirms restoration of the tested parameter only.
 
 This revision supersedes the .5 post-apply checklist. Only the host's successful apply outcome displays “Modification appliquée”. The short description uses observed preview classes or the measured field as the operation topic. It does not establish the final property value. Both surfaces keep material warnings visible. Failed and uncertain outcomes retain their failure presentation.
 
 - [ ] In both surfaces, verify that a zero-activity preview and a failed placement reporting `Aucun placement proposé.` with only modification notifications disable Approve. Reject or dismiss and confirm a valid subsequent preview can be approved. Notifications alone do not establish a no-op.
 - [ ] Preview sheet deletion and reject. Expect a single short scope notice when all deleted categories are unknown. Test a conflicting title and an identified additional deletion separately. Keep unexpected effects and script warnings visible. Confirm totals remain in details.
-- [ ] On the disposable copy, record initial instance Comments and check that the approval preview still shows the before/after pair. Approve one reversible edit locally. With details closed, expect a success heading and a short Comments description. Expand details and check the script proposal, historical pair, counts, evidence and verification limits. Independently read the same parameter, undo once and confirm restoration. Record the loaded revision and hashes.
+- [x] Verify the inline Comments preview, concise completion, expandable evidence, independent readback and restoration after one Undo.
 - [ ] Check localized selection and view-code lookup. Check that replies omit irrelevant inventories and describe failures in plain language. Prompt changes do not guarantee script correctness or prevent late delivery. Reject any late review.
 
 ### Remaining checklist and retest procedure
@@ -117,6 +127,6 @@ The renderer can promote a bounded top-level title or summary that starts with a
 - [ ] **Create and place.** Preview five lighting sheets with views, a view on E301, and general notes and room schedules on E300. Confirm the operation leads under the unverified script label. Five sheets and 75 Revit creations can coexist. Check totals, grouped notifications and the named sample in details.
 - [ ] **Destructive preview only.** Preview removal of 95 disposable sheets. Check the warning before opening details. Confirm the full deletion count (2,234 in the fixture) appears in details only. Repeat with a missing title and with a creation title masking deletions. Confirm the warning remains prominent. Reject and check the sheets still exist.
 - [ ] **Coverage.** Check one partial notice for unidentified deletions, more than eight named creations, and an edit beyond the 32-element comparison budget. Inspect the reason and unknown counts. A complete ID list can still lack names or categories, since deleted elements are described after deletion. Verify a fully measured single edit has no partial notice.
-- [ ] **Apply and undo.** Inspect one reversible Comments edit, then approve locally. Confirm the result separates the proposed operation, historical values and verified creation/deletion counts. Check observed modification notifications and limits in details. Read back the actual value and undo once. Confirm the result cannot approve again.
+- [x] **Apply and undo.** The inline result exposed no approval action. See the focused retest above for the independent readback and Undo.
 - [ ] **Copy.** With Diagnostics on and off, use the mouse and keyboard on two different replies. Paste into a plain-text editor. Check original headings, lists, fences, pipes and line breaks, with no title, activity or tool metadata. Confirm brief feedback, no copy action on user or in-progress rows, and a quiet failure if clipboard access is unavailable.
 - [ ] **Tables.** At 320 px and a wide dock, check long schedule names, escaped pipes, code and numeric alignment. Tab to the table and scroll with arrow keys. The conversation and composer should stay in place. Raw HTML must remain text. The [browser layout fixture](../tests/BimIt.Revit.Addin.Tests/Ui/table-layout.html) can also be opened locally in Edge to check both widths.
