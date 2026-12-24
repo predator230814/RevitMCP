@@ -335,6 +335,7 @@ internal static class ApprovalReviewJson
             return JsonSerializer.Serialize(new Dictionary<string, object?>
             {
                 ["type"] = "generatedCSharpWritePhase",
+                ["creationTopic"] = result.Kind == ApprovalUiDispatchKind.Applied ? appliedPreview?.CreationTopic : null,
                 ["preview"] = result.Kind == ApprovalUiDispatchKind.Applied && appliedPreview != null
                     ? LocalImpact(appliedPreview) : null,
                 ["phase"] = result.Kind switch

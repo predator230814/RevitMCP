@@ -66,18 +66,27 @@ public sealed class WriteImpactCardTests
             """{"details":{"Type":"Sample","Paramètre du type":"Code","Valeur":"A → B"},"warnings":["Check extent"]}""",
             true, totalModified: 193, evidence: tags.Append(ElementEvidence.Unknown).ToArray());
         var (visible, all) = Render(surface, preview, applied);
-        Assert.Contains("Proposition du script · non vérifiée", visible);
-        Assert.Contains("Paramètre du type · Code", visible);
-        Assert.Contains("Avant A", visible);
-        Assert.Contains("Après B", visible);
+        if (applied)
+        {
+            Assert.Contains("Mise à jour des étiquettes.", visible);
+            Assert.DoesNotContain("A → B", visible);
+            Assert.Contains("A → B", all);
+        }
+        else
+        {
+            Assert.Contains("Proposition du script · non vérifiée", visible);
+            Assert.Contains("Paramètre du type · Code", visible);
+            Assert.Contains("Avant A", visible);
+            Assert.Contains("Après B", visible);
+            Assert.Contains("plusieurs étiquettes", visible);
+        }
         Assert.DoesNotContain("8", visible);
-        Assert.Contains("plusieurs étiquettes", visible);
         Assert.Contains("toutes les occurrences du type", visible);
         Assert.Contains("Différences mesurées dans l’aperçu (8)", all);
         Assert.Contains("éléments examinés", all);
         Assert.Contains("Check extent", visible);
         Assert.Contains("Détails techniques Revit", visible);
-        Assert.Contains("Aperçu partiel", visible);
+        Assert.Equal(!applied, visible.Contains("Aperçu partiel", StringComparison.Ordinal));
         Assert.Equal(1, all.Split("Aperçu partiel").Length - 1);
         Assert.DoesNotContain("Comparaison incomplète", visible);
         Assert.Contains("Comparaison incomplète", all);
@@ -113,10 +122,21 @@ public sealed class WriteImpactCardTests
             """{"details":{"Élément":"Sample","Type conservé":"Sample","Paramètre modifié":"Code (type)","Valeur précédente":"First","Valeur proposée":"Next"}}""",
             true, evidence: [change, change]);
         var (visible, all) = Render(surface, preview, applied);
-        Assert.Contains("Proposition du script · non vérifiée", visible);
-        Assert.Contains("Sample · Paramètre de type · Code", visible);
-        Assert.Contains("Avant First", visible);
-        Assert.Contains("Après Next", visible);
+        if (applied)
+        {
+            Assert.DoesNotContain("First", visible);
+            Assert.DoesNotContain("Next", visible);
+            Assert.Contains("First", all);
+            Assert.Contains("Next", all);
+            Assert.Contains("toutes les occurrences", visible);
+        }
+        else
+        {
+            Assert.Contains("Proposition du script · non vérifiée", visible);
+            Assert.Contains("Sample · Paramètre de type · Code", visible);
+            Assert.Contains("Avant First", visible);
+            Assert.Contains("Après Next", visible);
+        }
         Assert.DoesNotContain("Old label", visible);
         Assert.Contains("Différences mesurées dans l’aperçu (2)", all);
         Assert.Contains("Old label", all);
@@ -185,6 +205,15 @@ public sealed class WriteImpactCardTests
         }
 
         var distinct = Card("Identifiant", "New");
+        if (applied)
+        {
+            Assert.Contains("Mise à jour des commentaires", distinct.Visible);
+            Assert.DoesNotContain("Identifiant", distinct.Visible);
+            Assert.Contains("Identifiant", distinct.All);
+            Assert.DoesNotContain("Other", Card("Commentaires", "Other").Visible);
+            Assert.Contains("Other", Card("Commentaires", "Other").All);
+            return;
+        }
         Assert.Contains("Paramètre d’occurrence · Identifiant", distinct.Visible);
         Assert.Contains("Occurrence · Commentaires", distinct.Visible);
         Assert.Contains("Proposition du script", distinct.Visible);
@@ -205,14 +234,16 @@ public sealed class WriteImpactCardTests
     public void Sheet_operations_lead_with_unverified_scope_and_retain_host_totals(string surface, bool applied)
     {
         const string create = "Create five lighting sheets and place their views.";
-        var sheets = Enumerable.Range(1, 75).Select(i => new ObservedWriteObject { Name = $"Item {i}" }).ToArray();
+        var sheets = Enumerable.Range(1, 75).Select(i => new ObservedWriteObject { Name = $"Item {i}",
+            SheetObject = i <= 5 ? SheetObjectKind.Sheet : SheetObjectKind.Viewport }).ToArray();
         var preview = GeneratedWritePreviewBuilder.Build(sheets, [], [],
             System.Text.Json.JsonSerializer.Serialize(new { title = create }), true);
         var card = Render(surface, preview, applied);
-        Assert.Contains("Proposition du script · non vérifiée Create 5 lighting sheets and place their views.", card.Visible);
+        Assert.Contains(applied ? "Création de feuilles et placement de vues." :
+            "Proposition du script · non vérifiée Create 5 lighting sheets and place their views.", card.Visible);
         Assert.DoesNotContain("75", card.Visible);
         Assert.Contains(create, card.All);
-        Assert.Contains("Aperçu partiel", card.Visible);
+        Assert.Contains("Aperçu partiel", card.All);
         Assert.Contains("8 sur 75 créations", card.All);
         Assert.Contains("Item 8", card.All);
         Assert.DoesNotContain("Item 9", card.All);
@@ -224,13 +255,15 @@ public sealed class WriteImpactCardTests
         var removal = GeneratedWritePreviewBuilder.Build([], [], deleted,
             """{"title":"Supprimer 95 feuilles.","warnings":["Check dependent views"]}""", true);
         var result = Render(surface, removal, applied);
-        Assert.Contains("Proposition du script · non vérifiée Supprimer 95 feuilles.", result.Visible);
+        Assert.Contains(applied ? "Suppression dans le modèle." :
+            "Proposition du script · non vérifiée Supprimer 95 feuilles.", result.Visible);
+        Assert.Contains("Supprimer 95 feuilles.", result.All);
         Assert.DoesNotContain("2234", result.Visible);
         Assert.DoesNotContain("éléments associés", result.Visible);
         Assert.Contains(applied ? "portée exacte des suppressions est inconnue" : "Portée des suppressions à confirmer", result.Visible);
         Assert.Contains(removal.ToLines(), line => line.StartsWith("Aperçu partiel · identification incomplète", StringComparison.Ordinal));
         Assert.Contains("Check dependent views", result.Visible);
-        Assert.Contains("Aperçu partiel", result.Visible);
+        Assert.Contains("Aperçu partiel", result.All);
         Assert.Contains("Suppressions de catégorie inconnue · 2234", result.All);
         Assert.Contains("2234 éléments supprimés", result.All);
         if (applied)
@@ -253,10 +286,10 @@ public sealed class WriteImpactCardTests
         var preview = GeneratedWritePreviewBuilder.Build(created, [new()], [],
             """{"title":"Créer cinq feuilles de test d’éclairage","details":{"Placement":"Une vue par feuille, centrée sur la feuille."}}""", true);
         var card = Render(surface, preview, applied);
-        Assert.Contains("Créer 5 feuilles de test d’éclairage et placer leurs vues", card.Visible);
+        Assert.Contains("Créer 5 feuilles de test d’éclairage et placer leurs vues", applied ? card.All : card.Visible);
         Assert.DoesNotContain("125", card.Visible);
         Assert.Contains("Créations · Fenêtres · 125", card.All);
-        Assert.Contains("Aperçu partiel", card.Visible);
+        Assert.Contains("Aperçu partiel", applied ? card.All : card.Visible);
         Assert.Contains("Notifications de modification · élément · 1", card.All);
 
         var other = GeneratedWritePreviewBuilder.Build(created, [], [],
@@ -297,7 +330,7 @@ public sealed class WriteImpactCardTests
                 Assert.DoesNotContain("2234", card.Visible);
                 Assert.Contains(applied ? "Suppressions constatées" : "Suppressions détectées", card.Visible);
                 Assert.Contains("suppressions 2234", card.All);
-                Assert.Contains("Aperçu partiel", card.Visible);
+                Assert.Contains("Aperçu partiel", applied ? card.All : card.Visible);
                 Assert.Contains("Liste tronquée", card.All);
             }
         }
@@ -329,7 +362,7 @@ public sealed class WriteImpactCardTests
     [Theory]
     [InlineData("Approval")]
     [InlineData("Assistant")]
-    public void Live_comments_result_shows_one_historical_pair_without_duplicate_claims(string surface)
+    public void Live_comments_result_keeps_values_and_claims_only_in_details(string surface)
     {
         const string proposal = """
             {"title":"Modifier le paramètre Commentaires du luminaire sélectionné","details":{
@@ -345,8 +378,8 @@ public sealed class WriteImpactCardTests
         Assert.Equal(1, card.Visible.Split("Proposition du script").Length - 1);
         Assert.Contains("Aperçu partiel", card.Visible);
         var result = Render(surface, preview, true);
-        Assert.Contains("Luminaire « L10C » · Commentaires Avant Sans valeur Après « BIM-IT-166-TEST-05 »", result.Visible);
-        Assert.Contains("Valeurs mesurées dans l’aperçu.", result.Visible);
+        Assert.Equal("Résultat Revit Modification appliquée Mise à jour des commentaires · Luminaire « L10C » Détails techniques Revit", result.Visible);
+        Assert.Contains("Avant Sans valeur Après « BIM-IT-166-TEST-05 »", result.All);
         Assert.DoesNotContain("Proposition du script", result.Visible);
         Assert.DoesNotContain("non vérifié", result.Visible);
         Assert.DoesNotContain("Aperçu partiel", result.Visible);
@@ -354,7 +387,8 @@ public sealed class WriteImpactCardTests
         Assert.Contains("non revérifiées", result.All);
         Assert.Contains("Valeur proposée", result.All);
         var conflict = Build(proposal.Replace("L10C", "Autre", StringComparison.Ordinal));
-        Assert.Contains("Autre", Render(surface, conflict, true).Visible);
+        Assert.Contains("Autre", Render(surface, conflict, true).All);
+        Assert.Equal(result.Visible, Render(surface, conflict, true).Visible);
     }
 
     [Theory]
@@ -375,13 +409,56 @@ public sealed class WriteImpactCardTests
         Assert.False(GeneratedWritePreviewBuilder.Build([], [], [new()], null, true).NoAction);
     }
 
-    private static (string Visible, string All) Render(string surface, GeneratedWritePreview preview, bool applied = false)
+    [Theory]
+    [InlineData("Approval")]
+    [InlineData("Assistant")]
+    public void Completion_uses_observed_placement_kind_instead_of_a_misleading_title(string surface)
+    {
+        foreach (var (kind, description) in new[]
+        {
+            (SheetObjectKind.Viewport, "Placement de vue sur feuille."),
+            (SheetObjectKind.SchedulePlacement, "Placement de nomenclature sur feuille."),
+        })
+        {
+            var preview = GeneratedWritePreviewBuilder.Build([new() { SheetObject = kind }], [], [],
+                """{"title":"Créer 999 feuilles","warnings":["Vérifier le chevauchement"]}""", true);
+            var result = Render(surface, preview, true);
+            Assert.Contains(description, result.Visible);
+            Assert.Contains("Vérifier le chevauchement", result.Visible);
+            Assert.DoesNotContain("999", result.Visible);
+            Assert.Contains("Créer 999 feuilles", result.All);
+        }
+    }
+
+    [Theory]
+    [InlineData("Approval")]
+    [InlineData("Assistant")]
+    public void Failed_or_uncertain_apply_never_renders_success(string surface)
+    {
+        var preview = GeneratedWritePreviewBuilder.Build([new() { SheetObject = SheetObjectKind.Sheet }], [], [],
+            """{"title":"Créer 5 feuilles"}""", true);
+        foreach (var presentation in new[] { GeneratedWriteFailurePresentation.NotApplied,
+                     GeneratedWriteFailurePresentation.CommittedUnverified, GeneratedWriteFailurePresentation.Indeterminate })
+        {
+            var outcome = GeneratedCSharpWriteApproveApplyResult.Fail("failure", "Contrôle impossible", presentation);
+            var failure = ApprovalUiDispatchResult.ApplyFailed(outcome.Title, outcome.Message, outcome.SummaryLines);
+            var result = Render(surface, preview, failure: failure);
+            Assert.Contains("Contrôle impossible", result.Visible);
+            Assert.DoesNotContain("Modification appliquée", result.Visible);
+            Assert.DoesNotContain("Création de feuilles", result.All);
+            Assert.DoesNotContain("Créer 5 feuilles", result.All);
+        }
+    }
+
+    private static (string Visible, string All) Render(string surface, GeneratedWritePreview preview, bool applied = false,
+        ApprovalUiDispatchResult? failure = null)
     {
         var engine = new Engine(options => options.MaxStatements(100_000));
-        var payload = applied
-            ? ApprovalReviewJson.SerializeDispatch(ApprovalUiDispatchResult.Applied("Applied", preview.AppliedSummaryLines()), preview)
+        var terminal = applied || failure != null;
+        var payload = terminal
+            ? ApprovalReviewJson.SerializeDispatch(failure ?? ApprovalUiDispatchResult.Applied("Applied", preview.AppliedSummaryLines()), preview)
             : WriteImpactEvidenceTests.Render(preview);
-        if (applied)
+        if (terminal)
         {
             Assert.DoesNotContain("sessionRef", payload);
         }
@@ -426,10 +503,17 @@ public sealed class WriteImpactCardTests
         {
             engine.Execute(app);
             engine.Execute("receive({data});");
-            if (!applied) Assert.Equal(preview.NoAction, engine.Evaluate("cache.approve.disabled").AsBoolean());
+            if (!terminal) Assert.Equal(preview.NoAction, engine.Evaluate("cache.approve.disabled").AsBoolean());
         }
-        else if (applied)
+        else if (terminal)
         {
+            if (failure != null)
+            {
+                engine.Execute("""
+                    function escapeHtml(text) { return text; }
+                    Object.defineProperty(main, "innerHTML", {set(html) { this.textContent = html; }});
+                    """);
+            }
             engine.Execute(app[app.IndexOf("function renderGeneratedCSharpWritePhase(", StringComparison.Ordinal)..
                 app.IndexOf("function setApprovalActionsEnabled(", StringComparison.Ordinal)]);
             engine.Execute(app[app.IndexOf("function addPreviewBullets(", StringComparison.Ordinal)..
@@ -454,6 +538,12 @@ public sealed class WriteImpactCardTests
         }
 
         var visible = engine.Evaluate("content(main, 0)").AsString();
+        if (applied)
+        {
+            Assert.Contains("Modification appliquée", visible);
+            foreach (var hidden in new[] { "Avant ", "Après ", "Proposition du script", "Aperçu partiel", "Décompte vérifié", "Résultat fonctionnel" })
+                Assert.DoesNotContain(hidden, visible);
+        }
         var firstDisclosure = engine.Evaluate("content(main, 1)").AsString();
         Assert.DoesNotContain("Old label", firstDisclosure);
         Assert.DoesNotContain("Old\n1", firstDisclosure);

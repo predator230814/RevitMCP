@@ -19,14 +19,19 @@ function impactPair(parent, heading, before, after) {
 }
 
 // Script labels are free text. Keep the original claim and never use it to scope a measurement.
-function showParameterProposal(parent, rows, measured) {
+function parameterScope(rows) {
   const parameters = rows.filter(row => /^(paramètre( modifié| de type| du type| d['’]occurrence| d['’]instance)?|type parameter|instance parameter|parameter)$/i.test(row.label));
-  if (!parameters.length) return;
 
   const typeSuffix = /\s*\((?:paramètre de )?type(?:\s*;\s*paramètre partagé)?\)$/i;
   const type = parameters.some(row => /\btype\b/i.test(row.label) || typeSuffix.test(row.value));
   const instanceSuffix = /(?:\s*\((?:instance|occurrence)\)| d['’](?:instance|occurrence)(?: \(intégré\))?)$/i;
   const instance = parameters.some(row => /\b(instance|occurrence)\b/i.test(row.label) || instanceSuffix.test(row.value));
+  return { parameters, type, instance, typeSuffix, instanceSuffix };
+}
+
+function showParameterProposal(parent, rows, measured) {
+  const { parameters, type, instance, typeSuffix, instanceSuffix } = parameterScope(rows);
+  if (!parameters.length) return;
   const caption = row => row.label + " · " + row.value;
   const targets = rows.filter(row => /^(type( conservé| \(nom conservé\))?|élément( ciblé)?|occurrence|luminaire( sélectionné)?)$/i.test(row.label));
   const target = targets[0];
@@ -77,7 +82,7 @@ function showParameterProposal(parent, rows, measured) {
   }
 }
 
-function showMeasuredGroups(parent, rows, compact) {
+function showMeasuredGroups(parent, rows) {
   const groups = new Map();
   for (const row of rows) {
     if (row.technical) continue;
@@ -95,12 +100,12 @@ function showMeasuredGroups(parent, rows, compact) {
       impactLine(parent, "p", "Le texte de plusieurs étiquettes change dans l’aperçu.", "impact-scope");
       continue;
     }
-    if (!compact && !labelled) {
+    if (!labelled) {
       impactLine(parent, "p", "Mesuré dans l’aperçu", "impact-scope");
       labelled = true;
     }
     const subject = group.length === 1 ? row.subject : row.category;
-    const heading = [subject, compact ? "" : scope[row.field], row.property].filter(Boolean).join(" · ");
+    const heading = [subject, scope[row.field], row.property].filter(Boolean).join(" · ");
     if (row.field === "TagHead" || row.field === "Position") {
       const movement = row.movement && group.every(item => item.movement === row.movement);
       impactLine(parent, "p", heading + (movement ? " · " + row.movement : " · déplacement mesuré"));
@@ -112,8 +117,8 @@ function showMeasuredGroups(parent, rows, compact) {
   }
 }
 
-function showOperation(parent, review, applied, compact) {
-  if (!compact && review.proposedOperation) {
+function showOperation(parent, review) {
+  if (review.proposedOperation) {
     const proposal = impactLine(parent, "div", "", "impact-proposal");
     impactLine(proposal, "div", "Proposition du script · non vérifiée", "impact-scope");
     const heading = impactLine(proposal, "h2", "", "impact-operation");
@@ -121,13 +126,13 @@ function showOperation(parent, review, applied, compact) {
   }
   if (review.deletedCount > 0) {
     const partial = review.incomplete ? "Aperçu partiel · " : "";
-    if (!applied && review.proposedOperation && review.unidentifiedDeletionsOnly) {
+    if (review.proposedOperation && review.unidentifiedDeletionsOnly) {
       impactLine(parent, "strong", partial + "Portée des suppressions à confirmer.", "impact-note");
     } else {
-      const label = applied ? "Suppressions constatées à l’application." : "Suppressions détectées dans l’aperçu.";
+      const label = "Suppressions détectées dans l’aperçu.";
       impactLine(parent, "strong", partial + label + " " + (review.deletionScope || "Leur portée est inconnue."), "impact-alert");
     }
-  } else if (review.incomplete && !compact) {
+  } else if (review.incomplete) {
     impactLine(parent, "p", "Aperçu partiel · voir les limites dans les détails", "impact-note");
   }
 }
@@ -150,13 +155,16 @@ function showImpactEvidence(parent, review) {
   }
 }
 
-function compactCommentsResult(review) {
-  const measured = (review.measuredRows || []).filter(row => !row.technical);
-  return !!review.proposedOperation && !review.createdCount && !review.deletedCount && measured.length === 1 &&
-    measured[0].field === "Comments" && measured[0].subject !== measured[0].category;
+function showImpactWarnings(parent, review) {
+  for (const warning of review.warnings || []) {
+    impactLine(parent, "p", "Avertissement du script · " + warning, "impact-alert");
+  }
+  if (review.createdCount > 0 && !review.creationProposed) {
+    impactLine(parent, "p", "Créations détectées dans l’aperçu. Vérifiez les éléments concernés dans les détails.", "impact-alert");
+  }
 }
 
-function renderWriteImpact(parent, review, details, bullets, applied = false) {
+function renderWriteImpact(parent, review, details, bullets) {
   const rows = review.measuredRows || [];
   if (details) {
     impactLine(parent, "p", "Aperçu Revit · créations " + review.createdCount +
@@ -170,19 +178,10 @@ function renderWriteImpact(parent, review, details, bullets, applied = false) {
     return;
   }
 
-  const compact = applied && compactCommentsResult(review);
-  showOperation(parent, review, applied, compact);
-  for (const warning of review.warnings || []) {
-    impactLine(parent, "p", "Avertissement du script · " + warning, "impact-alert");
-  }
-  if (review.createdCount > 0 && !review.creationProposed) {
-    impactLine(parent, "p", "Créations détectées dans l’aperçu. Vérifiez les éléments concernés dans les détails.", "impact-alert");
-  }
+  showOperation(parent, review);
+  showImpactWarnings(parent, review);
   if (!review.noAction) showParameterProposal(parent, review.proposedRows || [], rows);
-  showMeasuredGroups(parent, rows, compact);
-  if (compact) {
-    impactLine(parent, "p", "Valeurs mesurées dans l’aperçu.", "impact-scope");
-  }
+  showMeasuredGroups(parent, rows);
   if (!review.createdCount && !review.deletedCount && !rows.some(row => !row.technical)) {
     if (review.primaryLines?.length) {
       bullets(parent, review.primaryLines);
@@ -195,15 +194,44 @@ function renderWriteImpact(parent, review, details, bullets, applied = false) {
   if (review.rollbackLine) impactLine(parent, "p", review.rollbackLine, "impact-status");
 }
 
+// Only the host's applied phase reaches this renderer. The topic describes
+// the operation without asserting a readback of any value or object identity.
+function appliedTopic(message) {
+  const review = message.preview;
+  if (!review) return "Opération terminée dans Revit.";
+  if (review.deletedCount) return review.createdCount ? "Mise à jour du modèle." : "Suppression dans le modèle.";
+  if (review.createdCount) return message.creationTopic || "Ajout au modèle Revit.";
+  const rows = (review.measuredRows || []).filter(row => !row.technical);
+  if (rows.length && rows.every(row => row.field === "Comments")) {
+    const subject = rows[0].subject;
+    return rows.length === 1 && subject && subject.length <= 80
+      ? "Mise à jour des commentaires · " + subject : "Mise à jour des commentaires.";
+  }
+  if (rows.length && rows.every(row => row.field === "TagText")) return "Mise à jour des étiquettes.";
+  if (rows.length === 1 && rows[0].property) return "Mise à jour · " + rows[0].property;
+  return "Mise à jour du modèle Revit.";
+}
+
 function renderAppliedImpact(parent, message, bullets) {
   const review = message.preview;
+  impactLine(parent, "p", appliedTopic(message));
+  if (review?.deletedCount) {
+    impactLine(parent, "strong", "Suppressions constatées à l’application. " +
+      (review.deletionScope || "Leur portée est inconnue."), "impact-alert");
+  }
+  if (review) {
+    showImpactWarnings(parent, review);
+    const scope = parameterScope(review.proposedRows || []);
+    if ((scope.type && !scope.instance) || review.measuredRows?.some(row => row.field === "TypeMark")) {
+      impactLine(parent, "p", "Un paramètre de type concerne toutes les occurrences du type.", "impact-alert");
+    }
+  }
+  const extra = impactDisclosure(parent, "Détails techniques Revit");
   if (!review) {
-    bullets(parent, message.lines || []);
+    bullets(extra, message.lines || []);
     return;
   }
-  renderWriteImpact(parent, review, false, bullets, true);
-  const extra = impactDisclosure(parent, "Détails techniques Revit");
-  if (review.incomplete && compactCommentsResult(review)) {
+  if (review.incomplete) {
     impactLine(extra, "p", "Aperçu partiel · voir les limites de la comparaison", "impact-scope");
   }
   impactLine(extra, "p", "Résultat fonctionnel non vérifié · propriétés non revérifiées après application.", "impact-scope");
@@ -214,9 +242,12 @@ function renderAppliedImpact(parent, message, bullets) {
     for (const row of review.verifiedRows || []) impactLine(names, "p", row.label + " · " + row.value);
     bullets(names, review.targets || []);
   }
-  if (review.proposedRows?.length) {
+  if (review.proposedOperation || review.proposedRows?.length) {
     const claims = impactDisclosure(extra, "Détails proposés par le script · non vérifiés");
-    for (const row of review.proposedRows) impactLine(claims, "p", row.label + " · " + row.value);
+    if (review.proposedOperation && !review.proposedRows?.some(row => row.value === review.proposedOperation)) {
+      impactLine(claims, "p", review.proposedOperation);
+    }
+    for (const row of review.proposedRows || []) impactLine(claims, "p", row.label + " · " + row.value);
   }
   bullets(impactDisclosure(extra, "Vérifications et notifications Revit"), message.lines || []);
 }

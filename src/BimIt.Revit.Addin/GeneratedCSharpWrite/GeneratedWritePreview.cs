@@ -11,8 +11,11 @@ internal enum ObservedWriteKind
     ParameterFilter = 3,
 }
 
+internal enum SheetObjectKind { None, Sheet, Viewport, SchedulePlacement }
+
 internal sealed class ObservedWriteObject
 {
+    public SheetObjectKind SheetObject { get; init; }
     public ObservedWriteKind Kind { get; init; }
 
     public string? Name { get; init; }
@@ -59,6 +62,7 @@ internal sealed class GeneratedWritePreview
     public IReadOnlyList<string> DisplayLimits { get; init; } = [];
     public string? ProposedOperation { get; init; }
     public bool CreationProposed { get; init; }
+    public string? CreationTopic { get; init; }
 
     public IReadOnlyList<string> Coverage { get; init; } = [];
 
@@ -338,6 +342,7 @@ internal static class GeneratedWritePreviewBuilder
                     proposal.Summary is "Aucun placement proposé." or "No placement proposed."),
             ProposedOperation = operation.Text,
             CreationProposed = operation.Creation,
+            CreationTopic = CreationTopic(created),
             DisplayLimits = limits,
             Incomplete = presentation.Incomplete || limits.Count > 0 ||
                 modifiedCount > modified.Count || modifiedCount > ImpactBudget.MaxElements ||
@@ -418,6 +423,20 @@ internal static class GeneratedWritePreviewBuilder
         }
 
         return char.ToUpper(text[0], CultureInfo.GetCultureInfo("fr-FR")) + text[1..];
+    }
+
+    // Use only observed preview classes to describe the operation, never the script's
+    // title, claimed quantities or localized category names.
+    private static string? CreationTopic(IReadOnlyList<ObservedWriteObject> created)
+    {
+        var sheets = created.Any(item => item.SheetObject == SheetObjectKind.Sheet);
+        var views = created.Any(item => item.SheetObject == SheetObjectKind.Viewport);
+        var schedules = created.Any(item => item.SheetObject == SheetObjectKind.SchedulePlacement);
+        if (sheets) return views ? "Création de feuilles et placement de vues." : "Création de feuilles.";
+        if (views && schedules) return "Placement de vues et de nomenclatures.";
+        if (views) return "Placement de vue sur feuille.";
+        if (schedules) return "Placement de nomenclature sur feuille.";
+        return null;
     }
 
     private static string? DescribeDeletions(IReadOnlyList<ObservedWriteObject> deleted, int total, int unidentified)
