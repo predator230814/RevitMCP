@@ -406,6 +406,99 @@ public sealed class AssistantMarkdownTests
         Assert.True(engine.Evaluate("skillChanges.size === 0 && removedSkills.length === 0").AsBoolean());
     }
 
+    [Fact]
+    public void Conflict_choice_is_consumed_before_post_and_rejection_requires_explicit_review()
+    {
+        var engine = ConflictPage();
+        engine.Execute("""
+            resolve.click();
+            const buttons = choices;
+            buttons[0].click();
+            buttons[1].click();
+            """);
+        Assert.True(engine.Evaluate("disabledAtPost && buttons.every(b => b.disabled)").AsBoolean());
+        Assert.Equal(1, engine.Evaluate("sent.length").AsNumber());
+        Assert.Equal("v1", engine.Evaluate("sent[0].token").AsString());
+
+        engine.Execute("""
+            renderSkills({view:catalog("v1"),busy:true});
+            renderSkills({view:{...catalog("v2"),isError:true,message:"The conflict changed."}});
+            const disabledAfterRejection = choices.length === 3 && choices.every(b => b.disabled);
+            choices[0].click();
+            inspect.click();
+            renderSkills({view:{...catalog("v2"),reloaded:true}});
+            choices[1].click();
+            """);
+        Assert.True(engine.Evaluate("disabledAfterRejection").AsBoolean());
+        Assert.Equal(1, engine.Evaluate("sent.length").AsNumber());
+        Assert.True(engine.Evaluate("choices.length === 3 && choices.every(b => b.disabled)").AsBoolean());
+
+        engine.Execute("resolve.click(); choices[0].click()");
+        Assert.Equal(2, engine.Evaluate("sent.length").AsNumber());
+        Assert.Equal("v2", engine.Evaluate("sent[1].token").AsString());
+        Assert.Equal("custom/guide", engine.Evaluate("sent[1].text").AsString());
+    }
+
+    [Fact]
+    public void Conflict_review_survives_inspection_only_for_the_same_group_version()
+    {
+        var engine = ConflictPage();
+        Assert.True(engine.Evaluate("choices.length === 3 && choices.every(b => b.disabled)").AsBoolean());
+        engine.Execute("""
+            resolve.click();
+            inspect.click();
+            renderSkills({view:{...catalog("v1"),detail:{key:"one/guide"}}});
+            """);
+        Assert.True(engine.Evaluate("choices.length === 3 && choices.every(b => !b.disabled)").AsBoolean());
+        engine.Execute("""
+            renderSkills({view:{...catalog("v2"),detail:{key:"one/guide"}}});
+            choices[1].click();
+            renderSkills({view:catalog("v1")});
+            choices[0].click();
+            """);
+        Assert.True(engine.Evaluate("choices.every(b => b.disabled) && sent.length === 0").AsBoolean());
+    }
+
+    private static Engine ConflictPage()
+    {
+        var engine = Page();
+        engine.Execute("""
+            const list = document.getElementById("skills-list");
+            const pane = document.getElementById("skill-detail");
+            pane.focus = () => {};
+            const sent = [];
+            let choices = [], disabledAtPost = false;
+            post = message => {
+              disabledAtPost = choices.every(b => b.disabled);
+              sent.push(message);
+            };
+            function button(dataset, disabled = false) {
+              return {dataset, disabled, addEventListener(type, listener) { this.click = listener; }};
+            }
+            const resolve = button({skill:"custom/guide"});
+            resolve.classList = {contains: name => name === "skill-resolve"};
+            const inspect = button({inspect:"one/guide"});
+            list.querySelectorAll = selector => selector === "[data-skill]" ? [resolve] : [];
+            pane.querySelectorAll = selector => selector === "[data-keep]" ? choices :
+              selector === "[data-inspect]" ? [inspect] : [];
+            Object.defineProperty(pane, "innerHTML", {set(html) {
+              choices = Array.from(html.matchAll(/data-keep="([^"]+)"([^>]*)>/g),
+                match => button({keep:match[1]}, match[2].includes("disabled")));
+            }});
+            function catalog(groupVersion) {
+              const skills = ["custom","one","two"].map(id => ({
+                key:id+"/guide",name:"guide",sourceId:id,sourceLabel:id,description:"Check levels",
+                source:id==="custom"?"custom":"external",files:["SKILL.md"],sha256:id+"-hash",
+                enabled:true,status:"conflict",groupVersion
+              }));
+              return {skills,sources:[]};
+            }
+            renderSkills({view:catalog("v1")});
+            selectSkill("custom/guide");
+            """);
+        return engine;
+    }
+
     private static Engine Page()
     {
         var engine = new Engine();

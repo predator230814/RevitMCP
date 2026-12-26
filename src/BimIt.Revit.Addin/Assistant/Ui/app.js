@@ -729,6 +729,7 @@ function syncSettingsChrome() {
 }
 
 function showSettingsPage(page) {
+  reviewedConflictVersion = null;
   const pages = ["general", "skills", "connections"];
   const selected = pages.indexOf(page) >= 0 ? page : "general";
   document.getElementById("settings-general").hidden = selected !== "general";
@@ -923,6 +924,7 @@ function toggleGeneratedWrite() {
 }
 
 function closeSettings() {
+  reviewedConflictVersion = null;
   settings.hidden = true;
   syncSettingsChrome();
 }
@@ -933,6 +935,8 @@ function skillBadge(source) {
 }
 
 let skillsState;
+// Resolve opens one review of the exact set of copies shown.
+let reviewedConflictVersion = null;
 let selectedFile;
 let selectedDetail;
 const skillNames = { ready: "Available", disabled: "Disabled", conflict: "Conflict", invalid: "Invalid", unavailable: "Unavailable" };
@@ -1010,7 +1014,11 @@ function manageSource(source) {
   </div>`;
 }
 
-function selectSkill(key) {
+function selectSkill(key, review = false) {
+  if (skillsState.busy) return;
+  if (review) {
+    reviewedConflictVersion = skillsState.view.skills.find(skill => skill.key === key)?.groupVersion || null;
+  }
   selectedSkill = key;
   selectedFile = null;
   selectedDetail = null;
@@ -1037,7 +1045,7 @@ function renderSkillGroups() {
     : offline && status === "unavailable" ? "" : '<p class="sub">No matching Skills.</p>');
   sources.innerHTML = view.sources.map(manageSource).join("") + '<p class="sub">Unlinking leaves files in place.</p>';
   node.querySelectorAll("[data-skill]").forEach(button => {
-    button.addEventListener("click", () => selectSkill(button.dataset.skill));
+    button.addEventListener("click", () => selectSkill(button.dataset.skill, button.classList.contains("skill-resolve")));
   });
   node.querySelectorAll("[data-toggle-skill]").forEach(button => {
     button.addEventListener("click", () => post({ type: "skills", action: button.dataset.enabled === "true" ? "disable" : "enable", text: button.dataset.toggleSkill }));
@@ -1049,13 +1057,15 @@ function renderSkillGroups() {
 
 function conflictPanel(entry, view) {
   if (entry.status !== "conflict") return "";
+  const canChoose = !!reviewedConflictVersion && !skillsState.busy;
   const group = view.skills.filter(s => s.name === entry.name && s.status === "conflict");
   return `<section class="skill-panel"><strong>Which copy should stay enabled?</strong>
     <p class="sub">All copies are blocked until you choose one. Other copies will be disabled. Files stay in place.</p>
     ${group.map(s => `<div class="skill-choice">
       <button type="button" data-inspect="${escapeHtml(s.key)}" aria-pressed="${s.key === selectedSkill}">${escapeHtml(provenance(s))}
         <span>${escapeHtml(s.description)}</span></button>
-      <button type="button" data-keep="${escapeHtml(s.key)}">Keep this</button></div>`).join("")}
+      <button type="button" data-keep="${escapeHtml(s.key)}"${canChoose ? "" : " disabled"}>Keep this</button></div>`).join("")}
+    ${!canChoose && !skillsState.busy ? '<p class="skill-diagnostic">Select Resolve to review the current copies.</p>' : ""}
     </section>`;
 }
 
@@ -1137,6 +1147,9 @@ function renderSkillDetail() {
   const node = document.getElementById("skill-detail");
   const scroll = node.querySelector(".skill-files")?.scrollTop || 0;
   const entry = skillsState?.view?.skills.find(skill => skill.key === selectedSkill);
+  if (entry?.status !== "conflict" || entry.groupVersion !== reviewedConflictVersion || skillsState.error) {
+    reviewedConflictVersion = null;
+  }
   node.hidden = !selectedSkill;
   if (!entry) {
     node.innerHTML = selectedSkill ? '<p class="skill-diagnostic">Selected Skill unavailable. Reload or choose another Skill.</p>' : "";
@@ -1165,7 +1178,12 @@ function renderSkillDetail() {
   });
   node.querySelectorAll("[data-keep]").forEach(button => {
     button.addEventListener("click", () => {
-      if (skillsState.busy || !entry.groupVersion) return;
+      if (button.disabled || skillsState.busy || !reviewedConflictVersion
+          || reviewedConflictVersion !== entry.groupVersion) return;
+      // Consume the review synchronously, before the host can reply with a newer group.
+      reviewedConflictVersion = null;
+      node.querySelectorAll("[data-keep]").forEach(choice => { choice.disabled = true; });
+      skillsState = { ...skillsState, busy: true };
       selectedSkill = button.dataset.keep;
       selectedFile = selectedDetail = null;
       post({ type: "skills", action: "resolve", text: selectedSkill, token: entry.groupVersion });

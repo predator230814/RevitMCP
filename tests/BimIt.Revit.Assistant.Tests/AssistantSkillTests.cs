@@ -556,6 +556,53 @@ public sealed class AssistantSkillTests : IDisposable
     }
 
     [Fact]
+    public void Stale_three_way_choice_and_replay_leave_settings_unchanged_until_fresh_resolution()
+    {
+        var skills = Skills();
+        SkillRegistryTests.WriteSkill(Custom, "guide");
+        var first = Path.Combine(_root, "first");
+        var second = Path.Combine(_root, "second");
+        SkillRegistryTests.WriteSkill(first, "guide");
+        var other = SkillRegistryTests.WriteSkill(second, "guide");
+        Assert.True(skills.Registry.AddExternalSource(first).Ok);
+        Assert.True(skills.Registry.AddExternalSource(second).Ok);
+
+        AssistantSkillsIpc.View Send(string action, string? version = null)
+        {
+            var request = new AssistantSkillsIpc.Request
+            {
+                Action = action, Key = version is null ? null : "custom/guide", Token = version,
+            };
+            var result = skills.Handle(AssistantSkillsIpc.SerializeRequest(request));
+            Assert.True(AssistantSkillsIpc.TryParseView(result.Text, out var json));
+            return json.Deserialize<AssistantSkillsIpc.View>(AssistantSkillsIpc.Options)!;
+        }
+
+        var path = Path.Combine(_root, "settings.json");
+        var before = File.ReadAllBytes(path);
+        var original = Assert.Single(Send("reload").Skills!.Select(s => s.GroupVersion).Distinct());
+        Assert.NotNull(original);
+        File.WriteAllText(Path.Combine(other, "note.md"), "Edited after review");
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            var rejected = Send("resolve", original);
+            Assert.True(rejected.IsError);
+            Assert.Contains("conflict changed", rejected.Message);
+            Assert.Equal(3, rejected.Skills!.Count);
+            Assert.All(rejected.Skills!, s => Assert.Equal("conflict", s.Status));
+            Assert.Equal(before, File.ReadAllBytes(path));
+            Assert.Empty(Registry().Reload().ReadySummaries());
+        }
+
+        var current = Assert.Single(Send("reload").Skills!.Select(s => s.GroupVersion).Distinct());
+        Assert.NotNull(current);
+        Assert.NotEqual(original, current);
+        Assert.False(Send("resolve", current).IsError);
+        Assert.Equal(SkillSourceKind.Custom, Assert.Single(Registry().Reload().ReadySummaries()).Source);
+        Assert.Equal(2, new SkillSettingsStore(path).Load().Disabled.Count);
+    }
+
+    [Fact]
     public void Paged_catalog_keeps_every_conflict_member_and_respects_escaped_wire_limits()
     {
         var sources = Enumerable.Range(0, 4).Select(i => new SkillSourceView(

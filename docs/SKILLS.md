@@ -71,7 +71,7 @@ Built-in Skills:
 
 Open **Settings → Skills** to search across all sources by readable name, canonical name, description or source label. Filter by status. **Available** means the Assistant can use the Skill. Switch a Skill on or off without changing its files. **Advanced · Manage sources** shows the linked locations, their health, **Unlink**, and **Open local folder**. Unlinking leaves files in place.
 
-Choose **Resolve** to compare all enabled copies with the same canonical name, even when a search hides some of them. Select a copy to inspect its files. **Keep this** disables all other conflicting copies in one settings change. If any participant changes, review the refreshed group before choosing again. There is no default winner.
+Choose **Resolve** to compare all enabled copies with the same canonical name, even when a search hides some of them. Select a copy to inspect its files. **Keep this** disables all other conflicting copies in one settings change. All choice buttons lock as soon as you submit. If a choice is rejected or any copy changes, select **Resolve** again to review the current group. Reloading or inspecting a file cannot renew a rejected choice. There is no default winner.
 
 Select a Skill, then choose `SKILL.md` or a companion file under **Files**. Disabled and conflicting copies remain inspectable. The read-only preview marks shortened content. **Details** shows the canonical name and package SHA-256. Reload preserves filters and selection. If the package changed or a file disappeared, choose a file again.
 
