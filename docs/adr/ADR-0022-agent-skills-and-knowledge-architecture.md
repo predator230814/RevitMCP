@@ -146,6 +146,18 @@ This note does not change the decision above. Checked 2026-11-07 against the MCP
 
 Sources and dates: [TECH_WATCH.md](../TECH_WATCH.md).
 
+## Amendment — Unified Skills management (2026-12-26)
+
+Settings presents one searchable catalog. Readable names are presentation only. The canonical name, source identity, package hash, ready-only model summaries and on-demand reads retain their existing meaning.
+
+External sources may be libraries or exact Skill folders. Version 1 keeps `external_sources` for libraries and adds `external_skills` for exact links. Both count toward the same eight-source bound. Legacy readers can drop exact links on save. See [compatibility](../SKILLS.md#compatibility).
+
+The native picker supplies a path only to the Assistant over the current-user pipe. A preview scans without registering or copying. It binds a single-use, five-minute token to one selection, its mode, candidate packages and existing conflicts. Only one preview is pending per registry. Confirmation consumes it and repeats resolution and validation. Library links include future direct children. Single links never scan a parent. Import copies exactly one explicitly confirmed package.
+
+The Assistant sends large catalogs in bounded continuations of one scan. The add-in checks completeness before showing the list. Conflict resolution binds a choice to the complete group of enabled valid copies by key and package hash. The registry rescans under its lock and rejects stale choices. A single atomic settings replacement disables the other copies. No source gains precedence and no files are deleted.
+
+All package, source and IPC frame limits remain unchanged. Skill management stays separate from model capabilities and Revit-local approval.
+
 ## References
 
 - [ADR-0007](ADR-0007-federated-mcp-boundaries-and-orchestration.md)

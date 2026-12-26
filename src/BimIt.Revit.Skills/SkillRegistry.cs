@@ -27,20 +27,23 @@ public sealed record SkillRegistryOptions(string BuiltInRoot, string CustomRoot,
 /// disables or removes one. No source outranks another. The registry never executes Skill content and never
 /// returns a filesystem path to a caller-facing view.
 /// </summary>
-public sealed class SkillRegistry
+public sealed partial class SkillRegistry
 {
     private readonly object _gate = new();
     private readonly SkillRegistryOptions _options;
     private readonly SkillSettingsStore _settings;
     private SkillCatalog _catalog = SkillCatalog.Empty;
 
-    public SkillRegistry(SkillRegistryOptions options)
+    private readonly TimeProvider _clock;
+
+    public SkillRegistry(SkillRegistryOptions options, TimeProvider? clock = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         _options = new SkillRegistryOptions(
             Path.GetFullPath(options.BuiltInRoot),
             Path.GetFullPath(options.CustomRoot),
             Path.GetFullPath(options.SettingsPath));
+        _clock = clock ?? TimeProvider.System;
         _settings = new SkillSettingsStore(_options.SettingsPath);
     }
 
@@ -97,7 +100,9 @@ public sealed class SkillRegistry
         }
     }
 
-    public SkillCommandResult AddExternalSource(string path)
+    public SkillCommandResult AddExternalSource(string path) => AddExternalSource(path, single: false);
+
+    private SkillCommandResult AddExternalSource(string path, bool single)
     {
         lock (_gate)
         {
@@ -108,36 +113,24 @@ public sealed class SkillRegistry
                 return new SkillCommandResult(false, "Choose an existing folder.", _catalog);
             }
 
-            if (IsWithin(full, _options.BuiltInRoot) || IsWithin(full, _options.CustomRoot)
-                || IsWithin(_options.BuiltInRoot, full) || IsWithin(_options.CustomRoot, full))
+            if (LinkProblem(full, settings) is { } problem)
             {
                 _catalog = Scan(settings, _settings.LoadDiagnostic);
-                return new SkillCommandResult(false, "That folder overlaps the built-in or custom Skills folder.", _catalog);
+                return new SkillCommandResult(false, problem, _catalog);
             }
 
-            if (settings.ExternalSources.Any(existing => IsWithin(full, existing) || IsWithin(existing, full)))
-            {
-                _catalog = Scan(settings, _settings.LoadDiagnostic);
-                return new SkillCommandResult(false, "That folder is already a Skills source or overlaps one.", _catalog);
-            }
-
-            if (settings.ExternalSources.Count >= SkillLimits.MaxExternalSources)
-            {
-                _catalog = Scan(settings, _settings.LoadDiagnostic);
-                return new SkillCommandResult(false, "At most " + SkillLimits.MaxExternalSources + " external Skills folders can be added.", _catalog);
-            }
-
-            settings.ExternalSources.Add(full);
+            var paths = single ? settings.ExternalSkills : settings.ExternalSources;
+            paths.Add(full);
             if (!TrySave(settings, out var failure))
             {
-                settings.ExternalSources.Remove(full);
+                paths.Remove(full);
                 _catalog = Scan(settings, null);
                 return new SkillCommandResult(false, failure, _catalog);
             }
 
             _catalog = Scan(settings, null);
             var source = _catalog.Sources.FirstOrDefault(view => view.Id == ExternalSourceId(full));
-            return new SkillCommandResult(true, "Added Skills folder " + (source?.Label ?? "") + ".", _catalog);
+            return new SkillCommandResult(true, (single ? "Linked Skill " : "Linked library ") + (source?.Label ?? "") + ".", _catalog);
         }
     }
 
@@ -146,7 +139,7 @@ public sealed class SkillRegistry
         lock (_gate)
         {
             var settings = _settings.Load();
-            var match = settings.ExternalSources.FirstOrDefault(path => ExternalSourceId(path) == sourceId);
+            var match = settings.AllExternal.FirstOrDefault(path => ExternalSourceId(path) == sourceId);
             if (match is null)
             {
                 _catalog = Scan(settings, _settings.LoadDiagnostic);
@@ -154,6 +147,7 @@ public sealed class SkillRegistry
             }
 
             settings.ExternalSources.Remove(match);
+            settings.ExternalSkills.Remove(match);
             settings.Disabled.RemoveAll(key => key.StartsWith(sourceId + "/", StringComparison.Ordinal));
             if (!TrySave(settings, out var failure))
             {
@@ -170,7 +164,7 @@ public sealed class SkillRegistry
     /// Validates one folder that contains SKILL.md, then copies exactly the validated bytes into the custom source.
     /// Hidden dot entries are not copied. An existing custom Skill is never overwritten.
     /// </summary>
-    public SkillCommandResult Import(string path)
+    public SkillCommandResult Import(string path, string? expectedHash = null)
     {
         lock (_gate)
         {
@@ -200,6 +194,11 @@ public sealed class SkillRegistry
                 return new SkillCommandResult(false, "The Skill was not imported. " + read.Diagnostic, _catalog);
             }
 
+            if (expectedHash is not null && read.Package.Sha256 != expectedHash)
+            {
+                return new SkillCommandResult(false, "This Skill changed. Preview it again.", _catalog);
+            }
+
             var target = Path.Combine(_options.CustomRoot, read.Package.Name);
             if (Directory.Exists(target) || File.Exists(target))
             {
@@ -211,6 +210,11 @@ public sealed class SkillRegistry
             try
             {
                 Directory.CreateDirectory(_options.CustomRoot);
+                if (SkillPackageReader.IsLink(new DirectoryInfo(_options.CustomRoot)))
+                {
+                    throw new IOException("The local Skills folder is a link.");
+                }
+
                 foreach (var file in read.Package.Files)
                 {
                     var destination = Path.GetFullPath(Path.Combine(staging, file.RelativePath.Replace('/', Path.DirectorySeparatorChar)));
@@ -403,16 +407,16 @@ public sealed class SkillRegistry
             files);
     }
 
-    private SkillCatalog Scan(SkillSettings settings, string? settingsDiagnostic)
+    private SkillCatalog Scan(SkillSettings settings, string? settingsDiagnostic, bool createCustom = true)
     {
         var disabled = new HashSet<string>(settings.Disabled, StringComparer.Ordinal);
         var entries = new List<SkillEntry>();
         var sources = new List<(SkillSourceView View, List<SkillEntry> Entries)>();
 
         sources.Add(ScanSource(SkillSourceKind.BuiltIn, SkillRegistryOptions.BuiltInSourceId, "Built-in", _options.BuiltInRoot, disabled, create: false));
-        sources.Add(ScanSource(SkillSourceKind.Custom, SkillRegistryOptions.CustomSourceId, "Custom", _options.CustomRoot, disabled, create: true));
+        sources.Add(ScanSource(SkillSourceKind.Custom, SkillRegistryOptions.CustomSourceId, "Custom", _options.CustomRoot, disabled, create: createCustom));
         var labels = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        foreach (var path in settings.ExternalSources)
+        foreach (var path in settings.AllExternal)
         {
             var label = Leaf(path);
             labels[label] = labels.TryGetValue(label, out var seen) ? seen + 1 : 1;
@@ -421,7 +425,8 @@ public sealed class SkillRegistry
                 label += " (" + labels[label] + ")";
             }
 
-            sources.Add(ScanSource(SkillSourceKind.External, ExternalSourceId(path), label, path, disabled, create: false));
+            sources.Add(ScanSource(SkillSourceKind.External, ExternalSourceId(path), label, path, disabled, create: false,
+                single: settings.ExternalSkills.Contains(path, StringComparer.OrdinalIgnoreCase)));
         }
 
         foreach (var (_, sourceEntries) in sources)
@@ -461,7 +466,9 @@ public sealed class SkillRegistry
         string label,
         string root,
         HashSet<string> disabled,
-        bool create)
+        bool create,
+        bool single = false,
+        bool importing = false)
     {
         var entries = new List<SkillEntry>();
         string[] directories;
@@ -474,58 +481,67 @@ public sealed class SkillRegistry
 
             if (!Directory.Exists(root))
             {
-                return (new SkillSourceView(sourceId, kind, label, SkillStatus.Unavailable, 0, "The Skills folder is not available."), entries);
+                return (new SkillSourceView(sourceId, kind, label, SkillStatus.Unavailable, 0, "The Skills folder is not available.", single), entries);
             }
 
-            directories = Directory.EnumerateDirectories(root)
+            if (SkillPackageReader.IsLink(new DirectoryInfo(root)))
+            {
+                return (new SkillSourceView(sourceId, kind, label, SkillStatus.Unavailable, 0, "Linked directories cannot be followed.", single), entries);
+            }
+
+            directories = single ? [root] : Directory.EnumerateDirectories(root)
                 .Where(directory => !Leaf(directory).StartsWith('.'))
                 .OrderBy(directory => Leaf(directory), StringComparer.OrdinalIgnoreCase)
                 .ToArray();
         }
         catch (Exception exception) when (SkillPackageReader.IsFileSystemFailure(exception))
         {
-            return (new SkillSourceView(sourceId, kind, label, SkillStatus.Unavailable, 0, "The Skills folder could not be read."), entries);
+            return (new SkillSourceView(sourceId, kind, label, SkillStatus.Unavailable, 0, "The Skills folder could not be read.", single), entries);
         }
 
         string? diagnostic = null;
         foreach (var directory in directories)
         {
-            if (entries.Count >= SkillLimits.MaxSkillsPerSource)
-            {
-                diagnostic = "Only the first " + SkillLimits.MaxSkillsPerSource + " Skills in this folder are listed.";
-                break;
-            }
-
             var folder = Leaf(directory);
             var key = sourceId + "/" + (SkillPackageReader.IsValidName(folder) ? folder : "#" + ShortHash(folder));
             var display = SkillPackageReader.IsValidName(folder) ? folder : SafeFolderLabel(folder);
             var enabled = !disabled.Contains(key);
-            DirectoryInfo info;
-            bool hasSkillFile;
             try
             {
-                info = new DirectoryInfo(directory);
-                if (SkillPackageReader.IsLink(info))
+                var info = new DirectoryInfo(directory);
+                var link = SkillPackageReader.IsLink(info);
+                if (!link && !File.Exists(Path.Combine(directory, SkillLimits.SkillFileName)))
+                {
+                    // Ignore shared reference folders even at the source limit.
+                    continue;
+                }
+
+                if (entries.Count >= SkillLimits.MaxSkillsPerSource)
+                {
+                    diagnostic = "Only the first " + SkillLimits.MaxSkillsPerSource + " Skills in this folder are listed.";
+                    break;
+                }
+
+                if (link)
                 {
                     entries.Add(Entry(key, display, "", kind, sourceId, label, enabled, SkillStatus.Invalid, null, "The Skill folder is a link. Links are not followed.", [], directory));
                     continue;
                 }
-
-                hasSkillFile = File.Exists(Path.Combine(directory, SkillLimits.SkillFileName));
             }
             catch (Exception exception) when (SkillPackageReader.IsFileSystemFailure(exception))
             {
+                if (entries.Count >= SkillLimits.MaxSkillsPerSource)
+                {
+                    diagnostic = "The source limit was reached and a folder could not be checked.";
+                    break;
+                }
+
                 entries.Add(Entry(key, display, "", kind, sourceId, label, enabled, SkillStatus.Invalid, null, "The Skill folder could not be read.", [], directory));
                 continue;
             }
 
-            if (!hasSkillFile)
-            {
-                // A folder without SKILL.md is not a Skill, for example a shared references folder.
-                continue;
-            }
-
-            var read = SkillPackageReader.Read(directory, SkillPackageReader.IsValidName(folder) ? folder : "");
+            var expectedName = SkillPackageReader.IsValidName(folder) ? folder : "";
+            var read = SkillPackageReader.Read(directory, importing ? null : expectedName);
             if (read.Package is null)
             {
                 entries.Add(Entry(key, read.Name ?? display, "", kind, sourceId, label, enabled, SkillStatus.Invalid, null, read.Diagnostic, [], directory));
@@ -547,7 +563,12 @@ public sealed class SkillRegistry
                 directory));
         }
 
-        return (new SkillSourceView(sourceId, kind, label, SkillStatus.Ready, entries.Count, diagnostic), entries);
+        if (single && entries.Count == 0)
+        {
+            return (new SkillSourceView(sourceId, kind, label, SkillStatus.Unavailable, 0, "The linked Skill is unavailable.", true), entries);
+        }
+
+        return (new SkillSourceView(sourceId, kind, label, SkillStatus.Ready, entries.Count, diagnostic, single), entries);
     }
 
     private static SkillEntry Entry(

@@ -11,6 +11,13 @@ public sealed class SkillSettings
     [JsonPropertyName("external_sources")]
     public List<string> ExternalSources { get; set; } = [];
 
+    // Older readers ignore this field and continue treating external_sources as libraries.
+    [JsonPropertyName("external_skills")]
+    public List<string> ExternalSkills { get; set; } = [];
+
+    [JsonIgnore]
+    public IEnumerable<string> AllExternal => ExternalSources.Concat(ExternalSkills);
+
     [JsonPropertyName("disabled")]
     public List<string> Disabled { get; set; } = [];
 }
@@ -61,6 +68,11 @@ public sealed class SkillSettingsStore
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .Take(SkillLimits.MaxExternalSources)
                 .ToList();
+            settings.ExternalSkills = (settings.ExternalSkills ?? [])
+                .Where(path => !string.IsNullOrWhiteSpace(path) && path.Length <= SkillLimits.MaxSourcePathLength)
+                .Except(settings.ExternalSources, StringComparer.OrdinalIgnoreCase)
+                .Take(SkillLimits.MaxExternalSources - settings.ExternalSources.Count)
+                .ToList();
             settings.Disabled = (settings.Disabled ?? [])
                 .Where(key => !string.IsNullOrWhiteSpace(key) && key.Length <= 160)
                 .Distinct(StringComparer.Ordinal)
@@ -81,7 +93,13 @@ public sealed class SkillSettingsStore
         var directory = Path.GetDirectoryName(_path)!;
         Directory.CreateDirectory(directory);
         var temporary = _path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        File.WriteAllText(temporary, JsonSerializer.Serialize(settings, Options));
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(settings, Options);
+        if (bytes.Length > SkillLimits.MaxSettingsBytes || settings.Disabled.Count > 1024)
+        {
+            throw new IOException("Skill settings exceed the supported size.");
+        }
+
+        File.WriteAllBytes(temporary, bytes);
         File.Move(temporary, _path, overwrite: true);
     }
 }

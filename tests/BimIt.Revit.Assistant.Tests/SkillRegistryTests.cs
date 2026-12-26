@@ -545,6 +545,154 @@ public sealed class SkillRegistryTests : IDisposable
         return directory?.FullName ?? throw new InvalidOperationException("Repository root not found.");
     }
 
+    [Fact]
+    public void Legacy_libraries_and_disabled_keys_survive_an_exact_single_link_and_restart()
+    {
+        var library = Path.Combine(_root, "library");
+        WriteSkill(library, "legacy");
+        var key = SkillRegistry.ExternalSourceId(library) + "/legacy";
+        File.WriteAllText(Settings, System.Text.Json.JsonSerializer.Serialize(new
+        {
+            version = 1, external_sources = new[] { library }, disabled = new[] { key },
+        }));
+        var folder = Path.Combine(_root, "examples");
+        var one = WriteSkill(folder, "one");
+        WriteSkill(folder, "two");
+        var registry = Registry();
+        var before = File.ReadAllText(Settings);
+        var preview = registry.Preview(one, false);
+        Assert.Equal(before, File.ReadAllText(Settings));
+        Assert.True(preview.Single);
+        Assert.Equal("one", Assert.Single(preview.Items).Name);
+        Assert.True(registry.Confirm(preview.Token!, null).Ok);
+        WriteSkill(folder, "three");
+        var catalog = Registry().Reload();
+        Assert.Equal(SkillStatus.Disabled, Single(catalog, "legacy").Status);
+        Assert.Equal("one", Assert.Single(catalog.ReadySummaries()).Name);
+        Assert.Empty(Directory.EnumerateDirectories(Custom));
+        Assert.Null(registry.Preview(folder, false).Token);
+        var source = Single(catalog, "one").SourceId;
+        var manifest = Path.Combine(one, "SKILL.md");
+        File.Move(manifest, manifest + ".offline");
+        Assert.Equal(SkillStatus.Unavailable, registry.Reload().Sources.Single(s => s.Id == source).Status);
+        File.Move(manifest + ".offline", manifest);
+        Assert.True(registry.RemoveExternalSource(source).Ok);
+        Assert.True(File.Exists(Path.Combine(one, "SKILL.md")));
+    }
+
+    [Fact]
+    public void Preview_requires_a_current_single_use_token_and_an_explicit_copy_choice()
+    {
+        var folder = Path.Combine(_root, "samples");
+        var one = WriteSkill(folder, "one");
+        WriteSkill(folder, "two");
+        var clock = new PreviewClock();
+        var registry = new SkillRegistry(new(BuiltIn, Custom, Settings), clock);
+        var cancelled = registry.Preview(folder, true);
+        registry.CancelPreview(cancelled.Token!);
+        Assert.False(registry.Confirm(cancelled.Token!, cancelled.Items[0].Key).Ok);
+        var old = registry.Preview(folder, true);
+        var replacement = registry.Preview(folder, true);
+        Assert.False(registry.Confirm(old.Token!, old.Items[0].Key).Ok);
+        clock.Advance();
+        Assert.False(registry.Confirm(replacement.Token!, replacement.Items[0].Key).Ok);
+        var edit = registry.Preview(folder, true);
+        File.WriteAllText(Path.Combine(one, "notes.md"), "Changed after preview");
+        Assert.False(registry.Confirm(edit.Token!, edit.Items[0].Key).Ok);
+        File.Delete(Path.Combine(one, "notes.md"));
+        Assert.False(registry.Confirm(edit.Token!, edit.Items[0].Key).Ok);
+        var wrong = registry.Preview(folder, true);
+        Assert.False(registry.Confirm(wrong.Token!, null).Ok);
+        Assert.False(registry.Confirm(wrong.Token!, wrong.Items[0].Key).Ok);
+        var copy = registry.Preview(folder, true);
+        Assert.False(copy.Single);
+        Assert.Equal(2, copy.Items.Count);
+        Assert.Empty(Directory.EnumerateDirectories(Custom));
+        Assert.False(File.Exists(Settings));
+        Assert.True(registry.Confirm(copy.Token!, copy.Items[1].Key).Ok);
+        Assert.False(registry.Confirm(copy.Token!, copy.Items[0].Key).Ok);
+        Assert.Equal("two", Path.GetFileName(Assert.Single(Directory.EnumerateDirectories(Custom))));
+        Assert.Null(registry.Preview(Path.Combine(folder, "two"), true).Token);
+    }
+
+    [Fact]
+    public void Link_preview_rejects_ambiguous_invalid_empty_and_changed_sources()
+    {
+        var registry = Registry();
+        var folder = Path.Combine(_root, "samples");
+        Directory.CreateDirectory(folder);
+        Assert.Null(registry.Preview(folder, false).Token);
+        var one = WriteSkill(folder, "one");
+        var preview = registry.Preview(folder, false);
+        WriteSkill(folder, "two");
+        Assert.False(registry.Confirm(preview.Token!, null).Ok);
+        Assert.False(File.Exists(Settings));
+        WriteSkill(one, "nested");
+        Assert.Null(registry.Preview(one, true).Token);
+        Assert.Null(registry.Preview(folder, false).Token);
+        File.WriteAllText(Path.Combine(one, "bad.exe"), "test");
+        Assert.Null(registry.Preview(one, false).Token);
+        Assert.Empty(Directory.EnumerateDirectories(Custom));
+    }
+
+    [Fact]
+    public void Conflict_requires_the_complete_unchanged_group_and_preserves_files()
+    {
+        var built = WriteSkill(BuiltIn, "guide");
+        var local = WriteSkill(Custom, "guide");
+        var external = WriteSkill(Path.Combine(_root, "samples"), "guide");
+        var registry = Registry();
+        var version = SkillRegistry.GroupVersion(registry.Reload().Entries);
+        var preview = registry.Preview(external, false);
+        Assert.True(Assert.Single(preview.Items).Conflict);
+        Assert.True(registry.Confirm(preview.Token!, null).Ok);
+        var settings = File.ReadAllText(Settings);
+        Assert.False(registry.ResolveConflict("custom/guide", version).Ok);
+        var group = registry.Current.Entries;
+        Assert.Equal(3, group.Count);
+        Assert.Empty(registry.Current.ReadySummaries());
+        File.WriteAllText(Path.Combine(external, "notes.md"), "An edit");
+        Assert.False(registry.ResolveConflict("custom/guide", SkillRegistry.GroupVersion(group)).Ok);
+        Assert.Equal(settings, File.ReadAllText(Settings));
+        Assert.True(registry.ResolveConflict("custom/guide", SkillRegistry.GroupVersion(registry.Current.Entries)).Ok);
+        var catalog = Registry().Reload();
+        Assert.Equal(SkillSourceKind.Custom, Assert.Single(catalog.ReadySummaries()).Source);
+        Assert.Equal(2, catalog.Entries.Count(e => e.Status == SkillStatus.Disabled));
+        foreach (var folder in new[] { built, local, external })
+        {
+            Assert.True(File.Exists(Path.Combine(folder, "SKILL.md")));
+        }
+    }
+
+    [Fact]
+    public void Mixed_links_share_the_existing_limit_and_a_library_follows_new_children()
+    {
+        var registry = Registry();
+        var library = Path.Combine(_root, "library");
+        WriteSkill(library, "first");
+        var preview = registry.Preview(library, false);
+        Assert.True(registry.Confirm(preview.Token!, null).Ok);
+        WriteSkill(library, "later");
+        Assert.Equal(SkillStatus.Ready, Single(registry.Reload(), "later").Status);
+        for (var i = 1; i < SkillLimits.MaxExternalSources; i++)
+        {
+            var folder = WriteSkill(_root, $"sample-{i}");
+            var next = registry.Preview(folder, false);
+            Assert.True(registry.Confirm(next.Token!, null).Ok);
+        }
+
+        var extra = WriteSkill(_root, "extra");
+        Assert.Null(registry.Preview(extra, false).Token);
+        Assert.Equal(8, Registry().Reload().Sources.Count(s => s.Kind == SkillSourceKind.External));
+    }
+
+    private sealed class PreviewClock : TimeProvider
+    {
+        private long _time;
+        public override long GetTimestamp() => _time;
+        public void Advance() => _time += TimestampFrequency * 300;
+    }
+
     private SkillRegistry Registry() => new(new SkillRegistryOptions(BuiltIn, Custom, Settings));
 
     private static SkillEntry Single(SkillCatalog catalog, string name) => Assert.Single(catalog.Entries, entry => entry.Name == name);

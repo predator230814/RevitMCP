@@ -6,7 +6,7 @@ namespace BimIt.Revit.Assistant.Ipc;
 
 /// <summary>
 /// Settings → Skills over the Assistant pipe. The WebView never sends a path. Only the add-in adds one, from a native
-/// folder picker, for <c>addSource</c> and <c>import</c>. The view sent back carries Skill names, descriptions, source
+/// folder picker, for <c>previewLink</c> and <c>previewImport</c>. The view sent back carries Skill names, descriptions, source
 /// badges, hashes, status, and bounded package text. Only a versioned ordinal selects a companion file.
 /// </summary>
 public static partial class AssistantSkillsIpc
@@ -26,7 +26,8 @@ public static partial class AssistantSkillsIpc
     public const int MaxDiagnosticCharacters = 400;
 
     public static readonly string[] Actions =
-        ["list", "reload", "detail", "enable", "disable", "openCustomFolder", "addSource", "removeSource", "import"];
+        ["list", "reload", "detail", "enable", "disable", "openCustomFolder", "previewLink", "removeSource", "previewImport",
+            "confirmLink", "confirmImport", "cancelPreview", "resolve", "next"];
 
     public static readonly string[] Statuses = ["ready", "disabled", "invalid", "conflict", "unavailable"];
 
@@ -62,10 +63,12 @@ public static partial class AssistantSkillsIpc
                 return false;
             }
 
-            var needsKey = body.Action is "detail" or "enable" or "disable";
+            var needsKey = body.Action is "detail" or "enable" or "disable" or "confirmImport" or "resolve";
+            var needsToken = body.Action is "confirmLink" or "confirmImport" or "cancelPreview" or "resolve" or "next";
             var needsSource = body.Action is "removeSource";
-            var needsPath = body.Action is "addSource" or "import";
-            if (needsKey != (body.Key is not null)
+            var needsPath = body.Action is "previewLink" or "previewImport";
+            if (needsToken != (body.Token is not null) || (body.Token is not null && !IsToken(body.Token))
+                || needsKey != (body.Key is not null)
                 || needsSource != (body.SourceId is not null)
                 || needsPath != (body.Path is not null)
                 || (body.Selector is not null && (body.Action != "detail" || !IsSelector(body.Selector))))
@@ -121,6 +124,8 @@ public static partial class AssistantSkillsIpc
             if (body is null
                 || body.Skills is null
                 || body.Sources is null
+                || (body.Next is not null && !IsToken(body.Next))
+                || (body.Preview is not null && !IsPreview(body.Preview))
                 || body.Skills.Count > MaxSkills
                 || body.Sources.Count > MaxSources
                 || !IsSafeLine(body.Message, MaxDiagnosticCharacters)
@@ -157,9 +162,23 @@ public static partial class AssistantSkillsIpc
                 && !text.Contains("\\\\", StringComparison.Ordinal));
     }
 
+    private static bool IsToken(string value) => value.Length == 64 && Sha256().IsMatch(value);
+
+    private static bool IsPreview(PreviewView preview) =>
+        (preview.Token is null ? !string.IsNullOrWhiteSpace(preview.Problem) : IsToken(preview.Token))
+        && IsSafeLine(preview.Problem, MaxDiagnosticCharacters)
+        && preview.Items is { Count: <= 64 }
+        && (!preview.Single || preview.Items.Count == 1)
+        && (preview.Token is null || (preview.Items.Count > 0 && preview.Problem is null))
+        && preview.Items.All(item => item is not null && IsKey(item.Key)
+            && !string.IsNullOrWhiteSpace(item.Name) && IsSafeLine(item.Name, 80)
+            && IsSafeLine(item.Problem, MaxDiagnosticCharacters))
+        && preview.Items.Select(item => item.Key).Distinct(StringComparer.Ordinal).Count() == preview.Items.Count;
+
     private static bool IsSkill(SkillView skill)
     {
-        return IsKey(skill.Key)
+        return skill is not null && IsKey(skill.Key)
+            && (skill.Status == "conflict" ? skill.GroupVersion is not null && IsToken(skill.GroupVersion) : skill.GroupVersion is null)
             && IsSafeLine(skill.Name, 80) && !string.IsNullOrWhiteSpace(skill.Name)
             && IsSafeLine(skill.Description, MaxDescriptionCharacters) && skill.Description is not null
             && Sources.Contains(skill.Source, StringComparer.Ordinal)
@@ -173,7 +192,7 @@ public static partial class AssistantSkillsIpc
 
     private static bool IsSource(SourceView source)
     {
-        return IsSafeLine(source.Id, 40) && !string.IsNullOrWhiteSpace(source.Id)
+        return source is not null && IsSafeLine(source.Id, 40) && !string.IsNullOrWhiteSpace(source.Id)
             && Sources.Contains(source.Kind, StringComparer.Ordinal)
             && IsSafeLine(source.Label, 120) && !string.IsNullOrWhiteSpace(source.Label)
             && Statuses.Contains(source.Status, StringComparer.Ordinal)
@@ -220,10 +239,21 @@ public static partial class AssistantSkillsIpc
         public string? SourceId { get; set; }
 
         public string? Path { get; set; }
+
+        public string? Token { get; set; }
     }
+
+    public sealed record Candidate(string Key, string Name, string? Problem, bool Conflict);
+    public sealed record PreviewView(string? Token, bool Import, bool Single, List<Candidate> Items, string? Problem);
 
     public sealed class View
     {
+        public bool Reloaded { get; set; }
+
+        public string? Next { get; set; }
+
+        public PreviewView? Preview { get; set; }
+
         public List<SkillView>? Skills { get; set; }
 
         public List<SourceView>? Sources { get; set; }
@@ -239,6 +269,8 @@ public static partial class AssistantSkillsIpc
 
     public sealed class SkillView
     {
+        public string? GroupVersion { get; set; }
+
         public string? Key { get; set; }
 
         public string? Name { get; set; }
@@ -275,6 +307,8 @@ public static partial class AssistantSkillsIpc
         public int SkillCount { get; set; }
 
         public string? Diagnostic { get; set; }
+
+        public bool Single { get; set; }
 
         public bool Removable { get; set; }
     }

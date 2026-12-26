@@ -19,6 +19,8 @@ internal sealed class AssistantSkills
 
     private readonly SkillRegistry _registry;
     private readonly Action<string> _openFolder;
+    private AssistantSkillsIpc.View? _remaining;
+    private string? _continuation;
 
     public AssistantSkills(SkillRegistry registry, Action<string>? openFolder = null)
     {
@@ -56,13 +58,25 @@ internal sealed class AssistantSkills
 
         try
         {
+            if (request.Action == "next")
+            {
+                if (_remaining is not null && request.Token == _continuation)
+                {
+                    return Frame(_remaining);
+                }
+
+                return ErrorFrame("Skills changed during loading. Reload to see all Skills.");
+            }
+
+            _remaining = null;
+            _continuation = null;
             switch (request.Action)
             {
                 case "list":
                 case "reload":
                     {
                         var catalog = _registry.Reload();
-                        return Result(catalog, request.Action == "reload" ? "Skills reloaded." : null, false, null);
+                        return Result(catalog, request.Action == "reload" ? "Skills reloaded." : null, false, null, reloaded: request.Action == "reload");
                     }
 
                 case "detail":
@@ -99,9 +113,24 @@ internal sealed class AssistantSkills
                         return Result(catalog, "Opened the custom Skills folder.", false, null);
                     }
 
-                case "addSource":
+                case "previewLink":
+                case "previewImport":
                     {
-                        var outcome = _registry.AddExternalSource(request.Path!);
+                        var preview = _registry.Preview(request.Path!, request.Action == "previewImport");
+                        var items = preview.Items.Select(item => new AssistantSkillsIpc.Candidate(
+                            item.Key, SafeLine(item.Name, 80), item.Problem is null ? null : SafeLine(item.Problem, 400), item.Conflict)).ToList();
+                        return Result(_registry.Current, null, false, null,
+                            new(preview.Token, preview.Import, preview.Single, items, preview.Problem));
+                    }
+
+                case "cancelPreview":
+                    _registry.CancelPreview(request.Token!);
+                    return Result(_registry.Current, null, false, null);
+
+                case "confirmLink":
+                case "confirmImport":
+                    {
+                        var outcome = _registry.Confirm(request.Token!, request.Key);
                         return Result(outcome.Catalog, outcome.Message, !outcome.Ok, null);
                     }
 
@@ -111,9 +140,9 @@ internal sealed class AssistantSkills
                         return Result(outcome.Catalog, outcome.Message, !outcome.Ok, null);
                     }
 
-                case "import":
+                case "resolve":
                     {
-                        var outcome = _registry.Import(request.Path!);
+                        var outcome = _registry.ResolveConflict(request.Key!, request.Token!);
                         return Result(outcome.Catalog, outcome.Message, !outcome.Ok, null);
                     }
             }
@@ -126,12 +155,18 @@ internal sealed class AssistantSkills
         return Result(_registry.Current, "The Skills request was not understood.", true, null);
     }
 
-    internal static AssistantIpcMessage Result(SkillCatalog catalog, string? message, bool isError, AssistantSkillsIpc.DetailView? detail)
+    internal AssistantIpcMessage Result(SkillCatalog catalog, string? message, bool isError,
+        AssistantSkillsIpc.DetailView? detail, AssistantSkillsIpc.PreviewView? preview = null, bool reloaded = false)
     {
+        var groups = catalog.Entries.Where(e => e.Status == SkillStatus.Conflict)
+            .GroupBy(e => e.Name).ToDictionary(group => group.Key, group => SkillRegistry.GroupVersion(group));
         var view = new AssistantSkillsIpc.View
         {
-            Skills = catalog.Entries.Take(AssistantSkillsIpc.MaxSkills).Select(entry => new AssistantSkillsIpc.SkillView
+            Reloaded = reloaded,
+            Preview = preview,
+            Skills = catalog.Entries.Select(entry => new AssistantSkillsIpc.SkillView
             {
+                GroupVersion = entry.Status == SkillStatus.Conflict ? groups[entry.Name] : null,
                 Key = entry.Key,
                 Name = SafeLine(entry.Name, 80),
                 Description = SafeLine(entry.Description, AssistantSkillsIpc.MaxDescriptionCharacters),
@@ -144,7 +179,7 @@ internal sealed class AssistantSkills
                 Diagnostic = entry.Diagnostic is null ? null : SafeLine(entry.Diagnostic, AssistantSkillsIpc.MaxDiagnosticCharacters),
                 Files = entry.Files.Select(file => SafeLine(file, 200)).ToList(),
             }).ToList(),
-            Sources = catalog.Sources.Take(AssistantSkillsIpc.MaxSources).Select(source => new AssistantSkillsIpc.SourceView
+            Sources = catalog.Sources.Select(source => new AssistantSkillsIpc.SourceView
             {
                 Id = source.Id,
                 Kind = SkillWire.Source(source.Kind),
@@ -152,6 +187,7 @@ internal sealed class AssistantSkills
                 Status = SkillWire.Status(source.Status),
                 SkillCount = source.SkillCount,
                 Diagnostic = source.Diagnostic is null ? null : SafeLine(source.Diagnostic, AssistantSkillsIpc.MaxDiagnosticCharacters),
+                Single = source.Single,
                 Removable = source.Kind == SkillSourceKind.External,
             }).ToList(),
             Detail = detail,
@@ -159,6 +195,49 @@ internal sealed class AssistantSkills
             IsError = isError,
             Diagnostic = catalog.Diagnostic is null ? null : SafeLine(catalog.Diagnostic, AssistantSkillsIpc.MaxDiagnosticCharacters),
         };
+        return Frame(view);
+    }
+
+    // Split a single immutable scan, never rescan between pages. Only one continuation is live.
+    private AssistantIpcMessage Frame(AssistantSkillsIpc.View view)
+    {
+        _remaining = null;
+        _continuation = null;
+        var rows = view.Skills!;
+        var count = Math.Min(rows.Count, AssistantSkillsIpc.MaxSkills);
+        while (count > 0)
+        {
+            view.Skills = rows.GetRange(0, count);
+            view.Next = count == rows.Count ? null : Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
+            if (TryFrame(view) is { } frame)
+            {
+                if (view.Next is not null)
+                {
+                    _continuation = view.Next;
+                    _remaining = new() { Skills = rows.GetRange(count, rows.Count - count), Sources = [] };
+                }
+
+                return frame;
+            }
+
+            count /= 2;
+        }
+
+        // Large escaped detail or preview may need the first frame to itself.
+        view.Skills = [];
+        view.Next = null;
+        if (rows.Count != 0)
+        {
+            if (view.Detail is null && view.Preview is null)
+            {
+                return ErrorFrame("Cannot display the complete Skills list. Reload and try again.");
+            }
+
+            _continuation = view.Next = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
+            _remaining = new() { Skills = rows, Sources = [] };
+        }
+
+        var detail = view.Detail;
         // The view is JSON inside a pipe message. Escaping can exhaust either bound before the text limit.
         var result = TryFrame(view);
         while (result is null && detail?.Content is { Length: > 1024 } text)
@@ -176,14 +255,13 @@ internal sealed class AssistantSkills
             result = TryFrame(view);
         }
 
-        return result ?? TryFrame(new AssistantSkillsIpc.View
-        {
-            Skills = [],
-            Sources = [],
-            Message = "The Skills list could not be shown.",
-            IsError = true,
-        })!;
+        return result ?? ErrorFrame("Cannot display all Skills or preview details. Reload and try again.");
     }
+
+    private static AssistantIpcMessage ErrorFrame(string message) => TryFrame(new AssistantSkillsIpc.View
+    {
+        Skills = [], Sources = [], Message = message, IsError = true,
+    })!;
 
     private static AssistantIpcMessage? TryFrame(AssistantSkillsIpc.View view)
     {
