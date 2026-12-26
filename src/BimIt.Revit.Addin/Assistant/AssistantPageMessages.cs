@@ -30,6 +30,8 @@ internal enum AssistantPageIntent
 
 internal readonly record struct AssistantPageParse(bool Accepted, AssistantPageIntent Intent, string? Action, string? Text, string Reason)
 {
+    public string? Token { get; init; }
+
     public AssistantSkillsIpc.FileSelector? Selector { get; init; }
 
     public static AssistantPageParse Accept(AssistantPageIntent intent, string? action = null, string? text = null)
@@ -71,6 +73,11 @@ internal static class AssistantPageMessages
             if (message is null || string.IsNullOrWhiteSpace(message.Type))
             {
                 return AssistantPageParse.Reject("missing-type");
+            }
+
+            if (message.Token is not null && message.Type != "skills")
+            {
+                return AssistantPageParse.Reject("token");
             }
 
             if (message.Selector is not null && (message.Type != "skills" || message.Action != "detail"))
@@ -169,7 +176,7 @@ internal static class AssistantPageMessages
 
     /// <summary>
     /// Settings → Skills. The page names an action and, where needed, an opaque Skill key or source id. It can never
-    /// supply a path: addSource and import open a native folder picker in the add-in.
+    /// supply a path: previewLink and previewImport open a native folder picker in the add-in.
     /// </summary>
     private static AssistantPageParse ParseSkills(Envelope message)
     {
@@ -179,9 +186,11 @@ internal static class AssistantPageMessages
             return AssistantPageParse.Reject("skills");
         }
 
-        var request = new AssistantSkillsIpc.Request { Action = action, Selector = message.Selector };
+        var request = new AssistantSkillsIpc.Request { Action = action, Selector = message.Selector, Token = message.Token };
         switch (action)
         {
+            case "confirmImport":
+            case "resolve":
             case "detail":
             case "enable":
             case "disable":
@@ -190,8 +199,8 @@ internal static class AssistantPageMessages
             case "removeSource":
                 request.SourceId = message.Text;
                 break;
-            case "addSource":
-            case "import":
+            case "previewLink":
+            case "previewImport":
                 if (message.Text is not null)
                 {
                     return AssistantPageParse.Reject("skills");
@@ -211,7 +220,7 @@ internal static class AssistantPageMessages
 
         var json = AssistantSkillsIpc.SerializeRequest(request);
         return AssistantSkillsIpc.TryParseRequest(json, out _)
-            ? AssistantPageParse.Accept(AssistantPageIntent.Skills, action, message.Text) with { Selector = message.Selector }
+            ? AssistantPageParse.Accept(AssistantPageIntent.Skills, action, message.Text) with { Selector = message.Selector, Token = message.Token }
             : AssistantPageParse.Reject("skills");
     }
 
@@ -269,7 +278,8 @@ internal static class AssistantPageMessages
     }
 
     public static readonly string[] SkillPageActions =
-        ["list", "reload", "detail", "enable", "disable", "openCustomFolder", "addSource", "removeSource", "import"];
+        ["list", "reload", "detail", "enable", "disable", "openCustomFolder", "previewLink", "removeSource", "previewImport",
+            "confirmLink", "confirmImport", "cancelPreview", "resolve"];
 
     private static AssistantPageParse ParseCommand(string? text)
     {
@@ -290,6 +300,8 @@ internal static class AssistantPageMessages
         public string? Text { get; set; }
 
         public bool? Enabled { get; set; }
+
+        public string? Token { get; set; }
 
         public AssistantSkillsIpc.FileSelector? Selector { get; set; }
     }

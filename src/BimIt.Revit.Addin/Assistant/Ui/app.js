@@ -935,80 +935,172 @@ function skillBadge(source) {
 let skillsState;
 let selectedFile;
 let selectedDetail;
-const collapsedSources = new Set();
+const skillNames = { ready: "Available", disabled: "Disabled", conflict: "Conflict", invalid: "Invalid", unavailable: "Unavailable" };
+let previousSkills;
+let skillChanges = new Map();
+let removedSkills = [];
+let packagesUnchanged = false;
+let wizardOpen = false;
 
-function skillGroups(view, search, status) {
+function displayName(name) {
+  return name.split("-").map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
+}
+
+function provenance(skill) {
+  return skill.source === "external" ? "Linked · " + skill.sourceLabel : skill.source === "custom" ? "Local" : "Built-in";
+}
+
+function trackSkills(view) {
+  const current = new Map(view.skills.map(skill => [skill.key, skill]));
+  const uncertain = new Set(view.sources.filter(s => s.status === "unavailable" || s.diagnostic).map(s => s.id));
+  skillChanges = new Map();
+  removedSkills = [];
+  if (previousSkills) {
+    for (const [key, skill] of current) {
+      const old = previousSkills.get(key);
+      if (!old) skillChanges.set(key, "New");
+      else if (skill.sha256 && old.sha256 && skill.sha256 !== old.sha256) skillChanges.set(key, "Updated");
+    }
+    for (const [key, old] of previousSkills) {
+      if (current.has(key)) continue;
+      if (uncertain.has(old.sourceId)) current.set(key, old);
+      else if (view.sources.some(s => s.id === old.sourceId)) removedSkills.push(displayName(old.name));
+    }
+  }
+  packagesUnchanged = !!previousSkills && !uncertain.size && !removedSkills.length && !skillChanges.size
+    && current.size === previousSkills.size && [...current.values()].every(skill => skill.sha256 && previousSkills.get(skill.key)?.sha256 === skill.sha256);
+  previousSkills = current;
+}
+
+function matchingSkills(view, search, status) {
   const query = search.trim().toLowerCase();
-  return view.sources.map(source => {
-    const sourceMatch = source.label.toLowerCase().includes(query);
-    const matches = view.skills.filter(skill => skill.sourceId === source.id
-      && (!status || skill.status === status)
-      && (sourceMatch || skill.name.toLowerCase().includes(query) || skill.description.toLowerCase().includes(query)));
-    return { source, matches };
-  }).filter(({ source, matches }) => matches.length || (!query && !status)
-    || (source.status === "unavailable" && (!status || status === source.status) && source.label.toLowerCase().includes(query)));
+  return view.skills.filter(skill => (!status || skill.status === status)
+    && [skill.name, displayName(skill.name), skill.description, provenance(skill), skill.sourceLabel]
+      .some(value => value.toLowerCase().includes(query)))
+    .sort((a, b) => a.name.localeCompare(b.name) || a.sourceLabel.localeCompare(b.sourceLabel));
 }
 
 function skillRow(skill) {
   const key = escapeHtml(skill.key);
-  const toggle = ["ready", "disabled", "conflict"].includes(skill.status)
-    ? `<button class="switch" type="button" role="switch" aria-label="Enable ${escapeHtml(skill.name)}" aria-checked="${skill.enabled}"
-        data-toggle-skill="${key}" data-enabled="${skill.enabled}">
-        <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
-        <span class="switch-text">${skill.enabled ? "On" : "Off"}</span></button>` : "";
+  const name = escapeHtml(displayName(skill.name));
+  const source = escapeHtml(provenance(skill));
+  const change = skillChanges.get(skill.key);
+  const toggle = skill.status === "conflict"
+    ? `<button class="skill-resolve" type="button" data-skill="${key}" aria-label="Resolve conflict for ${name}">Resolve</button>`
+    : ["ready", "disabled"].includes(skill.status)
+      ? `<button class="switch" type="button" role="switch" aria-label="Enable ${name}, ${source}" aria-checked="${skill.enabled}"
+          data-toggle-skill="${key}" data-enabled="${skill.enabled}">
+          <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+          <span class="switch-text">${skill.enabled ? "On" : "Off"}</span></button>` : "";
   return `<li class="skill-row status-${escapeHtml(skill.status)}">
     <button class="skill-open" type="button" aria-pressed="${skill.key === selectedSkill}" data-skill="${key}">
-      <strong>${escapeHtml(skill.name)}</strong><span class="sub">${escapeHtml(skill.description)}</span>
-      <span class="skill-status">${escapeHtml(skill.status)}</span>
+      <strong>${name}${change ? ` <span class="skill-change">${change}</span>` : ""}</strong>
+      <span class="sub skill-description">${escapeHtml(skill.description || skill.diagnostic || "")}</span>
+      <span class="sub"><span class="skill-status">${skillNames[skill.status]}</span> · ${source}</span>
     </button>${toggle}
-    ${skill.diagnostic ? `<p class="skill-diagnostic">${escapeHtml(skill.diagnostic)}</p>` : ""}
   </li>`;
 }
 
-function sourceGroup({ source, matches }) {
-  const count = matches.length === source.skillCount ? matches.length : `${matches.length} of ${source.skillCount}`;
-  const summary = source.status === "unavailable" ? "Unavailable" : `${count} ${source.skillCount === 1 ? "Skill" : "Skills"}`;
-  const label = source.kind === "external" ? `${skillBadge(source.kind)} ` : "";
-  return `<details class="skill-source" data-source="${escapeHtml(source.id)}"${collapsedSources.has(source.id) ? "" : " open"}>
-    <summary>${label}<strong>${escapeHtml(source.label)}</strong> <span class="sub">· ${summary}</span></summary>
-    ${source.diagnostic || source.status === "unavailable" ? `<p class="skill-diagnostic">${escapeHtml(source.diagnostic || "Folder unavailable.")}</p>` : ""}
-    <ul class="skills-list">${matches.map(skillRow).join("")}</ul>
-    ${source.removable ? `<button type="button" class="text-button" data-remove-source="${escapeHtml(source.id)}">Remove folder</button>` : ""}
-  </details>`;
+function manageSource(source) {
+  const scope = source.kind === "external" ? (source.single ? "Linked Skill" : "Library") : source.kind === "custom" ? "Local" : "Built-in";
+  return `<div class="skill-source">
+    <strong>${escapeHtml(source.label)}</strong> <span class="sub">${scope} · ${source.status === "unavailable" ? "Unavailable" : source.skillCount}</span>
+    ${source.removable ? `<button type="button" class="text-button" data-remove-source="${escapeHtml(source.id)}">Unlink</button>` : ""}
+    ${source.diagnostic ? `<p class="skill-diagnostic">${escapeHtml(source.diagnostic)}</p>` : ""}
+  </div>`;
+}
+
+function selectSkill(key) {
+  selectedSkill = key;
+  selectedFile = null;
+  selectedDetail = null;
+  renderSkillGroups();
+  renderSkillDetail();
+  document.getElementById("skill-detail").focus();
 }
 
 function renderSkillGroups() {
-  const node = document.getElementById("skills-sources");
+  const node = document.getElementById("skills-list");
+  const sources = document.getElementById("skills-sources");
   const view = skillsState?.view;
   if (!view) {
-    node.innerHTML = "";
+    document.getElementById("skills-count").textContent = "Skills";
+    node.innerHTML = sources.innerHTML = "";
     return;
   }
-  const groups = skillGroups(view, document.getElementById("skills-search").value, document.getElementById("skills-status").value);
-  node.innerHTML = groups.map(sourceGroup).join("") || '<p class="sub">No matching Skills or sources.</p>';
-  node.querySelectorAll("[data-source]").forEach(group => {
-    group.addEventListener("toggle", () => {
-      if (!group.isConnected) return;
-      if (group.open) collapsedSources.delete(group.dataset.source);
-      else collapsedSources.add(group.dataset.source);
-    });
-  });
+  document.getElementById("skills-count").textContent = view.skills.filter(s => s.status === "ready").length + " available";
+  const status = document.getElementById("skills-status").value;
+  const matches = matchingSkills(view, document.getElementById("skills-search").value, status);
+  const offline = view.sources.filter(s => s.status === "unavailable" || s.diagnostic)
+    .map(s => `<p class="skill-diagnostic">${escapeHtml(s.label)} · ${escapeHtml(s.diagnostic || "Temporarily unavailable")}</p>`).join("");
+  node.innerHTML = offline + (matches.length ? `<ul class="skills-list">${matches.map(skillRow).join("")}</ul>`
+    : offline && status === "unavailable" ? "" : '<p class="sub">No matching Skills.</p>');
+  sources.innerHTML = view.sources.map(manageSource).join("") + '<p class="sub">Unlinking leaves files in place.</p>';
   node.querySelectorAll("[data-skill]").forEach(button => {
-    button.addEventListener("click", () => {
-      selectedSkill = button.dataset.skill;
-      selectedFile = null;
-      selectedDetail = null;
-      renderSkillGroups();
-      renderSkillDetail();
-      document.getElementById("skill-detail").focus();
-    });
+    button.addEventListener("click", () => selectSkill(button.dataset.skill));
   });
   node.querySelectorAll("[data-toggle-skill]").forEach(button => {
     button.addEventListener("click", () => post({ type: "skills", action: button.dataset.enabled === "true" ? "disable" : "enable", text: button.dataset.toggleSkill }));
   });
-  node.querySelectorAll("[data-remove-source]").forEach(button => {
+  sources.querySelectorAll("[data-remove-source]").forEach(button => {
     button.addEventListener("click", () => post({ type: "skills", action: "removeSource", text: button.dataset.removeSource }));
   });
+}
+
+function conflictPanel(entry, view) {
+  if (entry.status !== "conflict") return "";
+  const group = view.skills.filter(s => s.name === entry.name && s.status === "conflict");
+  return `<section class="skill-panel"><strong>Which copy should stay enabled?</strong>
+    <p class="sub">All copies are blocked until you choose one. Other copies will be disabled. Files stay in place.</p>
+    ${group.map(s => `<div class="skill-choice">
+      <button type="button" data-inspect="${escapeHtml(s.key)}" aria-pressed="${s.key === selectedSkill}">${escapeHtml(provenance(s))}
+        <span>${escapeHtml(s.description)}</span></button>
+      <button type="button" data-keep="${escapeHtml(s.key)}">Keep this</button></div>`).join("")}
+    </section>`;
+}
+
+function renderWizard(preview) {
+  document.getElementById("skills-wizard").hidden = !wizardOpen;
+  document.getElementById("skills-choices").hidden = !!preview;
+  document.getElementById("skills-add").setAttribute?.("aria-expanded", String(wizardOpen));
+  const panel = document.getElementById("skills-preview");
+  panel.hidden = !preview;
+  if (!preview) {
+    panel.innerHTML = "";
+    return;
+  }
+  const count = preview.items.length;
+  const scope = preview.single ? "this Skill" : "library (" + count + ")";
+  const title = preview.import ? (preview.single ? "Import this Skill" : "Import one Skill from this library") : "Link " + scope;
+  const note = preview.import ? "Copy only the selected Skill. Changes to the original won’t sync."
+    : preview.single ? "Only this Skill will be linked. No files copied."
+      : "All listed Skills and future Skills directly in this library will be linked. No files copied.";
+  panel.innerHTML = `<strong>${count ? title : "Choose another folder"}</strong>${count ? `<p class="sub">${note}</p>` : ""}
+    ${preview.problem ? `<p class="skill-diagnostic">${escapeHtml(preview.problem)}</p>` : ""}
+    <div class="skill-candidates">${preview.items.map(item => `<label>
+      ${preview.import ? `<input type="radio" name="candidate" aria-label="${escapeHtml(displayName(item.name))}" value="${escapeHtml(item.key)}" ${item.problem ? "disabled" : preview.single ? "checked" : ""} />` : ""}
+      ${escapeHtml(displayName(item.name))}
+      ${item.problem ? `<span class="skill-diagnostic">${escapeHtml(item.problem)}</span>`
+        : item.conflict ? '<span class="skill-warning">Name conflict · choose a copy after adding</span>' : ""}
+      </label>`).join("")}</div>
+    ${preview.token ? `<button type="button" id="skills-confirm" class="skill-primary" ${preview.import && !preview.single ? "disabled" : ""}>
+      ${preview.import ? "Import selected Skill" : preview.single ? "Link Skill" : "Link library"}</button>` : ""}`;
+  const confirm = panel.querySelector("#skills-confirm");
+  panel.querySelectorAll("input").forEach(input => input.addEventListener("change", () => { if (confirm) confirm.disabled = false; }));
+  confirm?.addEventListener("click", () => {
+    const text = panel.querySelector("input:checked")?.value;
+    if (skillsState.busy || (preview.import && !text)) return;
+    confirm.disabled = true;
+    post({ type: "skills", action: preview.import ? "confirmImport" : "confirmLink", token: preview.token, text });
+  });
+}
+
+function toggleWizard() {
+  if (skillsState?.busy === true) return;
+  const token = skillsState?.view?.preview?.token;
+  wizardOpen = !wizardOpen;
+  if (!wizardOpen && token) post({ type: "skills", action: "cancelPreview", token });
+  renderWizard(null);
 }
 
 // Keep one bounded preview only while the selected key, package version and ordinal still match.
@@ -1056,15 +1148,29 @@ function renderSkillDetail() {
     return `<button type="button" data-file="${index}" aria-pressed="${active}">${escapeHtml(label)}${duplicate ? ` (file ${index + 1})` : ""}</button>`;
   }).join("");
   const readOnly = entry.source === "built_in" ? '<p class="sub">Built-in Skills are read-only and update with BIM-IT releases.</p>' : "";
-  node.innerHTML = `<h3>${escapeHtml(entry.name)} ${skillBadge(entry.source)}</h3>
-    <p class="sub">${escapeHtml(entry.sourceLabel)} · ${escapeHtml(entry.status)}</p>
-    ${entry.diagnostic ? `<p class="skill-diagnostic">${escapeHtml(entry.diagnostic)}</p>` : ""}
+  node.innerHTML = `<h3>${escapeHtml(displayName(entry.name))} ${skillBadge(entry.source)}</h3>
+    ${conflictPanel(entry, skillsState.view)}
+    <p class="sub">${escapeHtml(provenance(entry))} · ${skillNames[entry.status]}</p>
+    ${entry.diagnostic && entry.status !== "conflict" ? `<p class="skill-diagnostic">${escapeHtml(entry.diagnostic)}</p>` : ""}
     <details class="skill-meta"${node.querySelector(".skill-meta")?.open ? " open" : ""}><summary>Details</summary>
+      <code>${escapeHtml(entry.name)}</code>
       <p>${escapeHtml(entry.description)}</p>${readOnly}
+      <p class="sub">${entry.source === "external" ? "Linked changes appear on reload or next turn." : entry.source === "custom" ? "Local copy · independent of the original." : ""}</p>
       <p class="sub">Package SHA-256<br><code>${escapeHtml(entry.sha256 || "Unavailable")}</code></p>
     </details>
     ${files ? `<h4>Files</h4><div class="skill-files">${files}</div>${skillPreview(entry, selectedDetail, skillsState)}`
       : '<p class="sub">No validated files available.</p>'}`;
+  node.querySelectorAll("[data-inspect]").forEach(button => {
+    button.addEventListener("click", () => selectSkill(button.dataset.inspect));
+  });
+  node.querySelectorAll("[data-keep]").forEach(button => {
+    button.addEventListener("click", () => {
+      if (skillsState.busy || !entry.groupVersion) return;
+      selectedSkill = button.dataset.keep;
+      selectedFile = selectedDetail = null;
+      post({ type: "skills", action: "resolve", text: selectedSkill, token: entry.groupVersion });
+    });
+  });
   const fileList = node.querySelector(".skill-files");
   if (fileList && selectedFile) fileList.scrollTop = scroll;
   node.querySelectorAll("[data-file]").forEach(button => {
@@ -1082,14 +1188,18 @@ function renderSkills(state) {
   if (!state || JSON.stringify(state) === JSON.stringify(skillsState)) return;
   skillsState = state;
   const view = state.view;
-  const notes = [state.busy ? "Working…" : "", state.error, view?.message, view?.diagnostic].filter(Boolean);
+  if (!state.busy) {
+    if (view && !state.error && !view.isError && !view.detail && !view.preview && !view.diagnostic) trackSkills(view);
+    wizardOpen = Boolean(view?.preview) && !state.error;
+    renderWizard(wizardOpen ? view.preview : null);
+  }
+  const removed = removedSkills.length ? "Removed · " + removedSkills.join(", ") : "";
+  const message = view?.reloaded && packagesUnchanged ? "Reloaded · No package changes." : view?.message;
+  const notes = [state.busy ? "Working…" : "", state.error, message, view?.diagnostic, removed].filter(Boolean);
   const messageNode = document.getElementById("skills-message");
   messageNode.hidden = notes.length === 0;
   messageNode.className = `skills-message${state.error || view?.isError ? " search-error" : ""}`;
   messageNode.textContent = notes.join(" · ");
-  for (const id of collapsedSources) {
-    if (!view?.sources.some(source => source.id === id)) collapsedSources.delete(id);
-  }
   const entry = view?.skills.find(skill => skill.key === selectedSkill);
   reconcileSkillDetail(state, entry);
   renderSkillGroups();
@@ -1476,11 +1586,13 @@ document.getElementById("claude-action").addEventListener("click", () => {
   }
 });
 document.getElementById("generated-write-toggle").addEventListener("click", toggleGeneratedWrite);
+document.getElementById("skills-add").addEventListener("click", toggleWizard);
+document.getElementById("skills-cancel").addEventListener("click", toggleWizard);
 document.getElementById("skills-search").addEventListener("input", renderSkillGroups);
 document.getElementById("skills-status").addEventListener("change", renderSkillGroups);
 document.getElementById("skills-reload").addEventListener("click", () => post({ type: "skills", action: "reload" }));
-document.getElementById("skills-import").addEventListener("click", () => post({ type: "skills", action: "import" }));
-document.getElementById("skills-add-source").addEventListener("click", () => post({ type: "skills", action: "addSource" }));
+document.getElementById("skills-import").addEventListener("click", () => post({ type: "skills", action: "previewImport" }));
+document.getElementById("skills-add-source").addEventListener("click", () => post({ type: "skills", action: "previewLink" }));
 document.getElementById("skills-open-custom").addEventListener("click", () => post({ type: "skills", action: "openCustomFolder" }));
 command.addEventListener("compositionstart", () => {
   commandComposing = true;
