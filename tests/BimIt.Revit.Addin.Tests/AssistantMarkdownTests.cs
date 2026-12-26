@@ -288,19 +288,21 @@ public sealed class AssistantMarkdownTests
               description:"Check levels",status:"conflict",enabled:true,sha256:"v1",files:["SKILL.md","notes.md"]};
             const other = {...item,key:"two/guide",sourceId:"two",status:"disabled",enabled:false};
             const view = {sources:[first,second,offline],skills:[item,other]};
-            const list = document.getElementById("skills-sources");
+            const list = document.getElementById("skills-list");
             const pane = document.getElementById("skill-detail");
-            collapsedSources.add("one");
+            const sources = document.getElementById("skills-sources");
             renderSkills({view});
             """);
         var groups = engine.Evaluate("list.innerHTML").AsString();
-        Assert.Contains("data-source=\"one\">", groups);
-        Assert.Contains("data-source=\"two\" open", groups);
+        Assert.Contains("one/guide", groups);
+        Assert.Contains("two/guide", groups);
+        Assert.DoesNotContain("<details", groups);
+        Assert.Contains("Folder offline", engine.Evaluate("sources.innerHTML").AsString());
         Assert.Contains("Folder offline", groups);
-        Assert.Contains("aria-checked=\"true\"", groups);
+        Assert.Contains("Resolve", groups);
         Assert.Contains("aria-checked=\"false\"", groups);
-        Assert.Equal("three", engine.Evaluate("skillGroups(view,'','unavailable')[0].source.id").AsString());
-        Assert.True(engine.Evaluate("skillGroups(view,'missing','').length === 0").AsBoolean());
+        Assert.Equal("three", engine.Evaluate("view.sources.find(s => s.status === 'unavailable').id").AsString());
+        Assert.True(engine.Evaluate("matchingSkills(view,'missing','').length === 0").AsBoolean());
         engine.Execute("""
             document.getElementById("skills-search").value = " LEVELS ";
             document.getElementById("skills-status").value = "conflict";
@@ -311,7 +313,7 @@ public sealed class AssistantMarkdownTests
             renderSkills({view:{...view,message:"Reloaded"}});
             """);
         var filtered = engine.Evaluate("list.innerHTML").AsString();
-        Assert.Contains("data-source=\"one\">", filtered);
+        Assert.Contains("one/guide", filtered);
         Assert.DoesNotContain("two/guide", filtered);
         var content = engine.Evaluate("pane.innerHTML").AsString();
         Assert.Contains("data-file=\"1\" aria-pressed=\"true\"", content);
@@ -377,6 +379,31 @@ public sealed class AssistantMarkdownTests
         Assert.Equal("Copy failed", engine.Evaluate("feedback.textContent").AsString());
         engine.Execute("reset(); delete navigator.clipboard; click({isTrusted:true})");
         Assert.Equal("Copy failed", engine.Evaluate("feedback.textContent").AsString());
+    }
+
+    [Fact]
+    public void Skills_updates_preserve_offline_sources_and_compare_only_successful_catalogs()
+    {
+        var engine = Page();
+        engine.Execute("""
+            const source = { id:"one", label:"Demo", status:"ready" };
+            const first = {key:"one/room-guide",name:"room-guide",sourceId:"one",sourceLabel:"Demo",
+              source:"external",status:"ready",description:"Inspect",sha256:"v1"};
+            const second = {...first, name:"draft", key:"one/draft"};
+            const view = {skills:[first,second],sources:[source]};
+            trackSkills(view);
+            trackSkills({skills:[],sources:[{...source,status:"unavailable"}]});
+            """);
+        Assert.True(engine.Evaluate("removedSkills.length === 0").AsBoolean());
+        engine.Execute("""
+            trackSkills({skills:[{...first,sha256:"v2"},{...second,key:"one/new"}],sources:[source]});
+            """);
+        Assert.Equal("Updated", engine.Evaluate("skillChanges.get(first.key)").AsString());
+        Assert.Equal("New", engine.Evaluate("skillChanges.get('one/new')").AsString());
+        Assert.Equal("Draft", engine.Evaluate("removedSkills.join()").AsString());
+        Assert.Equal("Room Guide", engine.Evaluate("displayName(matchingSkills(view,'room guide','ready')[0].name)").AsString());
+        engine.Execute("trackSkills(view); trackSkills(view)");
+        Assert.True(engine.Evaluate("skillChanges.size === 0 && removedSkills.length === 0").AsBoolean());
     }
 
     private static Engine Page()

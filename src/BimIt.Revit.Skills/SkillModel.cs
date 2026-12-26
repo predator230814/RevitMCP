@@ -115,7 +115,8 @@ public sealed record SkillSourceView(
     string Label,
     SkillStatus Status,
     int SkillCount,
-    string? Diagnostic);
+    string? Diagnostic,
+    bool Single = false);
 
 /// <summary>What the model may see before it loads a Skill.</summary>
 public sealed record SkillSummary(string Name, string Description, SkillSourceKind Source);

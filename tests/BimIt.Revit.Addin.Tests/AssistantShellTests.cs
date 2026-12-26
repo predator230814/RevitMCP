@@ -1304,12 +1304,14 @@ public sealed class AssistantShellTests
         Assert.Equal("custom/my-skill", detail.Text);
         Assert.True(AssistantPageMessages.Parse("""{"type":"skills","action":"disable","text":"built-in/revit-model-query"}""").Accepted);
         Assert.True(AssistantPageMessages.Parse("""{"type":"skills","action":"removeSource","text":"external-0123456789ab"}""").Accepted);
-        Assert.True(AssistantPageMessages.Parse("""{"type":"skills","action":"import"}""").Accepted);
-        Assert.True(AssistantPageMessages.Parse("""{"type":"skills","action":"addSource"}""").Accepted);
+        Assert.False(AssistantPageMessages.Parse("""{"type":"skills","action":"import"}""").Accepted);
+        Assert.False(AssistantPageMessages.Parse("""{"type":"skills","action":"addSource"}""").Accepted);
+        Assert.True(AssistantPageMessages.Parse("""{"type":"skills","action":"previewImport"}""").Accepted);
+        Assert.True(AssistantPageMessages.Parse("""{"type":"skills","action":"previewLink"}""").Accepted);
         Assert.True(AssistantPageMessages.Parse("""{"type":"skills","action":"openCustomFolder"}""").Accepted);
 
-        Assert.False(AssistantPageMessages.Parse("""{"type":"skills","action":"addSource","text":"C:\\Users\\x"}""").Accepted);
-        Assert.False(AssistantPageMessages.Parse("""{"type":"skills","action":"import","text":"\\\\server\\share"}""").Accepted);
+        Assert.False(AssistantPageMessages.Parse("""{"type":"skills","action":"previewLink","text":"C:\\Users\\x"}""").Accepted);
+        Assert.False(AssistantPageMessages.Parse("""{"type":"skills","action":"previewImport","text":"\\\\server\\share"}""").Accepted);
         Assert.False(AssistantPageMessages.Parse("""{"type":"skills","action":"removeSource","text":"C:\\Users"}""").Accepted);
         Assert.False(AssistantPageMessages.Parse("""{"type":"skills","action":"detail"}""").Accepted);
         Assert.False(AssistantPageMessages.Parse("""{"type":"skills","action":"execute"}""").Accepted);
@@ -1340,15 +1342,15 @@ public sealed class AssistantShellTests
     public async Task Add_skills_folder_uses_the_native_picker_and_keeps_the_path_out_of_the_page()
     {
         const string secret = @"C:\Users\someone\OneDrive - Firm\BIM-IT Skills";
-        var link = new ScriptedLink { Status = ReadyStatus(), SkillsResult = SkillsView("Added Skills folder BIM-IT Skills.") };
+        var link = new ScriptedLink { Status = ReadyStatus(), SkillsResult = SkillsView("Preview available.") };
         var folders = new FixedFolderPicker(secret);
         var shell = CreateShell("instance-skills", new RecordingProcessFactory(), link, folders: folders);
         await shell.OpenSessionAsync();
 
-        shell.ReceivePageMessage("""{"type":"skills","action":"addSource"}""");
-        await WaitFor(() => link.SkillRequests.Count == 1 && shell.SerializeSnapshot().Contains("Added Skills folder", StringComparison.Ordinal));
+        shell.ReceivePageMessage("""{"type":"skills","action":"previewLink"}""");
+        await WaitFor(() => link.SkillRequests.Count == 1 && shell.SerializeSnapshot().Contains("Preview available", StringComparison.Ordinal));
 
-        Assert.Equal("addSource", link.SkillRequests[0].Action);
+        Assert.Equal("previewLink", link.SkillRequests[0].Action);
         Assert.Equal(secret, link.SkillRequests[0].Path);
         Assert.Equal(1, folders.Calls);
         var snapshot = shell.SerializeSnapshot();
@@ -1366,7 +1368,7 @@ public sealed class AssistantShellTests
         var shell = CreateShell("instance-skills-2", new RecordingProcessFactory(), link, folders: new FixedFolderPicker(null));
         await shell.OpenSessionAsync();
 
-        shell.ReceivePageMessage("""{"type":"skills","action":"import"}""");
+        shell.ReceivePageMessage("""{"type":"skills","action":"previewImport"}""");
         shell.ReceivePageMessage("""{"type":"skills","action":"disable","text":"built-in/revit-model-query"}""");
         shell.ReceivePageMessage("""{"type":"skills","action":"openCustomFolder"}""");
         await WaitFor(() => link.SkillRequests.Count == 2);
@@ -1391,7 +1393,7 @@ public sealed class AssistantShellTests
                     SourceLabel = "Custom", Enabled = true, Status = "invalid", Diagnostic = "The front matter has no description.", Files = [],
                 },
             ],
-            Sources = [],
+            Sources = [new() { Id = "custom", Kind = "custom", Label = "Custom", Status = "ready", SkillCount = 1 }],
         };
         var link = new ScriptedLink { Status = ReadyStatus(), SkillsResult = SkillsMessage(AssistantSkillsIpc.SerializeView(view)!) };
         var shell = CreateShell("instance-skills-3", new RecordingProcessFactory(), link);
@@ -1406,6 +1408,45 @@ public sealed class AssistantShellTests
     }
 
     [Fact]
+    public async Task Skills_publish_only_a_complete_validated_catalog_across_frames()
+    {
+        var link = new ScriptedLink { Status = ReadyStatus() };
+        var shell = CreateShell("paged-skills", new RecordingProcessFactory(), link);
+        await shell.OpenSessionAsync();
+        var token = new string('b', 64);
+        var first = JsonSerializer.Deserialize<AssistantSkillsIpc.View>(SkillsView("Complete").Text!, AssistantSkillsIpc.Options)!;
+        first.Sources = [new() { Id = "built-in", Kind = "built_in", Label = "Built-in", Status = "ready", SkillCount = 2 }];
+        first.Next = token;
+        link.SkillsResult = SkillsMessage(AssistantSkillsIpc.SerializeView(first)!);
+        var last = new AssistantSkillsIpc.View { Sources = [], Skills = [new()
+        {
+            Key = "built-in/second", Name = "second", Description = "Test", Source = "built_in", SourceId = "built-in",
+            SourceLabel = "Built-in", Enabled = true, Status = "ready", Sha256 = token, Files = ["SKILL.md"],
+        }] };
+        link.NextSkills = SkillsMessage(AssistantSkillsIpc.SerializeView(last)!);
+        shell.ReceivePageMessage("""{"type":"skills","action":"reload"}""");
+        await WaitFor(() => shell.SerializeSnapshot().Contains("built-in/second", StringComparison.Ordinal));
+        Assert.Equal(token, link.SkillRequests[1].Token);
+        Assert.DoesNotContain("\"next\":", shell.SerializeSnapshot(), StringComparison.Ordinal);
+        link.NextSkills = link.SkillsResult;
+        shell.ReceivePageMessage("""{"type":"skills","action":"reload"}""");
+        await WaitFor(() => shell.SerializeSnapshot().Contains("complete Skills list", StringComparison.Ordinal));
+        Assert.DoesNotContain("built-in/second", shell.SerializeSnapshot(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Only_scoped_settings_actions_can_carry_management_tokens()
+    {
+        var token = new string('a', 64);
+        Assert.True(AssistantPageMessages.Parse($$"""{"type":"skills","action":"resolve","text":"custom/guide","token":"{{token}}"}""").Accepted);
+        Assert.True(AssistantPageMessages.Parse($$"""{"type":"skills","action":"confirmLink","token":"{{token}}"}""").Accepted);
+        Assert.False(AssistantPageMessages.Parse($$"""{"type":"skills","action":"next","token":"{{token}}"}""").Accepted);
+        Assert.False(AssistantPageMessages.Parse($$"""{"type":"skills","action":"reload","token":"{{token}}"}""").Accepted);
+        Assert.False(AssistantPageMessages.Parse($$"""{"type":"pageReady","token":"{{token}}"}""").Accepted);
+        Assert.False(AssistantPageMessages.Parse("""{"type":"skills","action":"confirmLink","token":"../x"}""").Accepted);
+    }
+
+    [Fact]
     public void Skills_settings_page_renders_list_badges_and_actions()
     {
         var html = File.ReadAllText(Path.Combine(RepoRoot(), "src", "BimIt.Revit.Addin", "Assistant", "Ui", "index.html"));
@@ -1413,15 +1454,15 @@ public sealed class AssistantShellTests
 
         Assert.Contains("id=\"settings-open\"", html, StringComparison.Ordinal);
         Assert.Contains(">Skills</button>", html, StringComparison.Ordinal);
-        foreach (var id in new[] { "skills-reload", "skills-import", "skills-add-source", "skills-open-custom", "skills-search", "skills-status", "skill-detail", "skills-sources" })
+        foreach (var id in new[] { "skills-add", "skills-preview", "skills-list", "skills-reload", "skills-import", "skills-add-source", "skills-open-custom", "skills-search", "skills-status", "skill-detail", "skills-sources" })
         {
             Assert.Contains("id=\"" + id + "\"", html, StringComparison.Ordinal);
         }
 
         Assert.Contains("built_in: \"BUILT-IN\", custom: \"CUSTOM\", external: \"EXTERNAL\"", page, StringComparison.Ordinal);
         Assert.Contains("post({ type: \"skills\", action: \"reload\" })", page, StringComparison.Ordinal);
-        Assert.Contains("post({ type: \"skills\", action: \"import\" })", page, StringComparison.Ordinal);
-        Assert.Contains("post({ type: \"skills\", action: \"addSource\" })", page, StringComparison.Ordinal);
+        Assert.Contains("post({ type: \"skills\", action: \"previewImport\" })", page, StringComparison.Ordinal);
+        Assert.Contains("post({ type: \"skills\", action: \"previewLink\" })", page, StringComparison.Ordinal);
         Assert.Contains("post({ type: \"skills\", action: \"openCustomFolder\" })", page, StringComparison.Ordinal);
         Assert.Contains("action: \"removeSource\", text: button.dataset.removeSource", page, StringComparison.Ordinal);
         Assert.Contains("button.dataset.enabled === \"true\" ? \"disable\" : \"enable\"", page, StringComparison.Ordinal);
@@ -1467,7 +1508,7 @@ public sealed class AssistantShellTests
                     Sha256 = new string('a', 64), Files = ["SKILL.md"],
                 },
             ],
-            Sources = [new AssistantSkillsIpc.SourceView { Id = "external-0123456789ab", Kind = "external", Label = "BIM-IT Skills", Status = "ready", SkillCount = 0, Removable = true }],
+            Sources = [new() { Id = "built-in", Kind = "built_in", Label = "Built-in", Status = "ready", SkillCount = 1 }],
             Message = message,
         };
         return SkillsMessage(AssistantSkillsIpc.SerializeView(view)!);
@@ -1987,10 +2028,12 @@ public sealed class AssistantShellTests
 
         public AssistantIpcMessage? SkillsResult { get; set; }
 
+        public AssistantIpcMessage? NextSkills { get; set; }
+
         public Task<AssistantIpcMessage?> SkillsAsync(AssistantSkillsIpc.Request request, CancellationToken cancellationToken)
         {
             SkillRequests.Add(request);
-            return Task.FromResult(SkillsResult);
+            return Task.FromResult(request.Action == "next" ? NextSkills : SkillsResult);
         }
 
         public Task ShutdownAsync()

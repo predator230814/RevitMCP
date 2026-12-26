@@ -48,7 +48,7 @@ This is the open Agent Skills format. The same folder works in Claude Code and o
 |---|---|---|
 | BUILT-IN | Beside `BimIt.Revit.Assistant.exe`, from [`skills/built-in/`](../skills/built-in) | Read-only. Updated with BIM-IT releases. |
 | CUSTOM | `%APPDATA%\BIM-IT\skills\custom\` | One folder per Skill. Import, edit, or delete in Explorer. |
-| EXTERNAL | Folders added in Settings → Skills → Add skills folder | OneDrive, SharePoint-synced, network, or Git folders. Each direct subfolder with a `SKILL.md` is a Skill. Up to 8 folders. |
+| EXTERNAL | Linked libraries or individual Skill folders | Libraries follow direct child Skills. Individual links follow exactly one Skill. Up to 8 linked locations in total. |
 
 Settings and disabled Skills are stored in `%APPDATA%\BIM-IT\skills\settings.json`.
 
@@ -69,9 +69,13 @@ Built-in Skills:
 
 ## Inspecting Skills in Settings
 
-Expand a source in **Settings → Skills**. Each external folder has its own group. Search by name, description or source label and combine the search with a status filter. The switch controls whether the Skill is enabled. Check its status to see whether the Assistant can use it. You can inspect disabled and conflicting Skills without enabling them.
+Open **Settings → Skills** to search across all sources by readable name, canonical name, description or source label. Filter by status. **Available** means the Assistant can use the Skill. Switch a Skill on or off without changing its files. **Advanced · Manage sources** shows the linked locations, their health, **Unlink**, and **Open local folder**. Unlinking leaves files in place.
 
-Select a Skill, then choose `SKILL.md` or a companion file under **Files**. The preview displays plain text and marks shortened content. **Details** shows the package SHA-256. Reload keeps the filters, group state and selection. If the package changed or a file disappeared, choose a file again from the refreshed list.
+Choose **Resolve** to compare all enabled copies with the same canonical name, even when a search hides some of them. Select a copy to inspect its files. **Keep this** disables all other conflicting copies in one settings change. If any participant changes, review the refreshed group before choosing again. There is no default winner.
+
+Select a Skill, then choose `SKILL.md` or a companion file under **Files**. Disabled and conflicting copies remain inspectable. The read-only preview marks shortened content. **Details** shows the canonical name and package SHA-256. Reload preserves filters and selection. If the package changed or a file disappeared, choose a file again.
+
+During the current Settings session, a refresh compares package versions with the last successful catalog. **New** and **Updated** mark additions and changed packages, including companion edits. A **Removed** notice means an entry disappeared from a readable source. An unavailable source keeps its previous comparison baseline until it returns. A missing individually linked folder remains configured and unavailable until restored or unlinked. There is no persistent change history.
 
 Settings sends the Skill key, package SHA-256 and zero-based file position in the registry's ordinal list. Display names can be shortened or normalized. The registry checks the version again against the validated package before returning text. This read-only inspection does not count as a chat Skill read.
 
@@ -96,14 +100,26 @@ Skills are guidance. They never grant Revit write or approval authority, and BIM
 
 `bimit_read_skill` is an Assistant capability, not a Revit MCP tool. It reads only validated files inside one ready Skill.
 
-## How a firm adds Skills without rebuilding BIM-IT
+## Add Skills
 
-1. Create a shared folder, for example a SharePoint library synced through OneDrive, or a Git repository.
-2. Put one folder per Skill in it, each with a `SKILL.md`.
-3. Each user opens BIM-IT Assistant → Settings → Skills → Add skills folder, and picks that folder.
-4. New or changed Skills appear on Reload or on the next chat turn.
+Choose **Settings → Skills → Add Skills** and select a mode before opening the native folder picker.
 
-For a one-off Skill, use Settings → Skills → Import Skill and choose a folder that contains `SKILL.md`. BIM-IT validates it and copies it into CUSTOM.
+| Mode | Folder containing SKILL.md | Library of direct child Skills |
+|---|---|---|
+| Link Skills | Follow only this Skill, never its siblings. | Preview all direct Skills. Confirming links the library, including future additions. |
+| Import a local copy | Confirm one independent copy. | Select exactly one valid Skill and confirm. |
+
+Linking never copies files. Imported copies do not sync. Import stages the validated bytes under the canonical name and refuses to overwrite an existing copy. Built-in Skills update with BIM-IT releases. Linked changes appear on Reload or at the next turn.
+
+A preview reports conflicts and validation problems. Empty or ambiguous folders, including packages containing nested Skills, need correction or a different selection. A library with invalid entries cannot be linked through the preview. Choose a valid individual folder instead. Cancel to leave settings and files untouched. A new preview replaces the old one. Confirmation expires after five minutes and rechecks the selection before any change.
+
+## Compatibility
+
+Settings remain version 1. Existing `external_sources` entries stay libraries, even when the root later contains a manifest. Existing source IDs and `disabled` keys retain their meanings. The additive `external_skills` list holds exact folder links. Both collections share the eight-location limit. No migration is required.
+
+Older releases ignore individual links and can discard them when saving settings. Back up settings before downgrading. Re-link individual folders after upgrading if necessary. Install the Assistant and add-in together. Older builds cannot process the preview and confirmation messages.
+
+See the [live validation checklist](SKILLS_MANAGER_VALIDATION.md).
 
 ## Using the same Skills from another agent
 

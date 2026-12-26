@@ -277,7 +277,13 @@ public sealed class AssistantSkillTests : IDisposable
         File.WriteAllText(Path.Combine(broken, "SKILL.md"), "---\nname: broken-skill\n---\n");
         var skills = Skills();
 
-        var added = skills.Handle(AssistantSkillsIpc.SerializeRequest(new AssistantSkillsIpc.Request { Action = "addSource", Path = external }));
+        var added = skills.Handle(AssistantSkillsIpc.SerializeRequest(new AssistantSkillsIpc.Request { Action = "previewLink", Path = external }));
+        Assert.True(AssistantSkillsIpc.TryParseView(added.Text, out var preview));
+        Assert.Empty(preview.GetProperty("skills").EnumerateArray());
+        added = skills.Handle(AssistantSkillsIpc.SerializeRequest(new AssistantSkillsIpc.Request
+        {
+            Action = "confirmLink", Token = preview.GetProperty("preview").GetProperty("token").GetString(),
+        }));
         Assert.Equal(AssistantIpcKind.SkillsResult, added.Kind);
         Assert.False(added.IsError);
         Assert.True(AssistantSkillsIpc.TryParseView(added.Text, out var view));
@@ -432,8 +438,8 @@ public sealed class AssistantSkillTests : IDisposable
     [InlineData("""{"action":"detail","key":"custom/guide","selector":{"sha256":"../file","index":1}}""")]
     [InlineData("""{"action":"detail","key":"custom/guide","selector":{"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}""")]
     [InlineData("""{"action":"detail","key":"custom/guide","file":"../rules.md"}""")]
-    [InlineData("{\"action\":\"addSource\"}")]
-    [InlineData("{\"action\":\"addSource\",\"path\":\"relative\"}")]
+    [InlineData("{\"action\":\"previewLink\"}")]
+    [InlineData("{\"action\":\"previewLink\",\"path\":\"relative\"}")]
     [InlineData("{\"action\":\"removeSource\",\"sourceId\":\"custom\"}")]
     [InlineData("{\"action\":\"list\",\"path\":\"C:\\\\x\"}")]
     [InlineData("{\"action\":\"list\",\"extra\":1}")]
@@ -453,7 +459,7 @@ public sealed class AssistantSkillTests : IDisposable
         Assert.True(parsed.Accepted);
         Assert.Equal(AssistantIpcKind.Skills, parsed.Message!.Kind);
 
-        var result = AssistantSkills.Result(SkillCatalog.Empty, "Skills reloaded.", false, null);
+        var result = Skills().Result(SkillCatalog.Empty, "Skills reloaded.", false, null);
         var parsedResult = AssistantIpc.Parse(AssistantIpc.Serialize(result));
         Assert.True(parsedResult.Accepted);
         Assert.Equal(AssistantIpcKind.SkillsResult, parsedResult.Message!.Kind);
@@ -515,6 +521,78 @@ public sealed class AssistantSkillTests : IDisposable
     }
 
     private SkillRegistry Registry() => new(new SkillRegistryOptions(BuiltIn, Custom, Path.Combine(_root, "settings.json")));
+
+    [Fact]
+    public void Settings_preview_and_resolution_round_trip_without_paths_or_implicit_writes()
+    {
+        var skills = Skills();
+        SkillRegistryTests.WriteSkill(BuiltIn, "guide");
+        var folder = Path.Combine(_root, "synthetic-library");
+        SkillRegistryTests.WriteSkill(folder, "guide");
+        SkillRegistryTests.WriteSkill(folder, "other");
+        AssistantSkillsIpc.View Send(AssistantSkillsIpc.Request request)
+        {
+            var result = skills.Handle(AssistantSkillsIpc.SerializeRequest(request));
+            Assert.DoesNotContain("synthetic-library", result.Text!, StringComparison.Ordinal);
+            Assert.True(AssistantSkillsIpc.TryParseView(result.Text, out var json));
+            return json.Deserialize<AssistantSkillsIpc.View>(AssistantSkillsIpc.Options)!;
+        }
+
+        Send(new() { Action = "list" });
+        var preview = Send(new() { Action = "previewImport", Path = folder }).Preview!;
+        var choice = Assert.Single(preview.Items, item => item.Conflict);
+        Assert.Empty(Directory.EnumerateDirectories(Custom));
+        var request = new AssistantSkillsIpc.Request { Action = "confirmImport", Token = preview.Token, Key = choice.Key };
+        var imported = Send(request);
+        Assert.Equal("guide", Path.GetFileName(Assert.Single(Directory.EnumerateDirectories(Custom))));
+        Assert.True(Send(request).IsError);
+        var version = Assert.Single(imported.Skills!.Select(s => s.GroupVersion).Distinct());
+        Assert.NotNull(version);
+        Assert.Empty(skills.RefreshSummaries());
+        var resolved = Send(new() { Action = "resolve", Key = "custom/guide", Token = version });
+        Assert.False(resolved.IsError);
+        Assert.Equal("custom/guide", Assert.Single(resolved.Skills!, s => s.Status == "ready").Key);
+        Assert.Equal(SkillSourceKind.Custom, Assert.Single(skills.RefreshSummaries()).Source);
+    }
+
+    [Fact]
+    public void Paged_catalog_keeps_every_conflict_member_and_respects_escaped_wire_limits()
+    {
+        var sources = Enumerable.Range(0, 4).Select(i => new SkillSourceView(
+            $"external-{i:d12}", SkillSourceKind.External, $"Sample {i}", SkillStatus.Ready, 64, null)).ToArray();
+        var entries = sources.SelectMany((s, i) => Enumerable.Range(0, 64).Select(j =>
+        {
+            var name = j == 0 ? "guide" : $"sample-{i}-{j}";
+            return new SkillEntry(s.Id + "/" + name, name, new string('界', 1024), s.Kind, s.Id, s.Label, true,
+                j == 0 ? SkillStatus.Conflict : SkillStatus.Ready, new string('a', 64), null, ["SKILL.md"]);
+        })).ToArray();
+        var skills = Skills();
+        var frame = skills.Result(new(entries, sources, null), null, false, null);
+        var rows = new List<AssistantSkillsIpc.SkillView>();
+        string? firstToken = null;
+        for (var count = 0; count < entries.Length; count++)
+        {
+            Assert.True(System.Text.Encoding.UTF8.GetByteCount(AssistantIpc.Serialize(frame)) <= AssistantIpc.MaxMessageBytes);
+            Assert.True(AssistantSkillsIpc.TryParseView(frame.Text, out var json));
+            var page = json.Deserialize<AssistantSkillsIpc.View>(AssistantSkillsIpc.Options)!;
+            Assert.False(page.IsError);
+            Assert.InRange(page.Skills!.Count, 1, AssistantSkillsIpc.MaxSkills);
+            rows.AddRange(page.Skills!);
+            if (page.Next is null)
+            {
+                break;
+            }
+
+            firstToken ??= page.Next;
+            frame = skills.Handle(AssistantSkillsIpc.SerializeRequest(new() { Action = "next", Token = page.Next }));
+        }
+
+        Assert.Equal(entries.Select(e => e.Key), rows.Select(r => r.Key));
+        var conflicts = entries.Where(e => e.Name == "guide").ToArray();
+        Assert.Equal(4, rows.Count(r => r.GroupVersion == SkillRegistry.GroupVersion(conflicts)));
+        Assert.NotNull(firstToken);
+        Assert.True(skills.Handle(AssistantSkillsIpc.SerializeRequest(new() { Action = "next", Token = firstToken })).IsError);
+    }
 
     private AssistantSkills Skills() => new(Registry(), _ => { });
 

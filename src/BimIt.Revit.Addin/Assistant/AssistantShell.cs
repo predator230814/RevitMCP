@@ -367,7 +367,7 @@ internal sealed class AssistantShell : IApprovalPresentationTarget, IApprovalDel
                     prepared: false));
                 break;
             case AssistantPageIntent.Skills:
-                RequestSkills(parsed.Action!, parsed.Text, parsed.Selector);
+                RequestSkills(parsed.Action!, parsed.Text, parsed.Selector, parsed.Token);
                 break;
             case AssistantPageIntent.SetGeneratedWriteEnabled:
                 ApplyGeneratedWritePreference(parsed.Text == "true");
@@ -1639,11 +1639,13 @@ internal sealed class AssistantShell : IApprovalPresentationTarget, IApprovalDel
     /// Settings → Skills relay. Skill parsing and validation stay in the Assistant process. The add-in only opens the
     /// native folder picker and forwards the chosen path over the trusted pipe. The path never reaches the WebView.
     /// </summary>
-    private void RequestSkills(string action, string? text, AssistantSkillsIpc.FileSelector? selector)
+    private void RequestSkills(string action, string? text, AssistantSkillsIpc.FileSelector? selector, string? token)
     {
-        var request = new AssistantSkillsIpc.Request { Action = action, Selector = selector };
+        var request = new AssistantSkillsIpc.Request { Action = action, Selector = selector, Token = token };
         switch (action)
         {
+            case "confirmImport":
+            case "resolve":
             case "detail":
             case "enable":
             case "disable":
@@ -1652,14 +1654,14 @@ internal sealed class AssistantShell : IApprovalPresentationTarget, IApprovalDel
             case "removeSource":
                 request.SourceId = text;
                 break;
-            case "addSource":
-            case "import":
+            case "previewLink":
+            case "previewImport":
                 string? folder;
                 try
                 {
-                    folder = _folders.TryPickFolder(action == "import"
-                        ? "Import a Skill (choose a folder that contains SKILL.md)"
-                        : "Add a Skills folder");
+                    folder = _folders.TryPickFolder(action == "previewImport"
+                        ? "Choose a Skill or library to preview for import"
+                        : "Choose a Skill or library to preview for linking");
                 }
                 catch (Exception)
                 {
@@ -1696,22 +1698,63 @@ internal sealed class AssistantShell : IApprovalPresentationTarget, IApprovalDel
             var result = await _link.SkillsAsync(request, timeout.Token).ConfigureAwait(false);
             if (result?.Kind == AssistantIpcKind.SkillsResult && AssistantSkillsIpc.TryParseView(result.Text, out var view))
             {
-                _skills = view;
+                _skills = await CompleteSkillsAsync(view, timeout.Token).ConfigureAwait(false);
             }
             else
             {
+                _skills = null;
                 _skillsError = _assistantState == "ready" ? "Skills could not be loaded." : _statusError ?? "The Assistant is not running.";
             }
         }
         catch (Exception)
         {
-            _skillsError = "Skills could not be loaded.";
+            _skills = null;
+            _skillsError = "Could not load the complete Skills list. Reload and try again.";
         }
         finally
         {
             _skillsBusy = false;
             PostSnapshot();
         }
+    }
+
+    // Publish one complete catalog or fail the refresh. A continuation never comes from the page.
+    private async Task<JsonElement> CompleteSkillsAsync(JsonElement first, CancellationToken cancellationToken)
+    {
+        var options = AssistantSkillsIpc.Options;
+        var catalog = first.Deserialize<AssistantSkillsIpc.View>(options)!;
+        var sources = catalog.Sources!;
+        var rows = catalog.Skills!;
+        var total = sources.Sum(source => source.SkillCount);
+        while (catalog.Next is not null)
+        {
+            var request = new AssistantSkillsIpc.Request { Action = "next", Token = catalog.Next };
+            var result = await _link.SkillsAsync(request, cancellationToken).ConfigureAwait(false);
+            if (result?.Kind != AssistantIpcKind.SkillsResult || result.IsError
+                || !AssistantSkillsIpc.TryParseView(result.Text, out var view))
+            {
+                throw new InvalidDataException();
+            }
+
+            var page = view.Deserialize<AssistantSkillsIpc.View>(options)!;
+            if (page.IsError || page.Skills!.Count == 0 || page.Sources!.Count != 0
+                || rows.Count + page.Skills.Count > total)
+            {
+                throw new InvalidDataException();
+            }
+
+            rows.AddRange(page.Skills);
+            catalog.Next = page.Next;
+        }
+
+        if (rows.Count != total || rows.Select(item => item.Key).Distinct().Count() != total
+            || sources.Select(source => source.Id).Distinct().Count() != sources.Count
+            || sources.Any(source => rows.Count(row => row.SourceId == source.Id) != source.SkillCount))
+        {
+            throw new InvalidDataException();
+        }
+
+        return JsonSerializer.SerializeToElement(catalog, options);
     }
 
     private sealed record AssistantAttachmentChip(string DisplayName, string Summary);

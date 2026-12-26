@@ -5,8 +5,8 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self' data:" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>BIM-IT Assistant</title>
-  <link rel="stylesheet" href="app.css?rev=2026-12-24.1" />
-  <link rel="stylesheet" href="write-impact.css?rev=2026-12-24.1" />
+  <link rel="stylesheet" href="app.css?rev=2026-12-26.1" />
+  <link rel="stylesheet" href="write-impact.css?rev=2026-12-26.1" />
 </head>
 <body>
   <header class="top">
@@ -52,29 +52,41 @@
       </article>
     </div>
     <div class="skills-page" id="settings-skills" hidden>
+      <div class="skills-toolbar">
+        <strong id="skills-count">Skills</strong>
+        <button id="skills-reload" type="button">Reload</button>
+        <button id="skills-add" class="skill-primary" type="button" aria-expanded="false">+ Add Skills</button>
+      </div>
+      <div class="skill-panel" id="skills-wizard" hidden>
+        <div id="skills-choices">
+          <button id="skills-add-source" type="button"><strong>Link Skills</strong><span>Follow changes in a library or one Skill folder. No copies.</span></button>
+          <button id="skills-import" type="button"><strong>Import a local copy</strong><span>Copy one Skill. Future edits to the original stay separate.</span></button>
+        </div>
+        <section id="skills-preview" tabindex="-1" hidden></section>
+        <button class="text-button" type="button" id="skills-cancel">Cancel</button>
+      </div>
       <div class="skills-filters">
         <input id="skills-search" type="search" placeholder="Search Skills…" maxlength="160" aria-label="Search Skills and sources" />
         <select id="skills-status" aria-label="Filter by status">
           <option value="">All statuses</option>
-          <option value="ready">Ready</option>
+          <option value="ready">Available</option>
           <option value="disabled">Disabled</option>
           <option value="conflict">Conflict</option>
           <option value="invalid">Invalid</option>
           <option value="unavailable">Unavailable</option>
         </select>
       </div>
-      <div class="skills-actions">
-        <button id="skills-add-source" type="button">Add skills folder</button>
-        <button id="skills-import" type="button">Import Skill</button>
-        <button id="skills-open-custom" type="button">Open custom folder</button>
-        <button id="skills-reload" type="button">Reload</button>
-      </div>
-      <p class="sub">Skills provide guidance. They never grant write or approval authority.</p>
       <p class="skills-message" id="skills-message" role="status" hidden></p>
       <div class="skills-grid">
-        <div class="skills-sources" id="skills-sources"></div>
+        <div class="skills-sources" id="skills-list"></div>
         <section class="skill-detail" id="skill-detail" tabindex="-1" hidden></section>
       </div>
+      <details class="skill-advanced">
+        <summary>Advanced · Manage sources</summary>
+        <div id="skills-sources"></div>
+        <button id="skills-open-custom" type="button">Open local folder</button>
+      </details>
+      <p class="sub">Skills provide guidance. They never grant write or approval authority.</p>
     </div>
     <div class="settings-page" id="settings-connections" hidden>
       <nav class="settings-subnav" aria-label="Connection sections">
@@ -216,8 +228,8 @@
     </form>
     <p class="composer-note" data-copy="chrome.approvalNote">Model changes require approval in Revit.</p>
   </div>
-  <script src="assistant-markdown.js?rev=2026-12-24.1"></script>
-  <script src="write-impact.js?rev=2026-12-24.1"></script>
-  <script src="app.js?rev=2026-12-24.1"></script>
+  <script src="assistant-markdown.js?rev=2026-12-26.1"></script>
+  <script src="write-impact.js?rev=2026-12-26.1"></script>
+  <script src="app.js?rev=2026-12-26.1"></script>
 </body>
 </html>
