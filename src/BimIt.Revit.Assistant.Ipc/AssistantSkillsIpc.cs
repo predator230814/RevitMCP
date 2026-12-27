@@ -17,6 +17,9 @@ public static partial class AssistantSkillsIpc
 
     public const int MaxSkills = 200;
 
+    // Mirrors SkillLimits.MaxFiles without adding a registry dependency to the add-in.
+    public const int MaxFiles = 128;
+
     public const int MaxSources = 12;
 
     public const int MaxDetailCharacters = 131_072;
@@ -187,7 +190,7 @@ public static partial class AssistantSkillsIpc
             && Statuses.Contains(skill.Status, StringComparer.Ordinal)
             && (skill.Sha256 is null || Sha256().IsMatch(skill.Sha256))
             && IsSafeLine(skill.Diagnostic, MaxDiagnosticCharacters)
-            && skill.Files is not null && skill.Files.Count <= 32 && skill.Files.All(file => IsSafeLine(file, 200));
+            && IsFileList(skill.Files);
     }
 
     private static bool IsSource(SourceView source)
@@ -211,11 +214,14 @@ public static partial class AssistantSkillsIpc
             && (detail.Sha256 is null || Sha256().IsMatch(detail.Sha256))
             && (detail.Content is null || detail.Content.Length <= MaxDetailCharacters)
             && IsSafeLine(detail.Message, MaxDiagnosticCharacters)
-            && detail.Files is not null && detail.Files.Count <= 32 && detail.Files.All(file => IsSafeLine(file, 200));
+            && IsFileList(detail.Files);
     }
 
+    private static bool IsFileList(List<string>? files) =>
+        files is not null && files.Count <= MaxFiles && files.All(file => IsSafeLine(file, 200));
+
     private static bool IsSelector(FileSelector selector) =>
-        selector.Index is >= 0 and < 32 && selector.Sha256 is { Length: 64 } && Sha256().IsMatch(selector.Sha256);
+        selector.Index is >= 0 and < MaxFiles && selector.Sha256 is { Length: 64 } && Sha256().IsMatch(selector.Sha256);
 
     [GeneratedRegex(@"^(?:built-in|custom|external-[0-9a-f]{12})/(?:[a-z0-9-]{1,64}|#[0-9a-f]{12})\z")]
     private static partial Regex SkillKey();

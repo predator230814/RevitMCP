@@ -1322,7 +1322,7 @@ public sealed class AssistantShellTests
     public async Task Detail_only_relays_a_versioned_ordinal_and_never_a_page_path()
     {
         const string hash = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-        var selector = $$"""{"sha256":"{{hash}}","index":1}""";
+        var selector = $$"""{"sha256":"{{hash}}","index":127}""";
         var link = new ScriptedLink { Status = ReadyStatus(), SkillsResult = SkillsView("OK") };
         var shell = CreateShell("instance-selector", new RecordingProcessFactory(), link);
         await shell.OpenSessionAsync();
@@ -1330,7 +1330,7 @@ public sealed class AssistantShellTests
         await WaitFor(() => link.SkillRequests.Count == 1);
         var request = Assert.Single(link.SkillRequests);
         Assert.Equal("custom/guide", request.Key);
-        Assert.Equal(new AssistantSkillsIpc.FileSelector(hash, 1), request.Selector);
+        Assert.Equal(new AssistantSkillsIpc.FileSelector(hash, 127), request.Selector);
         Assert.Null(request.Path);
         Assert.False(AssistantPageMessages.Parse($$"""{"type":"skills","action":"disable","text":"custom/guide","selector":{{selector}}}""").Accepted);
         Assert.False(AssistantPageMessages.Parse($$"""{"type":"sendCommand","text":"hello","selector":{{selector}}}""").Accepted);
@@ -1421,12 +1421,14 @@ public sealed class AssistantShellTests
         var last = new AssistantSkillsIpc.View { Sources = [], Skills = [new()
         {
             Key = "built-in/second", Name = "second", Description = "Test", Source = "built_in", SourceId = "built-in",
-            SourceLabel = "Built-in", Enabled = true, Status = "ready", Sha256 = token, Files = ["SKILL.md"],
+            SourceLabel = "Built-in", Enabled = true, Status = "ready", Sha256 = token,
+            Files = ["SKILL.md", .. Enumerable.Range(1, 127).Select(i => $"ref-{i:D3}.txt")],
         }] };
         link.NextSkills = SkillsMessage(AssistantSkillsIpc.SerializeView(last)!);
         shell.ReceivePageMessage("""{"type":"skills","action":"reload"}""");
         await WaitFor(() => shell.SerializeSnapshot().Contains("built-in/second", StringComparison.Ordinal));
         Assert.Equal(token, link.SkillRequests[1].Token);
+        Assert.Contains("ref-127.txt", shell.SerializeSnapshot(), StringComparison.Ordinal);
         Assert.DoesNotContain("\"next\":", shell.SerializeSnapshot(), StringComparison.Ordinal);
         link.NextSkills = link.SkillsResult;
         shell.ReceivePageMessage("""{"type":"skills","action":"reload"}""");

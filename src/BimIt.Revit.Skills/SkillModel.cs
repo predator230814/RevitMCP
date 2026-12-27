@@ -27,7 +27,7 @@ public static class SkillLimits
 
     public const long MaxSkillBytes = 1024 * 1024;
 
-    public const int MaxFiles = 32;
+    public const int MaxFiles = 128;
 
     public const int MaxDepth = 4;
 

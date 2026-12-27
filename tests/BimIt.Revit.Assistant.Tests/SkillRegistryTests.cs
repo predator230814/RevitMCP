@@ -290,16 +290,29 @@ public sealed class SkillRegistryTests : IDisposable
     }
 
     [Fact]
-    public void Size_file_count_and_depth_bounds_fail_closed()
+    public void File_limit_includes_the_manifest_and_rejects_the_entire_129_file_package()
+    {
+        var folder = WriteFullSkill(Custom);
+        var registry = Registry();
+        var ready = Assert.Single(registry.Reload().Entries);
+        Assert.Equal(SkillStatus.Ready, ready.Status);
+        Assert.Equal(128, ready.Files.Count);
+        Assert.Equal("SKILL.md", ready.Files[0]);
+        Assert.Equal("ref-127.txt", ready.Files[^1]);
+
+        File.WriteAllText(Path.Combine(folder, "ref-128.txt"), "extra");
+        var invalid = Assert.Single(registry.Reload().Entries);
+        Assert.Equal(SkillStatus.Invalid, invalid.Status);
+        Assert.Equal("The Skill has more than 128 files.", invalid.Diagnostic);
+        Assert.Empty(registry.Current.ReadySummaries());
+        Assert.False(registry.ReadForModel("full-guide", null).Ok);
+    }
+
+    [Fact]
+    public void Size_and_depth_bounds_fail_closed()
     {
         var big = WriteSkill(Custom, "big-skill-file");
         File.WriteAllText(Path.Combine(big, "SKILL.md"), Front("big-skill-file") + new string('x', SkillLimits.MaxSkillFileBytes));
-
-        var many = WriteSkill(Custom, "many-files");
-        for (var index = 0; index < SkillLimits.MaxFiles; index++)
-        {
-            File.WriteAllText(Path.Combine(many, "f" + index + ".md"), "x");
-        }
 
         var heavy = WriteSkill(Custom, "heavy-skill");
         for (var index = 0; index < 9; index++)
@@ -314,7 +327,6 @@ public sealed class SkillRegistryTests : IDisposable
 
         var catalog = Registry().Reload();
         Assert.Contains("SKILL.md is larger", Single(catalog, "big-skill-file").Diagnostic!, StringComparison.Ordinal);
-        Assert.Contains("more than 32 files", Single(catalog, "many-files").Diagnostic!, StringComparison.Ordinal);
         Assert.Contains("larger than 1024 KiB", Single(catalog, "heavy-skill").Diagnostic!, StringComparison.Ordinal);
         Assert.Contains("nested more than", Single(catalog, "deep-skill").Diagnostic!, StringComparison.Ordinal);
         Assert.Empty(catalog.ReadySummaries());
@@ -430,6 +442,24 @@ public sealed class SkillRegistryTests : IDisposable
         var catalog = Registry().Reload();
         Assert.Equal(SkillStatus.Unavailable, catalog.Sources.Single(view => view.Kind == SkillSourceKind.BuiltIn).Status);
         Assert.Equal(SkillStatus.Ready, Single(catalog, "still-works").Status);
+    }
+
+    [Fact]
+    public void Confirmed_import_preserves_all_128_files_and_the_package_hash()
+    {
+        var folder = WriteFullSkill(Path.Combine(_root, "downloads"));
+        var registry = Registry();
+        var preview = registry.Preview(folder, import: true);
+        Assert.NotNull(preview.Token);
+        var result = registry.Confirm(preview.Token, Assert.Single(preview.Items).Key);
+
+        Assert.True(result.Ok, result.Message);
+        var copy = Assert.Single(result.Catalog.Entries);
+        Assert.Equal(SkillSourceKind.Custom, copy.Source);
+        Assert.Equal(SkillStatus.Ready, copy.Status);
+        Assert.Equal(128, copy.Files.Count);
+        Assert.Equal(SkillPackageReader.Read(folder, null).Package!.Sha256, copy.Sha256);
+        Assert.Equal("Reference 127", File.ReadAllText(Path.Combine(Custom, "full-guide", "ref-127.txt")));
     }
 
     [Fact]
@@ -704,6 +734,17 @@ public sealed class SkillRegistryTests : IDisposable
     }
 
     private static string Front(string name) => "---\nname: " + name + "\ndescription: Use when testing " + name + ".\n---\n";
+
+    internal static string WriteFullSkill(string root)
+    {
+        var folder = WriteSkill(root, "full-guide", body: "See ref-127.txt");
+        for (var i = 1; i <= 127; i++)
+        {
+            File.WriteAllText(Path.Combine(folder, $"ref-{i:D3}.txt"), $"Reference {i}");
+        }
+
+        return folder;
+    }
 
     internal static string WriteSkill(string root, string folder, string? nameOverride = null, string body = "# Steps\n")
     {
