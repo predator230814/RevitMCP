@@ -86,7 +86,8 @@ Skills are guidance. They never grant Revit write or approval authority, and BIM
 - Allowed files: `.md`, `.txt`, `.yaml`, `.yml`, `.json`, `.csv`. Any other file makes the Skill invalid.
 - Hidden dot files and folders are ignored and never imported.
 - Rejected: symbolic links and junctions, paths outside the Skill folder, unreadable files, non-UTF-8 text.
-- Limits: `SKILL.md` ≤ 128 KiB, whole Skill ≤ 1 MiB, ≤ 32 files, ≤ 4 folder levels, name ≤ 64 characters.
+- Each Skill can contain up to **128 files** including `SKILL.md` and up to 127 companions. The registry rejects the entire Skill if it finds a 129th file.
+- `SKILL.md` ≤ 128 KiB, whole Skill ≤ 1 MiB, ≤ 4 folder levels, ≤ 256 directory entries scanned, name ≤ 64 characters.
 - OneDrive and SharePoint placeholder files are allowed.
 - Paths are never sent to the model or shown in the Assistant page.
 
@@ -119,7 +120,11 @@ Settings remain version 1. Existing `external_sources` entries stay libraries, e
 
 Older releases ignore individual links and can discard them when saving settings. Back up settings before downgrading. Re-link individual folders after upgrading if necessary. Install the Assistant and add-in together. Older builds cannot process the preview and confirmation messages.
 
-See the [live validation checklist](SKILLS_MANAGER_VALIDATION.md).
+Builds with the previous 32-file limit may reject larger packages or their Settings messages. The [Skills Manager validation record](SKILLS_MANAGER_VALIDATION.md) describes that earlier release.
+
+## Revit smoke test for 128 files
+
+Use a disposable profile and a valid `capacity-check` Skill containing `SKILL.md` and `ref-001.txt` through `ref-127.txt`. In **Settings → Skills**, link that folder and open the available Skill. Select the last file, `ref-127.txt`, and verify that its preview reads `Reference 127`.
 
 ## Using the same Skills from another agent
 

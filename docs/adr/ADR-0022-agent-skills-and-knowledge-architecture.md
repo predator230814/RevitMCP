@@ -75,7 +75,7 @@ If two enabled Skills have the same name, both become `conflict` and neither is 
 
 Skills are guidance, not authority. BIM-IT never executes Skill content. Allowed files are `.md`, `.txt`, `.yaml`, `.yml`, `.json`, and `.csv`. Any other file, including scripts, binaries, and files with no extension, makes the Skill `invalid`. Hidden dot entries are ignored and never copied.
 
-The reader fails closed on symbolic links and junctions (any entry with a link target), entries outside the Skill folder, `..` and absolute child paths, unreadable files, non-UTF-8 or NUL content, more than 4 directory levels, more than 32 files, more than 256 directory entries, `SKILL.md` over 128 KiB, and a Skill over 1 MiB. Cloud placeholders (OneDrive, SharePoint) are reparse points without a link target. They read as ordinary files inside the folder, so they are allowed.
+The reader fails closed on symbolic links and junctions (any entry with a link target), entries outside the Skill folder, `..` and absolute child paths, unreadable files, non-UTF-8 or NUL content, more than 4 directory levels, more than 128 files (including `SKILL.md`), more than 256 directory entries, `SKILL.md` over 128 KiB, and a Skill over 1 MiB. Cloud placeholders (OneDrive, SharePoint) are reparse points without a link target. They read as ordinary files inside the folder, so they are allowed.
 
 ### Provenance
 

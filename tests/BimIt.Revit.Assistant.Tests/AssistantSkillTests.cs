@@ -101,6 +101,29 @@ public sealed class AssistantSkillTests : IDisposable
     }
 
     [Fact]
+    public async Task Full_skill_discloses_only_metadata_then_reads_one_requested_file_at_a_time()
+    {
+        SkillRegistryTests.WriteFullSkill(Custom);
+        var skills = Skills();
+        var block = AssistantSkillPrompt.Block(skills.RefreshSummaries());
+        Assert.Contains("full-guide", block, StringComparison.Ordinal);
+        Assert.DoesNotContain("ref-127.txt", block, StringComparison.Ordinal);
+        Assert.DoesNotContain("Reference 127", block, StringComparison.Ordinal);
+
+        var tool = new BimItSkillTool(() => skills.Registry);
+        var manifest = await tool.InvokeRequestAsync(new() { Name = "full-guide" }, CancellationToken.None);
+        Assert.Equal("SKILL.md", manifest.GetProperty("file").GetString());
+        Assert.Equal(128, manifest.GetProperty("files").GetArrayLength());
+        Assert.DoesNotContain("Reference 127", manifest.GetRawText(), StringComparison.Ordinal);
+
+        var last = manifest.GetProperty("files")[127].GetString();
+        Assert.Equal("ref-127.txt", last);
+        var companion = await tool.InvokeRequestAsync(new() { Name = "full-guide", File = last }, CancellationToken.None);
+        Assert.Equal("Reference 127", companion.GetProperty("content").GetString());
+        Assert.Equal(manifest.GetProperty("sha256").GetString(), companion.GetProperty("sha256").GetString());
+    }
+
+    [Fact]
     public async Task Read_skill_tool_returns_only_the_requested_skill()
     {
         var folder = SkillRegistryTests.WriteSkill(Custom, "wanted-skill", body: "WANTED BODY");
@@ -356,6 +379,35 @@ public sealed class AssistantSkillTests : IDisposable
     }
 
     [Fact]
+    public void Settings_inspects_index_127_and_rejects_oversized_catalog_and_detail_file_lists()
+    {
+        Assert.Equal(SkillLimits.MaxFiles, AssistantSkillsIpc.MaxFiles);
+        SkillRegistryTests.WriteFullSkill(Custom);
+        var skills = Skills();
+        var entry = Assert.Single(skills.Registry.Reload().Entries);
+        var response = skills.Handle(AssistantSkillsIpc.SerializeRequest(new()
+        {
+            Action = "detail", Key = entry.Key, Selector = new(entry.Sha256!, 127),
+        }));
+
+        Assert.True(AssistantIpc.Parse(AssistantIpc.Serialize(response)).Accepted);
+        Assert.True(AssistantSkillsIpc.TryParseView(response.Text, out var json));
+        var view = json.Deserialize<AssistantSkillsIpc.View>(AssistantSkillsIpc.Options)!;
+        var files = Assert.Single(view.Skills!).Files!;
+        Assert.Equal(128, files.Count);
+        Assert.Equal("ref-127.txt", files[127]);
+        Assert.Equal(files, view.Detail!.Files);
+        Assert.Equal(127, view.Detail.Selector!.Index);
+        Assert.Equal("Reference 127", view.Detail.Content);
+
+        files.Add("extra.txt");
+        Assert.Null(AssistantSkillsIpc.SerializeView(view));
+        files.RemoveAt(128);
+        view.Detail.Files!.Add("extra.txt");
+        Assert.Null(AssistantSkillsIpc.SerializeView(view));
+    }
+
+    [Fact]
     public void Settings_reports_truncation_and_rejects_missing_reordered_changed_or_unavailable_files()
     {
         var folder = SkillRegistryTests.WriteSkill(Custom, "docs");
@@ -385,7 +437,7 @@ public sealed class AssistantSkillTests : IDisposable
         var original = Read(index, false);
         Assert.True(original.GetProperty("truncated").GetBoolean());
         Assert.Equal(SkillLimits.MaxModelContentCharacters, original.GetProperty("content").GetString()!.Length);
-        Read(31, true);
+        Read(SkillLimits.MaxFiles - 1, true);
         File.WriteAllText(file, "changed");
         Assert.False(skills.Registry.Detail(entry.Key, index, entry.Sha256).Ok);
         Read(index, true);
@@ -401,7 +453,7 @@ public sealed class AssistantSkillTests : IDisposable
     [InlineData("detail", "custom/../file", 0)]
     [InlineData("detail", "C:/file", 0)]
     [InlineData("detail", "custom/guide", -1)]
-    [InlineData("detail", "custom/guide", 32)]
+    [InlineData("detail", "custom/guide", 128)]
     [InlineData("enable", "custom/guide", 0)]
     public void Settings_rejects_invalid_file_selection(string action, string key, int index)
     {
@@ -605,13 +657,14 @@ public sealed class AssistantSkillTests : IDisposable
     [Fact]
     public void Paged_catalog_keeps_every_conflict_member_and_respects_escaped_wire_limits()
     {
+        string[] files = ["SKILL.md", .. Enumerable.Range(1, 127).Select(i => $"ref-{i:D3}.txt")];
         var sources = Enumerable.Range(0, 4).Select(i => new SkillSourceView(
             $"external-{i:d12}", SkillSourceKind.External, $"Sample {i}", SkillStatus.Ready, 64, null)).ToArray();
         var entries = sources.SelectMany((s, i) => Enumerable.Range(0, 64).Select(j =>
         {
             var name = j == 0 ? "guide" : $"sample-{i}-{j}";
             return new SkillEntry(s.Id + "/" + name, name, new string('界', 1024), s.Kind, s.Id, s.Label, true,
-                j == 0 ? SkillStatus.Conflict : SkillStatus.Ready, new string('a', 64), null, ["SKILL.md"]);
+                j == 0 ? SkillStatus.Conflict : SkillStatus.Ready, new string('a', 64), null, files);
         })).ToArray();
         var skills = Skills();
         var frame = skills.Result(new(entries, sources, null), null, false, null);
@@ -635,6 +688,7 @@ public sealed class AssistantSkillTests : IDisposable
         }
 
         Assert.Equal(entries.Select(e => e.Key), rows.Select(r => r.Key));
+        Assert.All(rows, row => Assert.Equal(files, row.Files!));
         var conflicts = entries.Where(e => e.Name == "guide").ToArray();
         Assert.Equal(4, rows.Count(r => r.GroupVersion == SkillRegistry.GroupVersion(conflicts)));
         Assert.NotNull(firstToken);
