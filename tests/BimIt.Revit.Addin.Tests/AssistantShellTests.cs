@@ -26,21 +26,25 @@ public sealed class AssistantShellTests
         };
         var shell = CreateShell("instance", factory, link);
         await shell.OpenSessionAsync();
+        string? Submission() => JsonSerializer.Deserialize<JsonElement>(shell.SerializeSnapshot()).GetProperty("submission").GetString();
         string Command() => JsonSerializer.Serialize(new
         {
             type = "sendCommand",
             text = "/sheet",
-            token = JsonSerializer.Deserialize<JsonElement>(shell.SerializeSnapshot()).GetProperty("submission").GetString(),
+            token = Submission(),
         });
 
         var start = Command();
         shell.ReceivePageMessage(start);
         shell.ReceivePageMessage(start);
+        await WaitFor(() => shell.CanPresentWorkspace && Submission() is not null);
+        // Replay after completion too, when the busy flag no longer guards the send.
+        shell.ReceivePageMessage(start);
         Assert.Single(link.Chats);
-        Assert.True(shell.CanPresentWorkspace);
         var stale = Command();
         shell.ReceivePageMessage("""{"type":"newConversation"}""");
         shell.ReceivePageMessage(stale);
+        await WaitFor(() => link.Resets == 1);
         Assert.Single(link.Chats);
         Assert.False(shell.CanPresentWorkspace);
         Assert.Equal(1, factory.Starts);
