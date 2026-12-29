@@ -19,6 +19,14 @@ internal sealed class AssistantPaneHost : UserControl
     };
 
     private WebView2? _webView;
+    private volatile Window? _workspace;
+    private readonly Button _return = new()
+    {
+        Content = "Return Assistant to pane",
+        HorizontalAlignment = HorizontalAlignment.Center,
+        VerticalAlignment = VerticalAlignment.Center,
+        Padding = new Thickness(12, 6, 12, 6),
+    };
     private CoreWebView2? _core;
     private int _initializeOnce;
     private int _disposed;
@@ -30,6 +38,7 @@ internal sealed class AssistantPaneHost : UserControl
         ArgumentNullException.ThrowIfNull(shell);
         _shell = shell;
         _root.Children.Add(_status);
+        _return.Click += (_, _) => _workspace?.Close();
         Content = _root;
         Loaded += OnLoaded;
     }
@@ -44,14 +53,77 @@ internal sealed class AssistantPaneHost : UserControl
         TryCreateWebView();
     }
 
+    public bool WorkspaceOpen => _workspace is not null;
+
+    // Move the one initialized control. There is no second page, message source or composer.
+    public bool OpenWorkspace()
+    {
+        if (_workspace is not null || _webView is null || !ContentReady)
+        {
+            return false;
+        }
+
+        var area = SystemParameters.WorkArea;
+        var window = new Window
+        {
+            Title = "BIM-IT Workspace",
+            Width = Math.Min(1440, area.Width * 0.9),
+            Height = Math.Min(900, area.Height * 0.9),
+            MinWidth = 860,
+            MinHeight = 520,
+            WindowStartupLocation = WindowStartupLocation.CenterScreen,
+            ResizeMode = ResizeMode.CanResize,
+            Background = System.Windows.Media.Brushes.Black,
+        };
+        _workspace = window;
+        window.Closing += (_, _) => RestorePane(window);
+        try
+        {
+            _root.Children.Remove(_webView);
+            _root.Children.Add(_return);
+            window.Content = _webView;
+            window.Show();
+            return true;
+        }
+        catch (Exception)
+        {
+            RestorePane(window);
+            return false;
+        }
+    }
+
+    private void RestorePane(Window window)
+    {
+        if (_workspace != window)
+        {
+            return;
+        }
+
+        _workspace = null;
+        window.Content = null;
+        _root.Children.Remove(_return);
+        if (_webView is not null && !_root.Children.Contains(_webView))
+        {
+            _root.Children.Insert(0, _webView);
+        }
+
+        if (_disposed == 0)
+        {
+            _shell.WorkspaceClosed();
+        }
+    }
+
     public bool Post(string json)
     {
         if (!Dispatcher.CheckAccess())
         {
+            var surface = _workspace;
             var postedSnapshot = json;
             Dispatcher.BeginInvoke(new Action(() =>
             {
-                if (Post(postedSnapshot))
+                // Opening and closing each publish a fresh snapshot. A delayed update
+                // from the previous window must not turn the pane back into a canvas.
+                if (surface == _workspace && Post(postedSnapshot))
                 {
                     _shell.NoteApprovalDelivered(postedSnapshot);
                 }
@@ -66,6 +138,13 @@ internal sealed class AssistantPaneHost : UserControl
 
         try
         {
+            // A displaced draft or an Add-in review must be presented back in the pane.
+            if (_workspace is { } window && !_shell.CanPresentWorkspace)
+            {
+                window.Close();
+                return false; // RestorePane posts the current pane snapshot, including any review.
+            }
+
             _core.PostWebMessageAsJson(json);
             return true;
         }
@@ -84,6 +163,7 @@ internal sealed class AssistantPaneHost : UserControl
         }
 
         Loaded -= OnLoaded;
+        _workspace?.Close();
         Detach();
         if (_webView is not null)
         {
@@ -244,6 +324,8 @@ internal sealed class AssistantPaneHost : UserControl
 
     private void ReleaseFailed()
     {
+        Volatile.Write(ref _contentReady, 0);
+        _workspace?.Close();
         Detach();
         if (_webView is not null)
         {

@@ -9,7 +9,7 @@ using BimIt.Revit.Assistant.Ipc;
 
 namespace BimIt.Revit.Addin.Assistant;
 
-internal sealed class AssistantShell : IApprovalPresentationTarget, IApprovalDeliveryTarget, IControlledWriteOutcomePublisher
+internal sealed partial class AssistantShell : IApprovalPresentationTarget, IApprovalDeliveryTarget, IControlledWriteOutcomePublisher
 {
     private readonly Func<string> _instanceId;
     private readonly Func<bool> _bridgeReady;
@@ -285,7 +285,10 @@ internal sealed class AssistantShell : IApprovalPresentationTarget, IApprovalDel
     {
         if (ApprovalMessageParser.Parse(json).Accepted)
         {
-            _approvalRuntime?.ReceivePageMessage(json);
+            if (_pane?.WorkspaceOpen != true)
+            {
+                _approvalRuntime?.ReceivePageMessage(json);
+            }
             return;
         }
 
@@ -305,11 +308,22 @@ internal sealed class AssistantShell : IApprovalPresentationTarget, IApprovalDel
                 DismissTerminalGeneratedWriteCard();
                 Sequence(() => RunWorkflowAsync(parsed.Action!, DisplayCommand(parsed.Action!)));
                 break;
+            case AssistantPageIntent.OpenWorkspace:
+            case AssistantPageIntent.MoveViewport:
+                HandleWorkspace(parsed);
+                break;
             case AssistantPageIntent.SendCommand:
+                if ((parsed.Token is not null || _sheet is not null || parsed.Text!.Trim() == "/sheet")
+                    && !AcceptSubmission(parsed))
+                {
+                    return;
+                }
+
                 DismissTerminalGeneratedWriteCard();
                 Sequence(() => HandleCommandAsync(parsed.Text!));
                 break;
             case AssistantPageIntent.NewConversation:
+                ClearWorkspace();
                 DismissTerminalGeneratedWriteCard();
                 lock (_gate)
                 {
@@ -515,6 +529,7 @@ internal sealed class AssistantShell : IApprovalPresentationTarget, IApprovalDel
 
     private async Task StartAssistantCoreAsync()
     {
+        ClearWorkspace();
         var executable = AssistantDeployment.FindAssistant(typeof(AssistantShell).Assembly.Location);
         if (executable is null)
         {
@@ -693,6 +708,19 @@ internal sealed class AssistantShell : IApprovalPresentationTarget, IApprovalDel
             }
 
             ApplyProvider(result);
+            if (_chatRequestId != requestId)
+            {
+                return;
+            }
+
+            _sheet = result.Sheet;
+            if (_sheet is not null)
+            {
+                _patternReview = null;
+                _patternTypes.Clear();
+                _patternPrepared = false;
+            }
+
             ApplyPlacement(result.PlacementProposal);
 
             if (result.PatternReview is not null && RoomPatternReview.TryParse(result.PatternReview, out var review))
@@ -1204,6 +1232,7 @@ internal sealed class AssistantShell : IApprovalPresentationTarget, IApprovalDel
     private async Task ResetProviderAsync()
     {
         _conversation.Reset();
+        ClearWorkspace();
         _placementProposal = null;
         _attachment = null;
         _patternReview = null;
@@ -1464,6 +1493,7 @@ internal sealed class AssistantShell : IApprovalPresentationTarget, IApprovalDel
             };
         }
 
+        AddWorkspaceSnapshot(snapshot);
         snapshot["mcpClients"] = _mcpClientView.ToSnapshot();
         snapshot["claudeDesktop"] = _claudeDesktopView.ToSnapshot();
         snapshot["settings"] = SettingsSnapshot();

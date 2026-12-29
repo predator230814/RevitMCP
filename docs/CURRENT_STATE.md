@@ -1,6 +1,10 @@
 # BIM-IT Revit MCP Current State
 
-_Last updated: 2026-12-23_
+_Last updated: 2026-12-29_
+
+## Workspace Foundation 15.1
+
+[Proposed ADR-0040](adr/ADR-0040-assistant-workspace.md) adds a synthetic sheet demo to the Assistant. Use `/sheet` and **Open Workspace**. The same conversation moves into a modeless window, and the Assistant owns a revisioned draft until replacement, reset or shutdown. [Standalone captures and the short Revit smoke test](workspace/README.md) are available. Live Revit validation is pending.
 
 ## Generated write impact presentation
 

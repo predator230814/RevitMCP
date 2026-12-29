@@ -6,12 +6,80 @@ using BimIt.Revit.Addin.Intents;
 using BimIt.Revit.Addin.Lifecycle;
 using BimIt.Revit.Assistant.Ipc;
 using BimIt.Revit.Compiler;
+using Jint;
 using Xunit;
 
 namespace BimIt.Revit.Addin.Tests;
 
 public sealed class AssistantShellTests
 {
+    [Fact]
+    public async Task Workspace_tickets_are_single_use_and_reset_invalidates_old_cards()
+    {
+        var factory = new RecordingProcessFactory();
+        var draft = new SheetLayout(Guid.NewGuid(), 1, 841, 594,
+            [new("Plan", 48, 48, 424, 280), new("Section", 48, 370, 424, 150), new("Detail", 526, 48, 260, 280)]);
+        var link = new ScriptedLink
+        {
+            Status = ReadyStatus(),
+            ChatResult = ReadyStatus() with { Kind = AssistantIpcKind.ChatResult, Sheet = draft },
+        };
+        var shell = CreateShell("instance", factory, link);
+        await shell.OpenSessionAsync();
+        string Command() => JsonSerializer.Serialize(new
+        {
+            type = "sendCommand",
+            text = "/sheet",
+            token = JsonSerializer.Deserialize<JsonElement>(shell.SerializeSnapshot()).GetProperty("submission").GetString(),
+        });
+
+        var start = Command();
+        shell.ReceivePageMessage(start);
+        shell.ReceivePageMessage(start);
+        Assert.Single(link.Chats);
+        Assert.True(shell.CanPresentWorkspace);
+        var stale = Command();
+        shell.ReceivePageMessage("""{"type":"newConversation"}""");
+        shell.ReceivePageMessage(stale);
+        Assert.Single(link.Chats);
+        Assert.False(shell.CanPresentWorkspace);
+        Assert.Equal(1, factory.Starts);
+        await shell.ShutdownAsync();
+    }
+
+    [Fact]
+    public void Workspace_overlap_requires_positive_area_and_reports_both_views()
+    {
+        var engine = new Engine();
+        engine.Execute("const window = {};");
+        engine.Execute(File.ReadAllText(Path.Combine(RepoRoot(), "src", "BimIt.Revit.Addin", "Assistant", "Ui", "sheet-layout.js")));
+        engine.Execute("""
+            const plan = { name: "Plan", x: 0, y: 0, width: 100, height: 60 };
+            const detail = { ...plan, name: "Detail", x: 100 };
+            const section = { ...plan, name: "Section", y: 60 };
+            const views = [plan, detail, section];
+            """);
+        Assert.True(engine.Evaluate("overlappingViews(views).size === 0").AsBoolean());
+        engine.Execute("detail.x = 99;");
+        Assert.Equal("Plan,Detail", engine.Evaluate("[...overlappingViews(views)].join(',')").AsString());
+    }
+
+    [Fact]
+    public void Workspace_messages_allow_only_bounded_typed_edits()
+    {
+        var token = Guid.NewGuid().ToString("N");
+        var move = new SheetMove(Guid.NewGuid(), 1, "Plan", 30, 50);
+        string Page(SheetMove value) => JsonSerializer.Serialize(new { type = "moveViewport", token, move = value }, AssistantIpc.Options);
+        Assert.Equal(move, AssistantPageMessages.Parse(Page(move)).Move);
+        Assert.False(AssistantPageMessages.Parse(Page(move with { X = -1 })).Accepted);
+        Assert.False(AssistantPageMessages.Parse(Page(move with { Name = "<script>" })).Accepted);
+        Assert.False(AssistantPageMessages.Parse(Page(move with { Revision = 0 })).Accepted);
+        Assert.False(AssistantPageMessages.Parse(Page(move).Replace("moveViewport", "openWorkspace")).Accepted);
+        Assert.False(AssistantPageMessages.Parse(Page(move).Replace("moveViewport", "approve")).Accepted);
+        Assert.False(AssistantIpc.Parse(Page(move)).Accepted);
+        Assert.False(AssistantIpc.Parse("""{"type":"moveViewport"}""").Accepted);
+    }
+
     [Fact]
     public void Ribbon_registration_does_not_start_the_assistant()
     {

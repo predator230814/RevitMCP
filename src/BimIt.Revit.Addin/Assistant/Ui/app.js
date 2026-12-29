@@ -70,7 +70,13 @@ const retry = document.getElementById("retry");
 
 const webview = window.chrome && window.chrome.webview;
 
+const workspace = window.createWorkspace?.(message => webview?.postMessage(message));
+
 function post(message) {
+  if (message.type === "sendCommand" && workspace) {
+    workspace.send(message.text);
+    return;
+  }
   if (webview) {
     webview.postMessage(message);
   }
@@ -307,6 +313,7 @@ function render(snapshot) {
   patternTypes = snapshot.patternTypes && typeof snapshot.patternTypes === "object" ? snapshot.patternTypes : {};
   renderPattern(snapshot.patternReview, snapshot.patternPrepared === true);
   syncSettingsChrome();
+  workspace?.render(snapshot);
 }
 
 let approvalExpanded = false;
@@ -1639,7 +1646,7 @@ command.addEventListener("keydown", (event) => {
 document.getElementById("composer").addEventListener("submit", (event) => {
   event.preventDefault();
   const text = command.value.trim();
-  if (!text) {
+  if (!text || workspace?.pending()) {
     return;
   }
   command.value = "";

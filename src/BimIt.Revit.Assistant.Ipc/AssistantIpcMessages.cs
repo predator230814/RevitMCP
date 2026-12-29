@@ -53,6 +53,8 @@ public enum AssistantIpcKind
     SkillsResult,
     WriteOutcome,
     WriteOutcomeAck,
+    MoveViewport,
+    SheetResult,
 }
 
 public sealed record AssistantIpcMessage(
@@ -94,7 +96,9 @@ public sealed record AssistantIpcMessage(
     string? ActivityLabel = null,
     string? ActivityTool = null,
     string? PlacementProposal = null,
-    SkillReadTrace? SkillRead = null);
+    SkillReadTrace? SkillRead = null,
+    SheetLayout? Sheet = null,
+    SheetMove? Move = null);
 
 public readonly record struct AssistantIpcParse(bool Accepted, AssistantIpcMessage? Message, string Reason)
 {
@@ -153,6 +157,12 @@ public static class AssistantIpc
                 return AssistantIpcParse.Reject("missing-type");
             }
 
+            if ((body.Sheet is not null && (body.Type is not ("sheetResult" or "chatResult") || !body.Sheet.IsValid()))
+                || (body.Move is not null && (body.Type != "moveViewport" || !body.Move.IsValid())))
+            {
+                return AssistantIpcParse.Reject("sheet");
+            }
+
             if (body.PatternReview is not null && body.Type != "chatResult")
             {
                 return AssistantIpcParse.Reject("pattern");
@@ -177,6 +187,8 @@ public static class AssistantIpc
                     AssistantIpcKind.Shutdown, null, null, null, false, null, null, null, null, null, null, null, null, null, false)),
                 "status" => ParseStatus(body),
                 "workflowResult" => ParseResult(body),
+                "moveViewport" => ParseSheet(body, AssistantIpcKind.MoveViewport),
+                "sheetResult" => ParseSheet(body, AssistantIpcKind.SheetResult),
                 "chat" => ParseChat(body),
                 "chatActivity" => ParseChatActivity(body),
                 "chatResult" => ParseChatResult(body),
@@ -249,6 +261,8 @@ public static class AssistantIpc
                 Body = message.Body,
                 IsError = message.IsError,
             },
+            AssistantIpcKind.MoveViewport => new Envelope { Type = "moveViewport", Move = message.Move },
+            AssistantIpcKind.SheetResult => new Envelope { Type = "sheetResult", Sheet = message.Sheet, IsError = message.IsError },
             AssistantIpcKind.Chat => new Envelope
             {
                 Type = "chat",
@@ -278,6 +292,7 @@ public static class AssistantIpc
                 ProviderError = message.ProviderError,
                 ProviderLabel = message.ProviderLabel,
                 UsedTools = message.UsedTools ?? [],
+                Sheet = message.Sheet,
                 PatternReview = message.PatternReview,
                 PlacementProposal = message.PlacementProposal,
             },
@@ -663,6 +678,7 @@ public static class AssistantIpc
             Bound(body.ProviderLabel, 160),
             null,
             usedTools,
+            Sheet: body.Sheet,
             PatternReview: patternReview,
             PlacementProposal: body.PlacementProposal));
     }
@@ -826,6 +842,22 @@ public static class AssistantIpc
 
         return AssistantIpcParse.Accept(new AssistantIpcMessage(
             AssistantIpcKind.SkillsResult, null, null, null, false, null, null, null, null, null, null, null, null, null, body.IsError == true, Text: body.Text));
+    }
+
+    private static AssistantIpcParse ParseSheet(Envelope body, AssistantIpcKind kind)
+    {
+        var signal = ParseSignal(body, kind);
+        if (signal.Message is null || body.RevitVersion is not null || body.RevitBuild is not null
+            || body.BridgeReady is not null || body.AssistantState is not null || body.McpState is not null
+            || body.ToolCount is not null || body.ToolNames is not null || body.Error is not null
+            || (kind == AssistantIpcKind.MoveViewport
+            ? body.Move is null || body.IsError is not null
+            : body.IsError is null || (body.Sheet is null && body.IsError != true)))
+        {
+            return AssistantIpcParse.Reject("sheet");
+        }
+
+        return AssistantIpcParse.Accept(signal.Message with { Move = body.Move, Sheet = body.Sheet, IsError = body.IsError == true });
     }
 
     private static AssistantIpcParse ParseSignal(Envelope body, AssistantIpcKind kind)
@@ -1231,6 +1263,10 @@ public static class AssistantIpc
 
     private sealed class Envelope
     {
+        public SheetMove? Move { get; set; }
+
+        public SheetLayout? Sheet { get; set; }
+
         public string? Type { get; set; }
 
         public string? InstanceId { get; set; }

@@ -737,6 +737,53 @@ public sealed class AssistantAgentTests
     }
 
     [Fact]
+    public async Task Sheet_edits_and_local_turns_share_one_draft_without_provider_or_MCP_calls()
+    {
+        var session = new RecordingSession(_ => throw new InvalidOperationException());
+        var runtime = new FakeRuntime();
+        var pipe = AssistantPipeNames.Create(Environment.ProcessId, Guid.NewGuid().ToString("N"));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var host = AssistantHost.RunAsync(new AssistantHostOptions(pipe, InstanceId, null, null, null), session, runtime, timeout.Token);
+        await using var client = AssistantPipeStreams.CreateClient(pipe);
+        await client.ConnectAsync(5_000, timeout.Token);
+
+        async Task<AssistantIpcMessage> Exchange(AssistantIpcMessage message)
+        {
+            await AssistantPipeFrames.WriteAsync(client, AssistantIpc.Serialize(message), timeout.Token);
+            return Assert.IsType<AssistantIpcMessage>(AssistantIpc.Parse(await AssistantPipeFrames.ReadAsync(client, timeout.Token)).Message);
+        }
+
+        await Exchange(Hello());
+        var initial = (await ChatRawAsync(client, "/sheet", timeout.Token)).Message!.Sheet!;
+        var edit = new AssistantIpcMessage(AssistantIpcKind.MoveViewport, null, null, null, false,
+            null, null, null, null, null, null, null, null, null, false,
+            Move: new SheetMove(initial.Id, initial.Revision, "Plan", 82, 79));
+        var moved = await Exchange(edit);
+        Assert.False(moved.IsError);
+        Assert.Equal(2, moved.Sheet!.Revision);
+        var replay = await Exchange(edit);
+        Assert.True(replay.IsError);
+        Assert.Equal(2, replay.Sheet!.Revision);
+        var adjusted = (await ChatRawAsync(client, "Move Plan 20 mm right", timeout.Token)).Message!.Sheet!;
+        Assert.Equal(initial.Id, adjusted.Id);
+        Assert.Equal(3, adjusted.Revision);
+        Assert.Equal((102, 79), (adjusted.Views[0].X, adjusted.Views[0].Y));
+        Assert.Empty(runtime.Requests);
+        Assert.Empty(session.Calls);
+
+        var answer = await ChatRawAsync(client, "Where is Plan?", timeout.Token);
+        Assert.Equal(3, answer.Message!.Sheet!.Revision);
+        var prompt = Assert.Single(runtime.Requests).Text;
+        Assert.Contains("Plan x=102 y=79", prompt);
+        Assert.DoesNotContain(initial.Id.ToString(), prompt);
+        await Exchange(edit with { Kind = AssistantIpcKind.ResetConversation, Move = null });
+        Assert.Null((await Exchange(edit)).Sheet);
+        await ChatRawAsync(client, "After reset", timeout.Token);
+        Assert.Equal("After reset", runtime.Requests.Last().Text);
+        await ShutdownAsync(client, host, timeout.Token);
+    }
+
+    [Fact]
     public async Task Provider_startup_failure_does_not_stop_the_assistant()
     {
         var session = new RecordingSession(_ => Success(ContextJson("doc-9")));

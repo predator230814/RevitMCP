@@ -8,6 +8,7 @@ internal enum AssistantProposalKind
 {
     MepDevicePlacement = 1,
     RoomPattern = 2,
+    SheetLayout = 3,
 }
 
 /// <summary>
