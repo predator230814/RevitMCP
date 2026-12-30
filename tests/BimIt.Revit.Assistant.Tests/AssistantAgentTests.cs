@@ -737,6 +737,54 @@ public sealed class AssistantAgentTests
     }
 
     [Fact]
+    public async Task Planner_uses_the_same_pipe_revision_and_attachment_lifetime()
+    {
+        var runtime = new FakeRuntime();
+        var pipe = AssistantPipeNames.Create(Environment.ProcessId, Guid.NewGuid().ToString("N"));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var host = AssistantHost.RunAsync(new AssistantHostOptions(pipe, "instance", null, null, null),
+            new ProductionPlannerTests.InventorySession(), runtime, timeout.Token);
+        await using var client = AssistantPipeStreams.CreateClient(pipe);
+        await client.ConnectAsync(5_000, timeout.Token);
+        async Task<AssistantIpcMessage> Exchange(AssistantIpcMessage message)
+        {
+            await AssistantPipeFrames.WriteAsync(client, AssistantIpc.Serialize(message), timeout.Token);
+            return Assert.IsType<AssistantIpcMessage>(AssistantIpc.Parse(await AssistantPipeFrames.ReadAsync(client, timeout.Token)).Message);
+        }
+
+        await Exchange(Hello() with { InstanceId = "instance" });
+        var attach = Hello() with { Kind = AssistantIpcKind.AttachDocument, DocumentPath = ProductionPlannerTests.Pilot("xlsx") };
+        Assert.True((await Exchange(attach)).Attached);
+        var plan = await ChatRawAsync(client, "/plan", timeout.Token);
+        Assert.DoesNotContain(RepoRoot(), plan.Raw);
+        var draft = plan.Message!.Sheet!;
+        Assert.Equal("plan", draft.Batch!.Rows[0].View.ElementRef);
+        Assert.Equal(1, draft.Batch.Inventory.Templates);
+        Assert.Null(draft.Batch.Inventory.ScopeBoxes);
+        var edit = new SheetMove(draft.Id, 1, "R4", 57, 36);
+        var move = Hello() with { Kind = AssistantIpcKind.MoveViewport, Move = edit };
+        Assert.True((await Exchange(move with { Move = edit with { Name = "R8" } })).IsError);
+        Assert.Equal(2, (await Exchange(move)).Sheet!.Revision);
+        Assert.True((await Exchange(move)).IsError);
+        var adjusted = (await ChatRawAsync(client, "Move R4 10 mm right", timeout.Token)).Message!.Sheet!;
+        Assert.Equal(67, adjusted.Views[2].X);
+        Assert.Equal(40, adjusted.Views[0].X);
+        Assert.Empty(runtime.Requests);
+        await ChatRawAsync(client, "What changed?", timeout.Token);
+        var prompt = Assert.Single(runtime.Requests).Text;
+        Assert.Contains("snapshot r3", prompt);
+        Assert.Contains("\"x\":67", prompt);
+        Assert.DoesNotContain(draft.Id.ToString(), prompt);
+        Assert.True((await Exchange(attach)).Attached);
+        Assert.Null((await Exchange(move)).Sheet);
+        var replacement = (await ChatRawAsync(client, "/plan", timeout.Token)).Message!.Sheet!;
+        Assert.NotEqual(draft.Id, replacement.Id);
+        await Exchange(Hello() with { Kind = AssistantIpcKind.RemoveDocument });
+        Assert.Null((await Exchange(move)).Sheet);
+        await ShutdownAsync(client, host, timeout.Token);
+    }
+
+    [Fact]
     public async Task Sheet_edits_and_local_turns_share_one_draft_without_provider_or_MCP_calls()
     {
         var session = new RecordingSession(_ => throw new InvalidOperationException());

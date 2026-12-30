@@ -29,6 +29,26 @@ footer.workspace-bar {
 }
 #canvas-status { color: var(--ok); }
 #canvas-status.warning { color: var(--warn); }
+#batch {
+  max-height: 34vh; overflow: auto; border-bottom: 1px solid var(--line);
+  font-size: 12px; overflow-wrap: anywhere;
+}
+#batch p { color: var(--muted); margin: 10px 14px; }
+#batch table { width: 100%; table-layout: fixed; border-collapse: collapse; text-align: left; }
+#batch th, #batch td { padding: 6px 12px; border-top: 1px solid var(--line); }
+#batch th { background: var(--panel); position: sticky; top: 0; }
+#batch th:first-child { width: 84px; }
+#batch tr:has([aria-pressed="true"]) { background: #203750; }
+#batch tbody tr { cursor: pointer; }
+#batch tbody tr:hover { background: var(--chip); }
+#batch button { padding: 5px 7px; font-size: 12px; }
+#batch button[aria-pressed="true"] { border-color: var(--accent); }
+#workspace .existing { color: var(--ok); }
+#workspace .proposed { color: #81c2ff; }
+#workspace .unresolved { color: var(--warn); }
+#inspector, #canvas-caption { overflow-wrap: anywhere; }
+#inspector small { display: block; user-select: text; }
+#inspector .view-choice { text-align: left; }
 #canvas {
   min-height: 0; flex: 1; padding: clamp(12px, 2.2vw, 48px);
   background: radial-gradient(#364352 0.9px, transparent 1px) 50% 50% / 18px 18px #202833;

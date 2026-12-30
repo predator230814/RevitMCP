@@ -1,5 +1,7 @@
 # BIM-IT Workspace 15.1
 
+For the read-only 15.2 batch, see the [production planner, pilot files and smoke test](PRODUCTION_PLANNER.md).
+
 [Proposed ADR-0040](../adr/ADR-0040-assistant-workspace.md) describes the shared session, draft lifetime and safety boundaries.
 
 ## One Revit smoke test · [PASS on Revit 2026.5](REVIT_2026_5_SMOKE.md)
