@@ -12,8 +12,17 @@ function overlappingViews(views) {
   return conflicts;
 }
 
+// Row keys (not user names) select a sheet and scope the overlap calculation.
+function sheetPreview(draft, key) {
+  if (!draft.batch) return draft;
+  const rows = draft.batch.rows;
+  const active = rows.find(r => r.key === key) || rows[0];
+  const keys = new Set(rows.filter(r => r.sheet.name === active.sheet.name).map(r => r.key));
+  return { ...draft, active, views: draft.views.filter(v => keys.has(v.name)) };
+}
+
 // No WebView or Assistant dependencies. Only bundled drawing paths are markup.
-window.createSheetEditor = function createSheetEditor({ canvas, inspector, status, caption, commit }) {
+window.createSheetEditor = function createSheetEditor({ batch, canvas, inspector, status, caption, commit }) {
   canvas.innerHTML = `
     <svg viewBox="0 0 841 594" aria-label="Synthetic sheet A-101">
       <defs>
@@ -45,16 +54,19 @@ window.createSheetEditor = function createSheetEditor({ canvas, inspector, statu
         </g>
       </defs>
       <rect class="paper" width="841" height="594"/>
-      <path class="paper-frame" d="M16 16H825V578H16ZM506 578V466H825M506 535H825M726 535V578"/>
-      <g class="paper-label">
+      <path class="paper-frame" d="M16 16H825V578H16Z"/>
+      <g class="paper-label" id="demo-title">
+        <path class="paper-frame" d="M506 578V466H825M506 535H825M726 535V578"/>
         <text x="522" y="490">BIM-IT   /   WORKSPACE</text>
         <text x="522" y="519" font-size="20">General arrangement</text>
         <text x="522" y="561">SYNTHETIC   ·   A1</text>
         <text x="740" y="563" font-size="20">A-101</text>
       </g>
+      <text class="paper-label" id="batch-title" x="36" y="554" font-size="20"></text>
       <g id="views"></g>
     </svg>`;
   inspector.innerHTML = `
+    <div class="evidence"></div>
     <h3>Viewports</h3><div class="choices"></div>
     <form>
       <h3>Position · mm</h3>
@@ -63,7 +75,7 @@ window.createSheetEditor = function createSheetEditor({ canvas, inspector, statu
         <label>Y<input name="y" type="number" required min="0" step="1"></label>
       </div>
       <button type="submit">Set position</button>
-      <p>Measured from the top left. Y increases down the sheet.</p>
+      <p>Draft coordinates from the top left. Y increases down the sheet.</p>
     </form>
     <h3>Viewport size</h3><strong class="dimensions"></strong>
     <h3>Layout check</h3><p class="check"></p>`;
@@ -74,8 +86,70 @@ window.createSheetEditor = function createSheetEditor({ canvas, inspector, statu
   const { x, y } = form.elements;
   const apply = form.querySelector("button");
   const check = inspector.querySelector(".check");
-  let sheet, selected, drag, locked;
+  let draft, sheet, selected, drag, locked;
   const current = () => sheet.views.find(v => v.name === selected);
+  const rowFor = key => draft.batch?.rows.find(r => r.key === key);
+
+  function add(parent, tag, text, style) {
+    const element = document.createElement(tag);
+    element.textContent = text;
+    if (style) element.className = style;
+    parent.append(element);
+    return element;
+  }
+
+  function showBatch() {
+    batch.replaceChildren();
+    batch.hidden = !draft.batch;
+    svg.querySelector("#demo-title").style.display = draft.batch ? "none" : "";
+    if (!draft.batch) return;
+    const { inventory: n, rows } = draft.batch;
+    add(batch, "p", "Revit snapshot · " + n.sheets + " sheets · " + n.views + " views · " +
+      n.templates + " templates · " + n.levels + " levels · " + n.titleBlocks + " title block types · " +
+      (n.scopeBoxes == null ? "Scope boxes unavailable" : n.scopeBoxes + " scope boxes"));
+    const table = add(batch, "table", "");
+    const header = table.createTHead().insertRow();
+    for (const label of ["Row", "Sheet", "View", "Issues"]) add(header, "th", label);
+    const body = table.createTBody();
+    for (const row of rows) {
+      const tr = body.insertRow();
+      tr.dataset.key = row.key;
+      const button = add(tr.insertCell(), "button", row.key);
+      button.type = "button";
+      button.setAttribute("aria-label", "Preview " + row.sheet.name + " · " + row.view.name);
+      for (const item of [row.sheet, row.view]) {
+        const cell = tr.insertCell();
+        add(cell, "div", item.name + (item === row.sheet ? " · " + row.sheetName : ""));
+        add(cell, "span", item.state, item.state);
+      }
+      const issues = [row.sheet, row.view, row.level, row.viewTemplate, row.titleBlock, row.scopeBox]
+        .filter(item => item?.issue).map(item => item.name + " · " + item.issue);
+      add(tr.insertCell(), "span", issues.join(" / ") || "—", issues.length ? "unresolved" : "");
+      tr.addEventListener("click", () => { if (!drag && sheet) preview(row.key); });
+    }
+  }
+
+  function evidence(key) {
+    const details = inspector.querySelector(".evidence");
+    details.replaceChildren();
+    const row = rowFor(key);
+    if (!row) return;
+    for (const tr of batch.querySelectorAll("tbody tr")) {
+      tr.querySelector("button").setAttribute("aria-pressed", String(tr.dataset.key === key));
+    }
+    add(details, "h3", draft.batch.file + " · " + draft.batch.worksheet + " · " + key);
+    add(details, "strong", row.sheet.name + " · " + row.sheetName);
+    for (const [label, item] of [["Sheet", row.sheet], ["View", row.view], ["Level", row.level],
+        ["Template", row.viewTemplate], ["Title block", row.titleBlock], ["Scope box", row.scopeBox]]) {
+      if (!item) continue;
+      const line = add(details, "p", label + " · " + item.name + " · ");
+      add(line, "span", item.issue || item.state, item.state);
+      if (item.elementRef) add(line, "small", item.elementRef);
+    }
+    if (row.viewType) add(details, "p", "Revit · " + row.viewType + (row.scale ? " · 1:" + row.scale : "")
+      + (row.detailLevel ? " · " + row.detailLevel : ""));
+    add(details, "p", "Matches identify elements only. Paper and viewports are estimates. No measured geometry.");
+  }
 
   function draw(views) {
     const conflicts = overlappingViews(views);
@@ -104,7 +178,8 @@ window.createSheetEditor = function createSheetEditor({ canvas, inspector, statu
     y.max = sheet.height - view.height;
     x.value = view.x;
     y.value = view.y;
-    inspector.querySelector(".dimensions").textContent = view.width + " × " + view.height + " mm";
+    inspector.querySelector(".dimensions").textContent = view.width + " × " + view.height + " mm" + (sheet.batch ? " estimated" : "");
+    evidence(name);
     draw(sheet.views);
     updateButton();
   }
@@ -117,19 +192,41 @@ window.createSheetEditor = function createSheetEditor({ canvas, inspector, statu
     const rect = group.querySelector("rect");
     rect.setAttribute("width", view.width);
     rect.setAttribute("height", view.height);
-    group.querySelector("use").setAttribute("href", "#" + view.name);
-    const number = "0" + (index + 1);
+    const row = rowFor(view.name);
+    if (!row) group.querySelector("use").setAttribute("href", "#" + view.name);
+    const number = row ? row.key : "0" + (index + 1);
+    const name = row ? row.view.name : view.name;
     const label = group.querySelector("text");
     label.setAttribute("y", view.height - 12);
-    label.textContent = number + "    /    " + view.name;
+    label.textContent = number + "    /    " + (name.length > 32 ? name.slice(0, 30) + "…" : name);
+    if (row) {
+      const state = document.createElementNS(svg.namespaceURI, "text");
+      state.setAttribute("x", "14");
+      state.setAttribute("y", "28");
+      state.setAttribute("class", "paper-label");
+      state.textContent = row.view.state.toUpperCase() + "   ·   ESTIMATE";
+      group.append(state);
+    }
     layer.append(group);
     const option = document.createElement("button");
     option.className = "view-choice";
     const badge = document.createElement("span");
     badge.textContent = number;
-    option.append(badge, view.name);
+    option.append(badge, name);
     option.addEventListener("click", () => select(view.name));
     choices.append(option);
+  }
+
+  function preview(key) {
+    sheet = sheetPreview(draft, key);
+    const title = sheet.active ? sheet.active.sheet.name + " · " + sheet.active.sheetName : "A-101";
+    svg.setAttribute("aria-label", title + (sheet.batch ? " estimated layout" : " synthetic sheet"));
+    svg.querySelector("#batch-title").textContent = sheet.batch ? title.slice(0, 70) + "   /   ESTIMATED A1" : "";
+    caption.textContent = (sheet.active?.sheet.name || "A-101") + " · 841 × 594 mm" + (sheet.batch ? " · Estimated layout" : "");
+    layer.replaceChildren();
+    choices.replaceChildren();
+    sheet.views.forEach(mount);
+    select(sheet.active?.key || sheet.views[0].name);
   }
 
   form.addEventListener("input", updateButton);
@@ -170,27 +267,34 @@ window.createSheetEditor = function createSheetEditor({ canvas, inspector, statu
   });
 
   return {
-    render(next, blocked) {
+    render(next, blocked, retainedId) {
       locked = blocked;
       if (!next) {
         drag = null;
         sheet = null;
+        if (draft && draft.id !== retainedId) {
+          draft = selected = null;
+          batch.replaceChildren();
+          layer.replaceChildren();
+          choices.replaceChildren();
+          inspector.querySelector(".evidence").replaceChildren();
+          svg.querySelector("#batch-title").textContent = caption.textContent = "";
+          svg.removeAttribute("aria-label");
+        }
         return;
       }
-      const changed = sheet?.id !== next.id;
-      const refresh = changed || sheet.revision !== next.revision || locked;
-      sheet = next;
-      if (changed) {
-        layer.replaceChildren();
-        choices.replaceChildren();
-        sheet.views.forEach(mount);
-        selected = sheet.views[0].name;
-        caption.textContent = "A-101   ·   " + sheet.width + " × " + sheet.height + " mm";
-      }
+      const changed = draft?.id !== next.id;
+      const refresh = changed || !sheet || sheet.revision !== next.revision || locked;
+      draft = next;
+      if (changed) showBatch();
       x.disabled = y.disabled = locked;
       if (refresh) {
         drag = null;
-        select(selected);
+        if (changed || !sheet) preview(changed ? null : selected);
+        else {
+          sheet = sheetPreview(next, selected);
+          select(selected);
+        }
       }
       updateButton();
     }

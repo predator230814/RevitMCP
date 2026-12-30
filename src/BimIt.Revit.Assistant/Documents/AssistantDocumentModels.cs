@@ -74,6 +74,8 @@ public sealed class AssistantDocumentArtifact : IDisposable
 
     public string? TextContent { get; private set; }
 
+    internal ProductionInput? WorkbookInput { get; set; }
+
     public bool TextTruncated { get; }
 
     public IReadOnlyList<AssistantVisualPage> VisualPages => _pages;
@@ -93,6 +95,7 @@ public sealed class AssistantDocumentArtifact : IDisposable
 
         IsDisposed = true;
         TextContent = null;
+        WorkbookInput = null;
         _pages.Clear();
     }
 }

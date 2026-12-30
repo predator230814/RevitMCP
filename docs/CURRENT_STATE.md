@@ -1,10 +1,14 @@
 # BIM-IT Revit MCP Current State
 
-_Last updated: 2026-12-29_
+_Last updated: 2026-12-30_
+
+## Production planner 15.2
+
+Attach the [pilot](workspace/PRODUCTION_PLANNER.md) and send `/plan` to resolve a small XLSX or CSV batch against the active project. Workspace shows sheet and view matches, conflicts and estimated layouts. Only the Assistant draft changes. The [roadmap](D1_1_GENERAL_BIM_STANDARDS_ROADMAP.md#batch-production) covers later creation and controlled application. The integrated 15.2 Revit smoke test is pending.
 
 ## Workspace Foundation 15.1
 
-[Proposed ADR-0040](adr/ADR-0040-assistant-workspace.md) adds a synthetic sheet demo to the Assistant. Use `/sheet` and **Open Workspace**. The same conversation moves into a modeless window, and the Assistant owns a revisioned draft until replacement, reset or shutdown. [Standalone captures and the short Revit smoke test](workspace/README.md) are available. Live Revit validation is pending.
+[Proposed ADR-0040](adr/ADR-0040-assistant-workspace.md) adds a synthetic sheet demo to the Assistant. Use `/sheet` and **Open Workspace**. The same conversation moves into a modeless window, and the Assistant owns a revisioned draft until replacement, reset or shutdown. [Workspace Foundation passed on Revit 2026.5](workspace/REVIT_2026_5_SMOKE.md).
 
 ## Generated write impact presentation
 

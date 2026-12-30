@@ -52,6 +52,25 @@ public sealed class AssistantShellTests
     }
 
     [Fact]
+    public void Batch_preview_scopes_selection_and_intersections_to_one_sheet()
+    {
+        var engine = new Engine();
+        engine.Execute("const window = {};");
+        engine.Execute(File.ReadAllText(Path.Combine(RepoRoot(), "src", "BimIt.Revit.Addin", "Assistant", "Ui", "sheet-layout.js")));
+        engine.Execute("""
+            const rows = ["A","B","B"].map((name,i) => ({key:"R"+(i+2), sheet:{name}}));
+            const views = rows.map(r => ({name:r.key, x:10, y:10, width:20, height:20}));
+            const draft = {views, batch:{rows}};
+            const first = sheetPreview(draft);
+            const second = sheetPreview(draft, "R4");
+            """);
+        Assert.Equal("R2", engine.Evaluate("first.active.key").AsString());
+        Assert.Equal("R4", engine.Evaluate("second.active.key").AsString());
+        Assert.Equal(0, engine.Evaluate("overlappingViews(first.views).size").AsNumber());
+        Assert.Equal("R3,R4", engine.Evaluate("[...overlappingViews(second.views)].join(',')").AsString());
+    }
+
+    [Fact]
     public void Workspace_overlap_requires_positive_area_and_reports_both_views()
     {
         var engine = new Engine();

@@ -313,7 +313,7 @@ internal sealed partial class AssistantShell : IApprovalPresentationTarget, IApp
                 HandleWorkspace(parsed);
                 break;
             case AssistantPageIntent.SendCommand:
-                if ((parsed.Token is not null || _sheet is not null || parsed.Text!.Trim() == "/sheet")
+                if ((parsed.Token is not null || _sheet is not null || parsed.Text!.Trim() is "/sheet" or "/plan")
                     && !AcceptSubmission(parsed))
                 {
                     return;
@@ -1162,6 +1162,7 @@ internal sealed partial class AssistantShell : IApprovalPresentationTarget, IApp
         {
             if (_mcpState != "ready")
             {
+                if (_sheet?.Batch is not null) ClearWorkspace();
                 _attachment = null;
                 _patternReview = null;
                 _patternTypes.Clear();
@@ -1173,6 +1174,7 @@ internal sealed partial class AssistantShell : IApprovalPresentationTarget, IApp
             var result = await _link.RemoveDocumentAsync(timeout.Token).ConfigureAwait(false);
             if (result?.Kind == AssistantIpcKind.DocumentResult && result.Attached != true)
             {
+                if (_sheet?.Batch is not null) ClearWorkspace();
                 _attachment = null;
                 _patternReview = null;
                 _patternTypes.Clear();
@@ -1207,6 +1209,7 @@ internal sealed partial class AssistantShell : IApprovalPresentationTarget, IApp
 
         if (result.Attached == true && !string.IsNullOrWhiteSpace(result.DisplayName) && result.DocumentKind is not null)
         {
+            if (_sheet?.Batch is not null) ClearWorkspace();
             _attachment = new AssistantAttachmentChip(
                 result.DisplayName,
                 AssistantAttachmentSummary.Describe(result.DocumentKind, result.PageCount, result.VisualCount, result.Truncated == true));

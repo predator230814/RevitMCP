@@ -261,6 +261,7 @@ internal static class AssistantHost
                         var read = documents.Attach(parsed.Message.DocumentPath);
                         if (read.Artifact is not null)
                         {
+                            if (sheet.Current?.Batch is not null) sheet.Clear();
                             proposals.NoteAttachmentIdentityChanged(previousArtifactId, CurrentAttachmentId(documents));
                             roomPatterns.NoteAttachmentIdentityChanged(previousArtifactId, CurrentAttachmentId(documents));
                         }
@@ -333,6 +334,7 @@ internal static class AssistantHost
 
                 if (parsed.Message.Kind == AssistantIpcKind.RemoveDocument)
                 {
+                    if (sheet.Current?.Batch is not null) sheet.Clear();
                     var previousArtifactId = CurrentAttachmentId(documents);
                     documents.Clear();
                     proposals.NoteAttachmentIdentityChanged(previousArtifactId, null);
@@ -395,7 +397,10 @@ internal static class AssistantHost
                 if (parsed.Message.Kind == AssistantIpcKind.Chat)
                 {
                     var request = parsed.Message;
-                    var chat = sheet.LocalTurn(request.Text!) is { } local
+                    var local = request.Text!.Trim() == "/plan"
+                        ? await sheet.PlanAsync(documents.Current, session, options.InstanceId, cancellationToken).ConfigureAwait(false)
+                        : sheet.LocalTurn(request.Text);
+                    var chat = local is not null
                         ? ChatResult(request.RequestId, runtime.Status, local)
                         : await ChatAsync(server, pipeWrite, runtime, request with { Text = sheet.WithContext(request.Text!) },
                             documents.Current, skills.RefreshSummaries(), timeouts, cancellationToken).ConfigureAwait(false);

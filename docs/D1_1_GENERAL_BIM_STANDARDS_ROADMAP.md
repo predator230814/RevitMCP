@@ -26,3 +26,18 @@ Extend the common library as these tasks encounter questions about project organ
 For every stage, start with existing primitives and compose them in the workflow. Evaluate CAP-0020 only for a required read-only fact that composition cannot supply and that fits its bounded policy. Record unsupported steps as gaps. A compiled capability requires separate ADR-0027 item 4 justification. Any model change requires the existing controlled-write path with preview, trusted Revit-local approval, apply and verification. Neither kind of Skill grants write authority. [Capability admission](adr/ADR-0027-layered-revit-capability-admission.md) · [Bounded reads](capabilities/CAP-0020-bounded-generated-csharp-read.md) · [Controlled writes](adr/ADR-0008-controlled-write-safety-model.md)
 
 D.1.1a is documentation only. Skill authoring and pilot execution belong to later slices.
+
+## Batch production
+
+The product goal is a reviewed batch of coordinated views and sheets. The [15.2 pilot](workspace/PRODUCTION_PLANNER.md) starts with a read-only inventory, row-level matches and a revisioned draft. The stages below are future work. Each starts with a small scratch-project acceptance case. Use approved private knowledge Skills for naming, sheet organization, template choices, level conventions and exceptions. Record unverified choices as assumptions.
+
+| Stage | Outcome to verify |
+| --- | --- |
+| Batch view planning and creation | Resolve view families, levels, disciplines, parent and dependent views. Separate reuse from creation. Check conflicts across the batch and the current model. Return each resulting view identity to its source row. |
+| Scope boxes and view ranges | Resolve or propose scope boxes, extents, orientation and crop constraints. Check top, cut, bottom and depth planes, offsets, units and level references. Flag unsupported combinations before review. |
+| Templates and graphics | Compare intended assignments with actual template IDs, controlled properties, filters, phase and scale. Identify incompatible views and conflicts between template control and per-view overrides. |
+| Sheets and title blocks | Check number availability again, resolve title block types, map sheet and title block instance parameters by identity, validate writable values and measure usable paper bounds. |
+| Viewport placement | Check existing placements and reusable views. Measure viewport and label outlines, apply reserved areas, rotation and alignment, then report overlaps and any remaining estimates. |
+| Controlled application | Freeze the reviewed revision and document binding. Preview dependencies, proposed changes and failure handling. Require trusted Revit-local approval, stale checks and audited application. Re-read each result by identity, reconcile each source row and report failures before any retry. |
+
+All mutation stages require the controlled application boundary from their first write. Planning a later stage never grants permission to execute an earlier one.

@@ -90,7 +90,13 @@ internal static class AssistantOpenXmlReader
                 }
             }
 
-            return TextArtifact(displayName, AssistantDocumentKind.Spreadsheet, size, builder.ToString(), truncated);
+            var result = TextArtifact(displayName, AssistantDocumentKind.Spreadsheet, size, builder.ToString(), truncated);
+            if (!truncated)
+            {
+                result.Artifact!.WorkbookInput = ProductionInput.Workbook(workbookPart, shared);
+            }
+
+            return result;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -228,7 +234,7 @@ internal static class AssistantOpenXmlReader
         return reference + ": " + cached;
     }
 
-    private static string? CachedValue(Cell cell, SharedStringTable? shared)
+    internal static string? CachedValue(Cell cell, SharedStringTable? shared)
     {
         if (cell.DataType?.Value == CellValues.SharedString
             && int.TryParse(cell.CellValue?.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var index))
