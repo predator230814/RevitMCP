@@ -172,6 +172,7 @@ internal static class AssistantHost
         var timeouts = providerTimeouts ?? AssistantProviderTimeouts.Default;
         var documents = new AssistantDocumentStore();
         var proposalRegistry = new AssistantProposalRegistry();
+        var sheet = new SheetLayoutStore(proposalRegistry);
         proposals ??= new MepDevicePlacementProposalStore(proposalRegistry);
         roomPatterns ??= new RoomPatternStore(proposalRegistry);
         previewClient ??= session as IMepDevicePlacementPreviewClient;
@@ -346,6 +347,7 @@ internal static class AssistantHost
                     documents.Clear();
                     proposals.Clear();
                     roomPatterns.Clear();
+                    sheet.Clear();
                     var resetFinished = false;
                     try
                     {
@@ -376,10 +378,28 @@ internal static class AssistantHost
                     continue;
                 }
 
+                if (parsed.Message.Kind == AssistantIpcKind.MoveViewport)
+                {
+                    var accepted = sheet.Move(parsed.Message.Move!);
+                    var result = parsed.Message with
+                    {
+                        Kind = AssistantIpcKind.SheetResult,
+                        Move = null,
+                        Sheet = sheet.Current,
+                        IsError = !accepted,
+                    };
+                    await WriteLockedAsync(pipeWrite, server, result, cancellationToken).ConfigureAwait(false);
+                    continue;
+                }
+
                 if (parsed.Message.Kind == AssistantIpcKind.Chat)
                 {
-                    var chat = await ChatAsync(server, pipeWrite, runtime, parsed.Message, documents.Current, skills.RefreshSummaries(), timeouts, cancellationToken).ConfigureAwait(false);
-                    await WriteLockedAsync(pipeWrite, server, chat, cancellationToken).ConfigureAwait(false);
+                    var request = parsed.Message;
+                    var chat = sheet.LocalTurn(request.Text!) is { } local
+                        ? ChatResult(request.RequestId, runtime.Status, local)
+                        : await ChatAsync(server, pipeWrite, runtime, request with { Text = sheet.WithContext(request.Text!) },
+                            documents.Current, skills.RefreshSummaries(), timeouts, cancellationToken).ConfigureAwait(false);
+                    await WriteLockedAsync(pipeWrite, server, chat with { Sheet = sheet.Current }, cancellationToken).ConfigureAwait(false);
                     continue;
                 }
 
@@ -415,6 +435,7 @@ internal static class AssistantHost
             documents.Clear();
             proposals.Clear();
             roomPatterns.Clear();
+            sheet.Clear();
             try
             {
                 await runtime.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(4)).ConfigureAwait(false);

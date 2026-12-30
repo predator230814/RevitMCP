@@ -15,6 +15,33 @@ public sealed class AssistantProposalRegistryTests
     private const string TemplateRef = "template-registry";
 
     [Fact]
+    public void Sheet_uses_shared_currentness_and_rejects_out_of_bounds_and_replaced_edits()
+    {
+        var (registry, mep, _) = Pair();
+        var store = new SheetLayoutStore(registry);
+        mep.Replace(Placement("artifact-a", 1000));
+        store.LocalTurn("/sheet");
+        Assert.False(mep.HasCurrentAuthority);
+        var first = store.Current!;
+        var edit = new SheetMove(first.Id, first.Revision, "Plan", 830, 10);
+        Assert.False(store.Move(edit));
+        Assert.True(store.LocalTurn("Move Plan 500 mm left")!.IsError);
+        Assert.Same(first, store.Current);
+        registry.InvalidateCurrentIfSourceChanged("artifact-a", null);
+        Assert.Same(first, store.Current);
+
+        mep.Replace(Placement("artifact-b", 1000));
+        Assert.Null(store.Current);
+        Assert.False(store.Move(edit with { X = 20 }));
+        Assert.Equal("Where?", store.WithContext("Where?"));
+        store.LocalTurn("/sheet");
+        Assert.NotEqual(first.Id, store.Current!.Id);
+        Assert.False(store.Move(edit with { X = 20 }));
+        store.Clear();
+        Assert.Null(registry.Current);
+    }
+
+    [Fact]
     public void First_proposal_becomes_current_and_promotion_keeps_its_generation()
     {
         var (registry, mep, _) = Pair();

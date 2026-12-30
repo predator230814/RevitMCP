@@ -46,6 +46,8 @@ ADRs:
 
 - [ADR-0039](ADR-0039-bounded-write-impact-evidence.md) — Bounded property evidence in generated write approvals. **Proposed** on 2026-12-21.
 
+- [ADR-0040](ADR-0040-assistant-workspace.md) — One Workspace for the existing Assistant. **Proposed** on 2026-12-29.
+
 RevitMCP was renamed to BIM-IT Revit MCP. ADR-0001 through ADR-0011 keep the name used when they were accepted. See ADR-0012.
 
 ## When to create an ADR

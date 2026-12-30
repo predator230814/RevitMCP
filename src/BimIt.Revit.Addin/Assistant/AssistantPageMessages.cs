@@ -7,6 +7,8 @@ namespace BimIt.Revit.Addin.Assistant;
 internal enum AssistantPageIntent
 {
     PageReady,
+    OpenWorkspace,
+    MoveViewport,
     RunQuickAction,
     SendCommand,
     NewConversation,
@@ -30,6 +32,8 @@ internal enum AssistantPageIntent
 
 internal readonly record struct AssistantPageParse(bool Accepted, AssistantPageIntent Intent, string? Action, string? Text, string Reason)
 {
+    public SheetMove? Move { get; init; }
+
     public string? Token { get; init; }
 
     public AssistantSkillsIpc.FileSelector? Selector { get; init; }
@@ -75,7 +79,21 @@ internal static class AssistantPageMessages
                 return AssistantPageParse.Reject("missing-type");
             }
 
-            if (message.Token is not null && message.Type != "skills")
+            if (message.Type is "openWorkspace" or "moveViewport")
+            {
+                if (!Guid.TryParseExact(message.Token, "N", out _) || message.Text is not null || message.Action is not null
+                    || message.Enabled is not null || message.Selector is not null
+                    || (message.Type == "moveViewport" ? message.Move?.IsValid() != true : message.Move is not null))
+                {
+                    return AssistantPageParse.Reject("workspace");
+                }
+
+                var intent = message.Type == "openWorkspace" ? AssistantPageIntent.OpenWorkspace : AssistantPageIntent.MoveViewport;
+                return AssistantPageParse.Accept(intent) with { Move = message.Move, Token = message.Token };
+            }
+
+            if (message.Move is not null || (message.Token is not null && message.Type != "skills"
+                && (message.Type != "sendCommand" || !Guid.TryParseExact(message.Token, "N", out _))))
             {
                 return AssistantPageParse.Reject("token");
             }
@@ -94,7 +112,7 @@ internal static class AssistantPageMessages
             {
                 "pageReady" => AssistantPageParse.Accept(AssistantPageIntent.PageReady),
                 "runQuickAction" => ParseAction(message.Action),
-                "sendCommand" => ParseCommand(message.Text),
+                "sendCommand" => ParseCommand(message.Text) with { Token = message.Token },
                 "newConversation" => AssistantPageParse.Accept(AssistantPageIntent.NewConversation),
                 "openDiagnostics" => AssistantPageParse.Accept(AssistantPageIntent.OpenDiagnostics),
                 "retryConnection" => AssistantPageParse.Accept(AssistantPageIntent.RetryConnection),
@@ -293,6 +311,8 @@ internal static class AssistantPageMessages
 
     private sealed class Envelope
     {
+        public SheetMove? Move { get; set; }
+
         public string? Type { get; set; }
 
         public string? Action { get; set; }

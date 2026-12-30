@@ -17,6 +17,9 @@ internal interface IAssistantLink
 
     Task<AssistantIpcMessage?> ChatAsync(string requestId, string text, CancellationToken cancellationToken, Action<AssistantIpcMessage>? onActivity);
 
+    Task<AssistantIpcMessage?> MoveViewportAsync(SheetMove move, CancellationToken cancellationToken)
+        => Task.FromResult<AssistantIpcMessage?>(null);
+
     Task<AssistantIpcMessage?> ResetConversationAsync(CancellationToken cancellationToken);
 
     Task<AssistantIpcMessage?> AttachDocumentAsync(string path, CancellationToken cancellationToken);
@@ -173,6 +176,9 @@ internal sealed class NamedPipeAssistantLink : IAssistantLink, IAsyncDisposable
             _gate.Release();
         }
     }
+
+    public Task<AssistantIpcMessage?> MoveViewportAsync(SheetMove move, CancellationToken cancellationToken)
+        => ExchangeAsync(Signal(AssistantIpcKind.MoveViewport) with { Move = move }, cancellationToken);
 
     public Task<AssistantIpcMessage?> ResetConversationAsync(CancellationToken cancellationToken)
     {
